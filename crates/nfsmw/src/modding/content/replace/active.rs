@@ -81,6 +81,8 @@ pub struct Active {
     conflicts: Vec<String>,
     /// Replaced textures whose winning picture declares its alpha the paint mask (`alpha = "paint"`).
     paint_alpha: HashSet<u32>,
+    /// Road strips whose replacement names a texture of its set as its own shine map: strip hash to texture hash.
+    shine: HashMap<u32, u32>,
 }
 
 /// The name of the solid a world-space copy was made of: `XT_CEDARM_1B_JG_00` for `XT_CEDARM_1B_JG_00_DEINST12_T5`. `None` for a
@@ -127,6 +129,7 @@ impl Active {
             sets: Vec::new(),
             conflicts: Vec::new(),
             paint_alpha: HashSet::new(),
+            shine: HashMap::new(),
         }
     }
 
@@ -167,11 +170,16 @@ impl Active {
         active
     }
 
-    /// The textures of `set` that it replaces with a paint mask in alpha; a later set's entry overrides an earlier one.
+    /// The textures of `set` that it replaces with a paint mask in alpha or with a shine map of their own; a later set's
+    /// entry overrides an earlier one.
     fn note_paint_alpha(&mut self, set: &ReplaceSet) {
         for entry in &set.texture_entries {
             let Some(target) = &entry.replaces else { continue };
             let hash = target_hash(target);
+            match &entry.shine {
+                Some(name) => self.shine.insert(hash, bstring_hash(name)),
+                None => self.shine.remove(&hash),
+            };
             if entry.alpha == TextureAlpha::Paint {
                 self.paint_alpha.insert(hash);
                 continue;
@@ -184,6 +192,11 @@ impl Active {
     /// (`docs/specs/road-surface-detail.md`, "Paint mask channel").
     pub fn paints_alpha(&self, hash: u32) -> bool {
         self.paint_alpha.contains(&hash)
+    }
+
+    /// The texture the replacement of `hash` names as its shine map, if any.
+    pub fn shine_of(&self, hash: u32) -> Option<u32> {
+        self.shine.get(&hash).copied()
     }
 
     fn conflict(&mut self, what: &str, hash: u32, winner: &str, loser: &str) {

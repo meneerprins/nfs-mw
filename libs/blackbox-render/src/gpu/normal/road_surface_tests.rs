@@ -19,12 +19,35 @@ fn texture(renderer: &mut Renderer, bytes: &[u8; 4]) -> blackbox_gfx::TextureHan
 
 /// A flat road quad of 2 `span` x 2 `span` metres filling the view, lit from the side so slopes show.
 fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span: f32) -> RgbaImage {
-    capture_at(renderer, surface, diffuse, span, Vec3::ZERO)
+    capture_at(renderer, surface, diffuse, span, Vec3::ZERO, false)
 }
 
 /// `capture` with the quad and the view moved to `origin` in the world.
-fn capture_at(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span: f32, origin: Vec3) -> RgbaImage {
-    let diffuse = texture(renderer, &diffuse);
+/// With `lane` the quad is mapped like a lane strip: 4 m per unit of u (the line's centre near x = 0), 40 m per unit of
+/// v, and `diffuse` is the colour of that line.
+fn capture_at(
+    renderer: &mut Renderer,
+    surface: RoadSurface,
+    diffuse: [u8; 4],
+    span: f32,
+    origin: Vec3,
+    lane: bool,
+) -> RgbaImage {
+    // A lane strip is 128 texels of grey asphalt across with the given colour as a line in columns 2-4, as stock.
+    let diffuse = match lane {
+        true => {
+            let row: Vec<u8> =
+                (0..128).flat_map(|x| if (2..5).contains(&x) { diffuse } else { [90, 90, 90, 255] }).collect();
+            renderer.create_texture(&TextureDesc {
+                label: "road surface fixture strip",
+                width: 128,
+                height: 1,
+                format: PixelFormat::Rgba8,
+                mips: vec![&row],
+            })
+        }
+        false => texture(renderer, &diffuse),
+    };
     let normal = texture(renderer, &[128, 128, 255, 255]);
     let specular = texture(renderer, &[64, 64, 64, 255]);
     let material = renderer
@@ -43,7 +66,10 @@ fn capture_at(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], s
         position: [position[0] * span, position[1] * span, position[2]],
         normal: [0.0, 0.0, 1.0],
         color_bgra: [191, 191, 191, 255],
-        uv: [0.25, 0.5],
+        uv: match lane {
+            true => [position[0] * span / 4.0 + 0.0234, position[1] * span / 40.0],
+            false => [0.25, 0.5],
+        },
     });
     let mesh = renderer.create_mesh(&MeshDesc {
         label: "road surface fixture quad",
@@ -224,11 +250,62 @@ fn road_variation_keeps_the_mean_in_linear_light_over_many_places() {
     for i in 0..12 {
         let origin = Vec3::new(1237.0 * i as f32 - 7000.0, 911.0 * (i % 5) as f32 - 1800.0, 0.0);
         renderer.set_render_experiments(off);
-        before += linear(&capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 100.0, origin));
+        before += linear(&capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 100.0, origin, false));
         renderer.set_render_experiments(on);
-        after += linear(&capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 100.0, origin));
+        after += linear(&capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 100.0, origin, false));
     }
     let shift = after / before - 1.0;
     eprintln!("road variation, linear mean over 12 places of 200 m: {:+.2} %", 100.0 * shift);
     assert!(shift.abs() < 0.01, "linear mean moved by {:+.2} %", 100.0 * shift);
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn raised_markers_sit_on_yellow_centre_lines_only_while_on() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
+    let off = RenderExperiments { original_world_materials: true, ..Default::default() };
+    let paint = RenderExperiments { road_paint: true, road_paint_markers: false, ..off };
+    let markers = RenderExperiments { road_paint_markers: true, ..paint };
+    // A strip with a yellow line, seen 1 x 1 m around the marker at x = 0, y = 0; then one with a grey line.
+    let (yellow, grey) = ([170, 150, 40, 255], [90, 90, 90, 255]);
+    renderer.set_render_experiments(paint);
+    let without = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, Vec3::ZERO, true);
+    let plain_grey = capture_at(&mut renderer, RoadSurface::Marking, grey, 0.5, Vec3::ZERO, true);
+    renderer.set_render_experiments(markers);
+    let with = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, Vec3::ZERO, true);
+    assert_ne!(with.pixel(32, 32), without.pixel(32, 32), "a marker at the line's centre");
+    assert_eq!(with.pixel(4, 4), without.pixel(4, 4), "nothing 40 cm away");
+    let grey_road = capture_at(&mut renderer, RoadSurface::Marking, grey, 0.5, Vec3::ZERO, true);
+    assert_eq!(grey_road, plain_grey, "no yellow line, no marker");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn leaves_scatter_off_the_wheel_paths_and_keep_the_mean() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((256, 256), test_support::options()).expect("selected GPU API");
+    let off = RenderExperiments { original_world_materials: true, ..Default::default() };
+    let bare = RenderExperiments { road_variation: true, road_variation_leaves: false, ..off };
+    let leaves = RenderExperiments { road_variation_leaves: true, ..bare };
+    let linear = |image: &RgbaImage| {
+        let values: Vec<f64> =
+            image.rgba.as_chunks::<4>().0.iter().map(|p| (f64::from(p[1]) / 255.0).powf(2.2)).collect();
+        values.iter().sum::<f64>() / values.len() as f64
+    };
+    let (mut before, mut after, mut changed) = (0.0, 0.0, 0);
+    for i in 0..10 {
+        // 3 m squares of lane strip near its edge (x = 0), where leaves gather, at places 70 m apart.
+        let origin = Vec3::new(70.0 * i as f32, 43.0 * i as f32, 0.0);
+        renderer.set_render_experiments(bare);
+        let a = capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 1.5, origin, true);
+        renderer.set_render_experiments(leaves);
+        let b = capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 1.5, origin, true);
+        changed += usize::from(a != b);
+        (before, after) = (before + linear(&a), after + linear(&b));
+    }
+    let shift = after / before - 1.0;
+    eprintln!("leaves: {changed} of 10 places, linear mean {:+.2} %", 100.0 * shift);
+    assert!(changed >= 3, "leaves in some places: {changed}");
+    assert!(shift.abs() < 0.02, "leaves keep the mean: {:+.2} %", 100.0 * shift);
 }

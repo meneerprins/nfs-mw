@@ -37,6 +37,7 @@ target = "ROAD_ASPHALT_01"
 file = "TEXTURES/ROAD.png"
 max_size = 1024
 alpha = "paint"
+shine = "ROAD_SHINE"
 
 [[texture]]
 name = "MW12_SIGN"
@@ -66,6 +67,8 @@ fn a_set_parses_with_its_models_textures_and_objects() {
     assert_eq!(set.texture_entries[0].max_size, Some(1024));
     assert_eq!(set.texture_entries[0].alpha, super::AlphaUse::Paint, "a road texture's paint mask contract");
     assert_eq!(set.texture_entries[1].alpha, super::AlphaUse::Authored, "the default");
+    assert_eq!(set.texture_entries[0].shine.as_deref(), Some("ROAD_SHINE"));
+    assert!(set.texture_entries[1].shine.is_none());
     assert!(set.texture_entries[1].replaces.is_none(), "a name adds");
     assert_eq!(set.adds.len(), 1);
 }
@@ -95,6 +98,7 @@ fn bad_sets_are_refused_with_a_reason() {
         ("two kinds of target", with("target = \"XT_ROW_1B\"", "target = \"XT_ROW_1B\"\ntargets = [\"X\"]")),
         ("a texture file that is not a picture", with("TEXTURES/ROAD.png", "TEXTURES/ROAD.exe")),
         ("a texture size out of range", with("max_size = 1024", "max_size = 2")),
+        ("a shine map that is not a texture name", with("shine = \"ROAD_SHINE\"", "shine = \"a b\"")),
         ("an alpha use the schema does not know", with("alpha = \"paint\"", "alpha = \"oil\"")),
         ("a key the schema does not know", with("priority = 5", "priority = 5\nspeed = 1")),
         ("a texture that is neither replaced nor added", with("target = \"ROAD_ASPHALT_01\"\n", "")),

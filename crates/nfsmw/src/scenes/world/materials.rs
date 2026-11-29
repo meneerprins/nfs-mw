@@ -97,12 +97,16 @@ pub(crate) fn normal_materials(
                     lookup(*hash).map(|m| m.0)
                 })
                 .collect();
-            let textures: [TextureHandle; 3] = textures?.try_into().ok()?;
+            let mut textures: [TextureHandle; 3] = textures?.try_into().ok()?;
+            let diffuse = *solid.texture_hashes.get(usize::from(group.texture_slots[0]))?;
+            // A road strip's own shine map, when its replacement names one (`road_surface::shine_for`).
+            if let Some(shine) = road_surface::shine_for(diffuse).and_then(lookup) {
+                textures[2] = shine.0;
+            }
             let model = match group.effect_id {
                 1 => NormalModel::Reflective,
                 _ => NormalModel::Bump,
             };
-            let diffuse = *solid.texture_hashes.get(usize::from(group.texture_slots[0]))?;
             let finish = surface_finish::Finish::for_diffuse(diffuse);
             let surface = road_surface::for_diffuse(diffuse);
             let key = (model, textures, finish, surface);

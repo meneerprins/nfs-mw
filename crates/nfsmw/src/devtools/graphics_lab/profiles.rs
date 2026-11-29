@@ -105,6 +105,8 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
                 (d.road_variation_scale, d.road_variation_wheel_paths);
             (lab.options.road_variation_paint, lab.options.road_variation_stains) =
                 (d.road_variation_paint, d.road_variation_stains);
+            (lab.options.road_variation_leaves, lab.options.road_paint_markers) =
+                (d.road_variation_leaves, d.road_paint_markers);
             lab.options.cached_reflections = defaults.appearance.lighting.cached_reflections;
             lab.options.screen_reflections = defaults.appearance.lighting.screen_reflections;
             settings.texture_filtering = defaults.texture_filtering;

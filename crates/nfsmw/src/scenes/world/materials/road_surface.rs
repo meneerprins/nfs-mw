@@ -20,6 +20,15 @@ pub(crate) fn for_diffuse(hash: u32) -> RoadSurface {
     RoadSurface::Other
 }
 
+/// The texture a road strip's replacement names as its own shine map (`shine = "NAME"`, docs/specs/road-surface-detail.md,
+/// "Paint mask channel"), used in place of the shared specular map.
+pub(crate) fn shine_for(diffuse: u32) -> Option<u32> {
+    if !(MARKING.contains(&diffuse) || ASPHALT.contains(&diffuse)) {
+        return None;
+    }
+    crate::modding::content::replace::active().and_then(|active| active.shine_of(diffuse))
+}
+
 // Diffuse identifiers of the `TRNS_ALL_L*_PAVEMENT*` strips (`docs/modding/road-textures.md`), as the solids name them,
 // so a texture mod that replaces the pictures keeps the classification.
 /// Plain asphalt: the lane strips (`_N`), the wide intersection strips (`_I`) and the `LAB` strips.

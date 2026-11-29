@@ -187,6 +187,8 @@ pub struct RenderExperiments {
     pub road_paint: bool,
     /// Brightness of that retroreflection; 1 is a typical dry glass-bead marking.
     pub road_paint_retroreflection: f32,
+    /// Raised retroreflective markers (Botts' dots) on the yellow centre lines.
+    pub road_paint_markers: bool,
     /// World-anchored, zero-mean tone, grime, gloss and paint-wear variation on road materials, so repeated strips differ.
     pub road_variation: bool,
     pub road_variation_strength: f32,
@@ -198,6 +200,8 @@ pub struct RenderExperiments {
     pub road_variation_paint: bool,
     /// Oil drips, tar-sealed cracks, tyre rubber where cars wait, skid marks, and an oil sheen when wet.
     pub road_variation_stains: bool,
+    /// Fallen leaves along kerbs, gutters and lane edges, out of the wheel paths.
+    pub road_variation_leaves: bool,
     /// Use roughness-based direct highlights for normal-mapped scenery.
     pub world_specular: bool,
     /// Widen unresolved world highlights before raster output.
@@ -337,12 +341,14 @@ impl Default for RenderExperiments {
             road_detail_distance: 30.0,
             road_paint: false,
             road_paint_retroreflection: 1.0,
+            road_paint_markers: true,
             road_variation: false,
             road_variation_strength: 0.75,
             road_variation_scale: 40.0,
             road_variation_wheel_paths: true,
             road_variation_paint: true,
             road_variation_stains: true,
+            road_variation_leaves: true,
             world_specular: false,
             world_specular_aa: false,
             bent_normal_ao: false,

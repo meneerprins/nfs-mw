@@ -133,39 +133,73 @@ Sub-controls (all on by default while Road variation is on):
   - Skid marks: in a share of 12 m cells (6 %, up to 36 % on curves turning 0.005-0.03 rad/m) two 20 cm tracks 1.6 m
     apart (0.4 of the lane) at a random offset, broken by a 4 m field, darker by 30 % and roughness -0.06.
   These are deliberate darkening and are not centred, apart from the oil.
+- **Fallen leaves** (procedural, no texture or external asset; the shapes, hues and placement are this spec's own). A
+  world grid of 16 cm cells, each leaf at a random place in its cell's middle half, so a pixel needs the 2 x 2 nearest
+  cells. A cell holds a leaf with a chance of 0.6 times where leaves gather times a 30 m patch field
+  (`smoothstep(0.25, 0.75, noise)`): on lane strips the strip's edges (kerb, gutter, lane edge: full within 0.04 of an
+  edge, none from 0.2) plus a quarter in the lane centre, none in the wheel paths; half on intersection strips; 0.3 on
+  other road. The leaf: an almond outline (half width `0.42 (1 - x^2)^0.8 (1 + 0.25 x)` along its axis), 5-10 cm
+  long, any turn, a hue between dark brown, brown, ochre and dull green taken 40 % towards grey (weathered), at 0.78-1.23
+  (mean 1) of the luma of the asphalt under it (at most 0.3), so leaves change hue but not the road's mean brightness;
+  curled up at the edges with a crease along the midrib (normal); roughness -0.1 dry, -0.4 wet; 28 % darker when wet.
+  The GPU test of ten 3 m lane edges moves by about -0.9 % in linear light. Edges are antialiased by the pixel
+  footprint, and the layer fades out between 1.2 and 4 cm per pixel (about 10-30 m away at 4K), so it does not
+  shimmer. Placement has no knowledge of trees; the patches stand in for it.
 ## Paint mask channel
 
 A replacement road texture can say exactly where its paint is, so that the paint response does not depend on paint
-being bright and clean. This is the contract for texture authors.
+being bright and clean, and can carry its own shine. This is the contract for texture authors (revision 2: adds the
+shine map).
 
 - **Where.** The **alpha channel of the replacement diffuse** of a road strip. The diffuse is the only map unique to a
   strip: its normal map (slot 1) and specular map (slot 3) are shared with other strips of the same family (for
-  example TRNS_ALL_LA_PAVEMENTB_Y 961C1AEF and TRNS_ALL_LB_PAVEMENTB_W 28D1CBEE share normal 21C5161C and specular
+  example `TRNS_ALL_LA_PAVEMENTB_Y` 961C1AEF and `TRNS_ALL_LB_PAVEMENTB_W` 28D1CBEE share normal 21C5161C and specular
   10F7A61E), so a mask there would paint every strip that shares them. Specular alpha and normal alpha (the parallax
   height) are therefore not used.
-- **How it is declared.** On the [[texture]] entry of a replacement set (docs/modding/api-replace.md) that
-  replaces the strip's diffuse: lpha = "paint". The default, lpha = "authored", keeps the stock meaning. Only
+- **How it is declared.** On the `[[texture]]` entry of a replacement set (`docs/modding/api-replace.md`) that
+  replaces the strip's diffuse: `alpha = "paint"`. The default, `alpha = "authored"`, keeps the stock meaning. Only
   the entry that wins a conflict for the target counts.
 - **Encoding.** 0-255 (0-1) linear coverage, not gamma-encoded: 0 asphalt, 255 full paint, values between for
   antialiased edges and partly worn paint. Use straight (not premultiplied) filtering for the mip chain. The file
-  needs an alpha channel: BC2, BC3 or RGBA8 DDS or an RGBA PNG (ormat = "auto" keeps it, "bc3" forces it);
+  needs an alpha channel: BC2, BC3 or RGBA8 DDS or an RGBA PNG (`format = "auto"` keeps it, `"bc3"` forces it);
   BC1 has none and reads as full paint everywhere, so do not declare BC1.
 - **What it replaces.** In the stock strips the diffuse alpha is the authored reflection mask. A declared texture no
   longer has one: the shader uses 0.25 on asphalt and 0.45 on paint (the stock strips' averages, mixed by the mask)
   wherever it reads that mask (the original projected reflection, the wet surfaces and the output alpha). This holds
   whenever the texture is drawn on a road material, with the F8 road options on or off, because the alpha is no
   longer a reflection mask.
+- **Shine map (optional, with or without the mask).** As the strip's specular map is shared, the entry can name the
+  strip's own: `shine = "NAME"`, where NAME is a texture the same set adds (`[[texture]] name = "NAME" file = ...`).
+  Its RGB takes the place of the specular map for that strip only, in the strip's own UV: the highlight colour and
+  amount as in the stock specular maps (display-encoded RGB; BC1 is enough; any size, the diffuse's layout is
+  simplest), and its red channel scales the reflection and the wet film (times the stand-in mask above, as the stock
+  shading multiplies the specular red by the diffuse alpha), so per-pixel shine and wetness come back. Without
+  `shine` the shared specular map stays. The added texture must be in the same set; if it is not resident when the
+  strip's material is made, the shared map is used.
+- **Example.**
+
+  ```toml
+  [[texture]]
+  target_hash = 0x961C1AEF
+  file = "REPLACE/ROADS/961C1AEF.dds"        # RGB colour, alpha = paint coverage
+  alpha = "paint"
+  shine = "ROADS_961C1AEF_SHINE"
+
+  [[texture]]
+  name = "ROADS_961C1AEF_SHINE"
+  file = "REPLACE/ROADS/961C1AEF_shine.dds"  # RGB = specular colour and amount; red also = reflection/wetness
+  ```
+
 - **What uses it.** Road paint material and Road variation's paint wear, dirt, crack response and ghost lines read the
   mask instead of the colour test, on any road material (asphalt or marking class). The colour is free: paint may be
-  grey, dirty or faded.
-- **Fallback.** Without lpha = "paint" (the stock install, the AI-enhanced set B, every other texture mod) nothing
+  grey, dirty or faded. Raised markers need the line to be yellow in colour and painted in the mask.
+- **Fallback.** Without `alpha = "paint"` (the stock install, the AI-enhanced set B, every other texture mod) nothing
   changes: alpha is the reflection mask and paint is found by colour (below).
-- **Oil and tar.** No channel; they come from shading heuristics (Material response). A later contract revision may add
-  one; until then, leave oil and tar in the colour.
+- **Oil and tar.** No channel; they come from shading heuristics (Road variation). Leave oil and tar in the colour, and
+  their gloss in the shine map.
 
-The class of a material is decided when the material is made; a replacement set switched in the menus with the world
-open applies to newly streamed sections.
-
+The class and the shine map of a material are decided when the material is made; a replacement set switched in the
+menus with the world open applies to newly streamed sections.
 ## Road paint
 
 On Marking materials a paint coverage is derived per pixel from the diffuse: `max(white, yellow)` with
@@ -186,6 +220,18 @@ colours above. On paint:
   car's own headlights) contributes. The sum is scaled by **retroreflection** (default 1, 0-3) and by
   `mix(1, 0.35, dampness)` (water floods the beads), compressed like the other local light terms, and multiplied by
   twice the paint colour and coverage. Lights are walked again only on paint pixels.
+
+## Raised markers
+
+A sub-control of Road paint material (on by default while it is on). Raised pavement markers (Botts' dots): cube-corner
+reflectors 10 cm long and as wide as the line, 2 cm high, every 8 m along the strip (v times metres per v) on lane
+strips, wherever the pixel is on a yellow line that runs along the road: the full-size diffuse level is yellow there
+(and, for a masked strip, painted) and, on average, 0.4 and 0.8 m before and after at the same place across (worn gaps
+allowed), so hazard stripes across the lane, white lines and textures without a yellow line have none. A marker is
+amber plastic (0.80, 0.62, 0.12) with roughness 0.35 and a dome normal (tilting along the road up to 0.35), its ends
+antialiased by the pixel footprint. At 4K they are a few pixels from 15 m on; they are meant to be seen at night. It retroreflects like
+paint with 9 times the gain (cube corners return far more than glass beads), and water does not reduce it, as it
+stands above the film.
 
 ## Off state and cost
 

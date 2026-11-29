@@ -99,11 +99,26 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
     road_paint = paint;
     var out = RoadShading(paint * min(ROAD_PAINT_ROUGHNESS - uv_offset.material.x, 0.0), 0.0);
     var detail_scale = 1.0;
+    let place = road_place(in.uv, dx, dy, ux, uy, tx, ty);
+    road_marker_cover = 0.0;
+    road_leaf_tilt = vec2(0.0);
     if light.variation.w > 0.5 {
-        let place = road_place(in.uv, dx, dy, ux, uy, tx, ty);
         let v = road_variation(in.world.xy, place, mask, (*n).xy, relief, tex, spec);
         out.roughness += v.x;
         detail_scale = v.y;
+        // Leaves curl a little (`road_leaves`).
+        if any(road_leaf_tilt != vec2(0.0)) { *n = unit(*n + vec3(road_leaf_tilt, 0.0)); }
+    }
+    // Raised markers on the yellow centre lines (Road paint material).
+    if light.paint.x > 0.5 && light.paint.z > 0.5 && uv_offset.material.y > 1.5 {
+        let marker = road_marker(in.uv, place);
+        if marker.x > 0.0 {
+            *tex = vec4(mix((*tex).rgb, ROAD_MARKER_COLOUR, marker.x), (*tex).a);
+            *n = unit(mix(*n, unit(vec3(marker.yz, 1.0)), marker.x));
+            out.roughness += marker.x * (ROAD_MARKER_ROUGHNESS - uv_offset.material.x - out.roughness);
+            road_paint = max(road_paint, marker.x);
+            road_marker_cover = marker.x;
+        }
     }
     let strength = light.road.x * detail_scale;
     if strength <= 0.0 { return out; }
@@ -178,8 +193,123 @@ fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, al
         sum += shadow_data.local_colors[i].rgb * (cone * falloff * visibility * lobe);
       }
     }
-    let wet = mix(1.0, 0.35, clamp(light.water.x, 0.0, 1.0));
-    let retro = sum * light.paint.y * wet;
+    // Water floods the beads of paint; a raised marker's cube corners stand above it and stay bright.
+    let wet = mix(mix(1.0, 0.35, clamp(light.water.x, 0.0, 1.0)), 1.0, road_marker_cover);
+    let retro = sum * light.paint.y * wet * (1.0 + ROAD_MARKER_GAIN * road_marker_cover);
     return 2.0 * albedo * road_paint * retro / (vec3(1.0) + retro * 0.65);
 }
 
+
+// Raised markers (Botts' dots): retroreflectors 10 cm long and as wide as the line, 2 cm high, every 8 m along a
+// continuous yellow line of a marking strip (a centre line). The line is found in the diffuse, so any layout works.
+const ROAD_MARKER_SPACING: f32 = 8.0;
+const ROAD_MARKER_HALF: f32 = 0.05;
+const ROAD_MARKER_COLOUR: vec3<f32> = vec3(0.80, 0.62, 0.12);
+const ROAD_MARKER_ROUGHNESS: f32 = 0.35;
+// Cube-corner reflectors return many times what glass beads do.
+const ROAD_MARKER_GAIN: f32 = 8.0;
+// Marker coverage of the pixel, for the retroreflection.
+var<private> road_marker_cover: f32;
+
+// Yellow paint at `uv` of the full-size level (a smaller level blurs a 3-texel line into the asphalt).
+fn road_yellow(uv: vec2<f32>) -> f32 {
+    let c = textureSampleGrad(diffuse_texture, material_sampler, uv, vec2(0.0), vec2(0.0));
+    var yellow = smoothstep(0.10, 0.18, min(c.r, c.g) - c.b);
+    if uv_offset.material.y > 2.5 { yellow *= smoothstep(0.3, 0.6, c.a); }
+    return yellow;
+}
+
+// Coverage and the dome's tilt (across, along) of the marker under the pixel.
+fn road_marker(uv: vec2<f32>, place: RoadPlace) -> vec3<f32> {
+    if place.lane <= 0.0 || place.per_v <= 0.0 { return vec3(0.0); }
+    let along = uv.y * place.per_v;
+    let index = round(along / ROAD_MARKER_SPACING);
+    let dv = along - index * ROAD_MARKER_SPACING;
+    if abs(dv) > 2.0 * ROAD_MARKER_HALF + place.footprint { return vec3(0.0); }
+    // On the line: yellow here and, on average, at 0.4 and 0.8 m before and after at the same place across, so a line
+    // that runs along the road (worn gaps allowed), not a hazard stripe across it. The marker takes the line's width (the
+    // filtered yellow gives its edges).
+    let v0 = index * ROAD_MARKER_SPACING / place.per_v;
+    let reach = 0.4 / place.per_v;
+    let here = road_yellow(uv);
+    if here <= 0.0 { return vec3(0.0); }
+    var along_line = 0.0;
+    for (var k = -2; k <= 2; k++) {
+        if k != 0 { along_line += 0.25 * road_yellow(vec2(uv.x, v0 + f32(k) * reach)); }
+    }
+    let line = here * smoothstep(0.3, 0.6, along_line);
+    let edge = max(0.5 * place.footprint, 0.004);
+    let cover = (1.0 - smoothstep(-edge, edge, abs(dv) - ROAD_MARKER_HALF)) * line;
+    return vec3(cover, 0.0, 0.35 * clamp(dv / ROAD_MARKER_HALF, -1.0, 1.0));
+}
+
+// Fallen leaves: a jittered world grid of 16 cm cells, each holding a leaf with a chance that follows where leaves
+// gather (kerbs, gutters, lane edges, quiet parts of junctions; not the wheel paths) and large patches of more or fewer.
+const ROAD_LEAF_CELL: f32 = 0.16;
+// A leaf covers on average 0.25 of its cell; leaves are on average as light as the asphalt under them (`ROAD_LEAF_LIFT`),
+// and the asphalt where they may lie takes any expected excess, so the road keeps its mean.
+const ROAD_LEAF_AREA: f32 = 0.25;
+const ROAD_LEAF_LIFT: f32 = 0.0;
+// The leaf's turn, size and hue are per cell; its tilt for the normal goes to `road_surface` here.
+var<private> road_leaf_tilt: vec2<f32>;
+
+fn road_leaf_colour(hue: f32) -> vec3<f32> {
+    let brown = vec3(0.36, 0.22, 0.11);
+    let ochre = vec3(0.58, 0.42, 0.14);
+    let green = vec3(0.32, 0.34, 0.14);
+    let dark = vec3(0.22, 0.14, 0.08);
+    if hue < 0.35 { return mix(brown, dark, hue / 0.35); }
+    if hue < 0.75 { return mix(brown, ochre, (hue - 0.35) / 0.4); }
+    return mix(ochre, green, (hue - 0.75) / 0.25);
+}
+
+// Puts leaves on `colour` (display-encoded) and returns the roughness offset.
+fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colour: ptr<function, vec3<f32>>) -> f32 {
+    let fade = 1.0 - smoothstep(0.012, 0.04, place.footprint);
+    if fade <= 0.0 { return 0.0; }
+    let lane_edge = 1.0 - smoothstep(0.04, 0.2, min(place.u, 1.0 - place.u));
+    let other = (1.0 - place.lane) * (1.0 - place.junction);
+    let weight = max(max(place.lane * (lane_edge + 0.25 * centre) * (1.0 - path), 0.5 * place.junction), 0.3 * other);
+    let chance = clamp(weight, 0.0, 1.0) * smoothstep(0.25, 0.75, road_noise(world, 30.0, 21.0)) * 0.6;
+    if chance <= 0.0 { return 0.0; }
+    let reference = min(road_luma(*colour), 0.3);
+    let expected = ROAD_LEAF_AREA * chance * fade;
+    let under = *colour * road_linear(-ROAD_LEAF_LIFT * expected / max(1.0 - expected, 0.1));
+    let g = world / ROAD_LEAF_CELL;
+    let base = vec2<i32>(floor(g - 0.5));
+    var cover = 0.0;
+    var leaf = vec3(0.0);
+    var tilt = vec2(0.0);
+    for (var k = 0; k < 4; k++) {
+        let cell = base + vec2(k % 2, k / 2);
+        let r = road_random(cell + vec2(311, 173));
+        if r.x > chance { continue; }
+        let r2 = road_random(cell + vec2(97, 541));
+        let centre_at = (vec2<f32>(cell) + 0.25 + 0.5 * r2.xy) * ROAD_LEAF_CELL;
+        let angle = 6.2831853 * r.y;
+        let axis = vec2(cos(angle), sin(angle));
+        let size = ROAD_LEAF_CELL * (0.32 + 0.3 * r2.z);
+        let p = vec2(dot(world - centre_at, axis), dot(world - centre_at, vec2(-axis.y, axis.x))) / size;
+        // An almond outline, wider towards the stem, and a short stem.
+        let x = clamp(p.x, -1.0, 1.0);
+        let half_width = 0.42 * pow(max(1.0 - x * x, 0.0), 0.8) * (1.0 + 0.25 * x);
+        let d = max(abs(p.y) - half_width, abs(p.x) - 1.0) * size;
+        let edge = max(place.footprint, 0.002);
+        let here = 1.0 - smoothstep(-edge, edge, d);
+        if here <= cover { continue; }
+        cover = here;
+        let shade = 0.775 + 0.45 * r.z;
+        // Weathered leaves: their hue a little towards grey.
+        let hue = mix(road_leaf_colour(fract(r.z * 7.31 + r2.x)), vec3(0.3), 0.4);
+        leaf = hue / max(road_luma(hue), 1e-3) * reference * (1.0 + ROAD_LEAF_LIFT) * shade;
+        // Curled up at the edges, with a crease along the midrib.
+        let curl = 0.5 * p.y - 0.15 * sign(p.y);
+        tilt = curl * vec2(-axis.y, axis.x);
+    }
+    let damp = clamp(light.water.x, 0.0, 1.0);
+    leaf *= mix(1.0, 0.72, damp);
+    cover *= fade;
+    *colour = mix(mix(*colour, under, fade), leaf, cover);
+    road_leaf_tilt = tilt * cover;
+    return cover * mix(-0.1, -0.4, damp);
+}

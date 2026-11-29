@@ -73,6 +73,9 @@ pub struct TextureEntry {
     pub max_size: Option<u32>,
     /// What the picture's alpha holds (`alpha = "paint"`).
     pub alpha: AlphaUse,
+    /// For a road strip: a texture the set adds (`[[texture]] name = ...`) whose RGB is the strip's own shine map, in
+    /// place of the specular map it shares with other strips (`shine = "NAME"`).
+    pub shine: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +93,7 @@ pub(super) struct RawTexture {
     max_size: Option<u32>,
     #[serde(default)]
     alpha: AlphaUse,
+    shine: Option<String>,
 }
 
 /// A texture name: letters, digits, `_`, `-`, `.`, 1 to 63 bytes (the format keeps 23 in the pack but hashes the whole name).
@@ -146,6 +150,9 @@ impl RawTexture {
                 ));
             }
         };
+        if let Some(shine) = self.shine.as_ref().filter(|name| !is_texture_name(name)) {
+            return Err(ContentError::InvalidText(shine.clone()));
+        }
         if let Some(size) = self.max_size
             && !(MIN_SIZE..=MAX_SIZE).contains(&size)
         {
@@ -159,6 +166,7 @@ impl RawTexture {
             convert: self.format,
             max_size: self.max_size,
             alpha: self.alpha,
+            shine: self.shine,
         })
     }
 }

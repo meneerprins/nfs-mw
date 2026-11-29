@@ -28,7 +28,7 @@ const LIGHTING_ROWS: usize = 9;
 
 /// The road surface rows of the lighting uniform (`road_surface.wgsl`): the detail (strength, zero when off;
 /// repeats per metre; fade distance; on), the paint (on; retroreflection) and the variation (strength, zero when off;
-/// 1 / scale; flags: 1 wheel paths, 2 paint wear, 4 stains; on).
+/// 1 / scale; flags: 1 wheel paths, 2 paint wear, 4 stains, 8 leaves; on). The paint row's third value is the markers.
 fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 3] {
     let detail = match options.road_detail && options.road_detail_strength > 0.0 {
         true => {
@@ -37,7 +37,7 @@ fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 3] {
         false => [0.0; 4],
     };
     let paint = match options.road_paint {
-        true => [1.0, options.road_paint_retroreflection, 0.0, 0.0],
+        true => [1.0, options.road_paint_retroreflection, f32::from(u8::from(options.road_paint_markers)), 0.0],
         false => [0.0; 4],
     };
     let variation = match options.road_variation && options.road_variation_strength > 0.0 {
@@ -47,7 +47,8 @@ fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 3] {
             f32::from(
                 u8::from(options.road_variation_wheel_paths)
                     + 2 * u8::from(options.road_variation_paint)
-                    + 4 * u8::from(options.road_variation_stains),
+                    + 4 * u8::from(options.road_variation_stains)
+                    + 8 * u8::from(options.road_variation_leaves),
             ),
             1.0,
         ],

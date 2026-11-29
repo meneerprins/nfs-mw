@@ -9,6 +9,7 @@ var<private> road_oil: f32;
 const ROAD_WHEEL_PATHS: u32 = 1u;
 const ROAD_PAINT_WEAR: u32 = 2u;
 const ROAD_STAINS: u32 = 4u;
+const ROAD_LEAVES: u32 = 8u;
 // Means over the plane, so the darkening fields can be centred: smoothstep(0.6, 0.8, value noise) (grime),
 // smoothstep(0.55, 0.75, value noise) (oil drips), and the share of a lane its centre band covers.
 const ROAD_GRIME_MEAN: f32 = 0.203;
@@ -33,17 +34,22 @@ struct RoadPlace {
     curve: f32,
     // The larger side of the pixel on the road, in metres.
     footprint: f32,
+    // Metres per unit of u and of v (0 where the UV does not map).
+    per_u: f32,
+    per_v: f32,
 };
 
 fn road_place(uv: vec2<f32>, dx: vec3<f32>, dy: vec3<f32>, ux: vec2<f32>, uy: vec2<f32>, tx: vec3<f32>,
     ty: vec3<f32>) -> RoadPlace {
-    var place = RoadPlace(fract(uv.x), 0.0, 0.0, 0.0, 0.0, 0.0, max(length(dx), length(dy)));
+    var place = RoadPlace(fract(uv.x), 0.0, 0.0, 0.0, 0.0, 0.0, max(length(dx), length(dy)), 0.0, 0.0);
     place.sharp = 1.0 - smoothstep(0.02, 0.08, max(abs(ux.x), abs(uy.x)));
     place.curve = max(length(tx), length(ty)) / max(place.footprint, 1e-4);
     let det = ux.x * uy.y - ux.y * uy.x;
     if abs(det) < 1e-14 { return place; }
     let per_u = length((dx * uy.y - dy * ux.y) / det);
     let per_v = length((dy * ux.x - dx * uy.x) / det);
+    place.per_u = per_u;
+    place.per_v = per_v;
     place.lane = 1.0 - smoothstep(0.3, 0.6, abs(per_u - 4.0));
     place.crossing = place.lane * smoothstep(4.0, 8.0, abs(per_v - 40.0));
     place.junction = 1.0 - smoothstep(1.0, 2.0, abs(per_u - 10.0));
@@ -130,6 +136,10 @@ fn road_variation(world: vec2<f32>, place: RoadPlace, mask: f32, tilt: vec2<f32>
         let v = road_paint_variation(world, place, mask, colour, tilt, relief, footprint, path, along);
         colour = v.rgb;
         rough += v.a;
+    }
+    // Leaves lie on top of everything, paint included.
+    if (flags & ROAD_LEAVES) != 0u {
+        rough += road_leaves(world, place, path, centre, &colour);
     }
     *tex = vec4(colour, (*tex).a);
     *spec = vec4((*spec).rgb * clamp(shine, 0.3, 1.7), (*spec).a);
