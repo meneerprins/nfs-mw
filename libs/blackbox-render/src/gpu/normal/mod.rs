@@ -24,11 +24,12 @@ use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
 /// Rows of the shared lighting uniform (`Light` in `normal.wgsl`).
-const LIGHTING_ROWS: usize = 8;
+const LIGHTING_ROWS: usize = 9;
 
 /// The road surface rows of the lighting uniform (`road_surface.wgsl`): the detail (strength, zero when off;
-/// repeats per metre; fade distance; on) and the paint (on; retroreflection).
-fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 2] {
+/// repeats per metre; fade distance; on), the paint (on; retroreflection) and the variation (strength, zero when off;
+/// 1 / scale; wheel paths; on).
+fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 3] {
     let detail = match options.road_detail && options.road_detail_strength > 0.0 {
         true => {
             [options.road_detail_strength, 1.0 / options.road_detail_scale.max(0.01), options.road_detail_distance, 1.0]
@@ -39,7 +40,16 @@ fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 2] {
         true => [1.0, options.road_paint_retroreflection, 0.0, 0.0],
         false => [0.0; 4],
     };
-    [detail, paint]
+    let variation = match options.road_variation && options.road_variation_strength > 0.0 {
+        true => [
+            options.road_variation_strength,
+            1.0 / options.road_variation_scale.max(1.0),
+            u8::from(options.road_variation_wheel_paths) as f32,
+            1.0,
+        ],
+        false => [0.0; 4],
+    };
+    [detail, paint, variation]
 }
 
 struct Material {
@@ -215,6 +225,7 @@ impl Normal {
             ],
             road[0],
             road[1],
+            road[2],
         ];
         if self.written_lighting == Some(lighting) {
             return;

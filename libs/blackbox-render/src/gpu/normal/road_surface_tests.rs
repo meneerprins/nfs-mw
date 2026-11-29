@@ -17,8 +17,8 @@ fn texture(renderer: &mut Renderer, bytes: &[u8; 4]) -> blackbox_gfx::TextureHan
     })
 }
 
-/// A 2 x 2 m flat road quad seen from 2 m above, lit from the side so slopes show.
-fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4]) -> RgbaImage {
+/// A flat road quad of 2 `span` x 2 `span` metres filling the view, lit from the side so slopes show.
+fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span: f32) -> RgbaImage {
     let diffuse = texture(renderer, &diffuse);
     let normal = texture(renderer, &[128, 128, 255, 255]);
     let specular = texture(renderer, &[64, 64, 64, 255]);
@@ -35,7 +35,7 @@ fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4]) -> R
         })
         .expect("native normal-mapped materials");
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
-        position,
+        position: [position[0] * span, position[1] * span, position[2]],
         normal: [0.0, 0.0, 1.0],
         color_bgra: [191, 191, 191, 255],
         uv: [0.25, 0.5],
@@ -57,7 +57,7 @@ fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4]) -> R
         }],
     });
     let frame = FrameParams {
-        view: Mat4::from_cols(Vec4::X, Vec4::Y, Vec4::new(0.0, 0.0, 0.5, 0.0), Vec4::W),
+        view: Mat4::from_cols(Vec4::X / span, Vec4::Y / span, Vec4::new(0.0, 0.0, 0.5, 0.0), Vec4::W),
         projection: Projection::Identity,
         camera_position: Vec3::new(0.0, 0.0, 3.0),
         light_dir: -Vec3::new(0.6, 0.0, 0.8),
@@ -113,26 +113,63 @@ fn road_surface_options_change_only_flagged_roads_while_on() {
     let off = RenderExperiments { original_world_materials: true, ..Default::default() };
     renderer.set_render_experiments(off);
     let asphalt = [90, 90, 90, 255];
-    let untouched = capture(&mut renderer, RoadSurface::Other, asphalt);
+    let untouched = capture(&mut renderer, RoadSurface::Other, asphalt, 1.0);
     renderer.set_surface_detail(&ripples());
-    assert_eq!(capture(&mut renderer, RoadSurface::Asphalt, asphalt), untouched, "off: class and field are not read");
-    assert_eq!(capture(&mut renderer, RoadSurface::Marking, asphalt), untouched, "off: no paint response");
+    assert_eq!(
+        capture(&mut renderer, RoadSurface::Asphalt, asphalt, 1.0),
+        untouched,
+        "off: class and field are not read"
+    );
+    assert_eq!(capture(&mut renderer, RoadSurface::Marking, asphalt, 1.0), untouched, "off: no paint response");
     // The field repeats every 4 m, so the 2 m quad's 3 cm pixels are about four detail texels each.
     let on = RenderExperiments { road_detail: true, road_detail_scale: 4.0, road_paint: true, ..off };
     renderer.set_render_experiments(on);
-    assert_eq!(capture(&mut renderer, RoadSurface::Other, asphalt), untouched, "on: other materials are untouched");
-    let detailed = capture(&mut renderer, RoadSurface::Asphalt, asphalt);
+    assert_eq!(
+        capture(&mut renderer, RoadSurface::Other, asphalt, 1.0),
+        untouched,
+        "on: other materials are untouched"
+    );
+    let detailed = capture(&mut renderer, RoadSurface::Asphalt, asphalt, 1.0);
     assert_ne!(detailed, untouched, "on: asphalt takes the detail");
     let (before, shift) = (mean_red(&untouched), mean_red(&detailed) - mean_red(&untouched));
     assert!(shift.abs() < 0.02 * before, "the detail is high-pass: mean red moved by {shift} of {before}");
     // White paint covers the whole quad: no aggregate on it (and no local lights to retroreflect).
     let paint = [200, 200, 200, 255];
     renderer.set_render_experiments(off);
-    let plain_paint = capture(&mut renderer, RoadSurface::Marking, paint);
+    let plain_paint = capture(&mut renderer, RoadSurface::Marking, paint, 1.0);
     renderer.set_render_experiments(on);
-    let painted = capture(&mut renderer, RoadSurface::Marking, paint);
+    let painted = capture(&mut renderer, RoadSurface::Marking, paint, 1.0);
     for (x, y) in [(10, 10), (32, 32), (50, 20)] {
         let (a, b) = (plain_paint.pixel(x, y).unwrap(), painted.pixel(x, y).unwrap());
         assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1), "paint keeps its normal at ({x},{y}): {a:?} {b:?}");
     }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn road_variation_changes_flagged_roads_and_keeps_their_mean() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
+    let off = RenderExperiments { original_world_materials: true, ..Default::default() };
+    let on =
+        RenderExperiments { road_variation: true, road_variation_strength: 1.0, road_variation_scale: 10.0, ..off };
+    // 200 m of road: some twenty patches of the largest noise across.
+    let (asphalt, paint, span) = ([90, 90, 90, 255], [200, 200, 200, 255], 100.0);
+    renderer.set_render_experiments(off);
+    let plain = capture(&mut renderer, RoadSurface::Asphalt, asphalt, span);
+    let plain_paint = capture(&mut renderer, RoadSurface::Marking, paint, span);
+    renderer.set_render_experiments(on);
+    assert_eq!(capture(&mut renderer, RoadSurface::Other, asphalt, span), plain, "other materials are untouched");
+    let varied = capture(&mut renderer, RoadSurface::Asphalt, asphalt, span);
+    assert_ne!(varied, plain, "asphalt varies");
+    let (before, shift) = (mean_red(&plain), mean_red(&varied) - mean_red(&plain));
+    assert!(shift.abs() < 0.03 * before, "variation keeps the mean: moved by {shift} of {before}");
+    let spread = (0..64)
+        .map(|x| f64::from(varied.pixel(x, 32).unwrap()[0]))
+        .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    assert!(spread.1 - spread.0 >= 4.0, "visible tone changes along the road: {spread:?}");
+    let worn = capture(&mut renderer, RoadSurface::Marking, paint, span);
+    assert!(mean_red(&worn) < mean_red(&plain_paint), "paint wears towards the asphalt under it");
+    renderer.set_render_experiments(RenderExperiments { road_variation_strength: 0.0, ..on });
+    assert_eq!(capture(&mut renderer, RoadSurface::Asphalt, asphalt, span), plain, "strength zero is off");
 }

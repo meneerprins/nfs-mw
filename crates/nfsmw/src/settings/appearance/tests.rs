@@ -479,10 +479,11 @@ fn road_surface_options_round_trip_and_stay_off_in_old_profiles() {
     settings.appearance.lighting.road_detail_scale = 2.0;
     settings.appearance.lighting.road_paint = true;
     settings.appearance.lighting.road_paint_retroreflection = 1.5;
+    settings.appearance.lighting.road_variation = true;
     let stored = settings.appearance.value().unwrap();
     let read = Appearance::read(&stored, "road surface round-trip").unwrap().lighting;
-    assert!(read.road_detail && read.road_paint);
+    assert!(read.road_detail && read.road_paint && read.road_variation);
     assert_eq!((read.road_detail_scale, read.road_paint_retroreflection), (2.0, 1.5));
     let old = Appearance::read(&toml::from_str("version=1").unwrap(), "before the road options").unwrap().lighting;
-    assert!(!old.road_detail && !old.road_paint);
+    assert!(!old.road_detail && !old.road_paint && !old.road_variation);
 }

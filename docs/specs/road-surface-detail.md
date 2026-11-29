@@ -1,9 +1,9 @@
-# Road surface detail and road paint
+# Road surface detail, road variation and road paint
 
-Independent enhancement of the native renderer; not original-game parity. Two F8 options, both off by default and
-saved with the appearance lighting: **Asphalt detail** and **Road paint material**. With both off, no new shader
-arithmetic runs and every pixel is as before. The original road textures keep their colour, cracks, patches and
-markings; both options only add to them.
+Independent enhancement of the native renderer; not original-game parity. Three F8 options on the Materials tab, all
+off by default and saved with the appearance lighting: **Asphalt detail**, **Road variation** and **Road paint
+material**. With all off, no new shader arithmetic runs and every pixel is as before. The original road textures keep
+their colour, cracks, patches and markings; the options only add to them.
 
 ## Measured inputs
 
@@ -71,6 +71,34 @@ A world-space detail field adds close-range relief and roughness variation to bo
   highlights where it varies within a pixel. The mipmaps average slopes, so distant relief also flattens in the
   texture itself.
 
+## Road variation
+
+Every lane drawn with the same strip diffuse looks the same, and each strip repeats every 40 m along the road; a
+texture cannot change that, so the shader adds world-anchored, low-frequency, zero-mean changes to road materials
+(both classes). Value noise (the wet surfaces' lattice hash with smooth interpolation, no texture) at the **size**
+L (default 40 m, 10-120 m), scaled by **strength** s (default 0.75, 0-2; 0 is off):
+
+- **Tone.** Octaves of L, L/3 and L/9 about their mean (standard deviation about 0.13) scale the asphalt colour by
+  1 + 0.5 s tone; a field at 0.7 L shifts it warm or cool by ±0.12 s in red and blue (about ±2.5 %).
+- **Grime.** smoothstep(0.6, 0.8, noise(L/4)) less its mean 0.203 darkens patches by up to 20 % and lifts the rest
+  by 5 %, so the average stays.
+- **Gloss.** A field at L/3 and the grime move roughness by s (0.12 gloss + 0.08 grime) and scale the specular
+  texture (the highlight and wet reflection mask) by 1 - s (1.2 gloss + 0.5 grime), clamped to 0.3-1.7. With
+  Asphalt detail on, a field at L/5 scales the detail strength by 0.3-1.7.
+- **Paint wear.** On paint (the mask above, read before any variation, on Marking materials with or without the paint
+  option) a field at L/6 makes stretches crisper (up to 8 % brighter) or worn: worn paint moves up to 60 % of the way
+  to a dark grey of 0.36 times its own luminance (the asphalt under it), in 0.35 m spots, and gets rougher.
+- **Wheel paths** (on by default). Only where the UV Jacobian says one unit of u is 4 m (±0.3 m, fading out by
+  0.6 m): the lane strips of "Measured inputs". Two bands at u 0.27 and 0.73 of the lane are polished (5 % lighter,
+  roughness -0.08) and the lane centre darker by 4 % (oil), varying along the road with a field at L/2. The bands fade
+  once a pixel covers more than 2-8 % of the lane.
+
+Octaves fade once a pixel covers a tenth to a quarter of their size, so distant roads do not shimmer. The changes are
+balanced over many patches; one view sees only a few of the largest, so its average can move. Measured with the
+procedural CC0 road set at the three reference views, strength 1: mean luma -1.2 %, +4.6 % and +7.0 %; a synthetic
+200 m road in the GPU test stays within 3 %. The default of 0.75 keeps the patches readable and the wheel paths
+subtle (strength 2 makes the wheel paths obvious).
+
 ## Road paint
 
 On Marking materials a paint coverage is derived per pixel from the diffuse: `max(white, yellow)` with
@@ -94,7 +122,7 @@ colours above. On paint:
 
 ## Off state and cost
 
-- Both options off: the lighting uniform's two new rows are zero, `shade` skips every new branch on a uniform value,
+- All options off: the lighting uniform's three new rows are zero, `shade` skips every new branch on a uniform value,
   and the detail texture is bound but not read. Material classification is computed on the CPU in every case.
 - Detail on: three filtered texture reads and three sine/cosine pairs per road pixel; paint on: one extra walk of
   the local light list on paint pixels only. Measured at 3840 x 2160 native on an RTX 5070 Ti (Vulkan, hardware RT

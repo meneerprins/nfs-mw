@@ -88,9 +88,9 @@ The equations follow the repository's existing car BRDF and
 [Filament's material notes](https://google.github.io/filament/main/materials.html).
 No reference shader code or visual assets were imported for the highlights.
 
-The Materials tab's Asphalt detail and Road paint material options add close-range relief,
-roughness variation and a paint response to the road strips; see
-[road surface detail and road paint](specs/road-surface-detail.md). Both default off.
+The Materials tab's Asphalt detail, Road variation and Road paint material options add close-range
+relief, world-anchored tone and wear variation and a paint response to the road strips; see
+[road surface detail, road variation and road paint](specs/road-surface-detail.md). All default off.
 
 ## References
 

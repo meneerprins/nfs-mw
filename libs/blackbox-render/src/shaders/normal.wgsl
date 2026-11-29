@@ -10,8 +10,9 @@ struct Globals {
 };
 struct Offset { value: vec4<f32>, material: vec4<f32> };
 // parallax: depth in metres (0 off), most samples, fade distance. road: detail strength (0 off), repeats per metre, fade
-// distance, on. paint: on, retroreflection (`road_surface.wgsl`).
-struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32> };
+// distance, on. paint: on, retroreflection. variation: strength (0 off), 1 / scale in metres, wheel paths, on
+// (`road_surface.wgsl`).
+struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32>, variation: vec4<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var diffuse_texture: texture_2d<f32>;
 @group(1) @binding(1) var normal_texture: texture_2d<f32>;
@@ -156,11 +157,11 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         spec_tex = textureSampleBias(specular_texture,material_sampler,in.uv,globals.fog_range.z);
     }
     var n = unit(2.0*normal_tex.rgb-vec3(1.0));
-    // Road surface detail and paint (F8, `road_surface.wgsl`): nothing of it runs while both are off.
+    // Road surface detail, paint and variation (F8, `road_surface.wgsl`): nothing of it runs while all are off.
     road_paint = 0.0;
     var road = RoadShading(0.0, 0.0);
     let road_on = road_surface_on();
-    if road_on { road = road_surface(in, relief, tex.rgb, &n); }
+    if road_on { road = road_surface(in, relief, &tex, &spec_tex, &n); }
     let l = unit(in.light);
     let v = unit(in.eye);
     let d = dot(n,l);

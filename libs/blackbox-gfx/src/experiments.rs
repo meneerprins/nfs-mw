@@ -186,6 +186,13 @@ pub struct RenderExperiments {
     pub road_paint: bool,
     /// Brightness of that retroreflection; 1 is a typical dry glass-bead marking.
     pub road_paint_retroreflection: f32,
+    /// World-anchored, zero-mean tone, grime, gloss and paint-wear variation on road materials, so repeated strips differ.
+    pub road_variation: bool,
+    pub road_variation_strength: f32,
+    /// Largest noise size in metres (smaller octaves at a third and a ninth of it).
+    pub road_variation_scale: f32,
+    /// Polished wheel paths and a darker lane centre on the lane strips.
+    pub road_variation_wheel_paths: bool,
     /// Use roughness-based direct highlights for normal-mapped scenery.
     pub world_specular: bool,
     /// Widen unresolved world highlights before raster output.
@@ -325,6 +332,10 @@ impl Default for RenderExperiments {
             road_detail_distance: 30.0,
             road_paint: false,
             road_paint_retroreflection: 1.0,
+            road_variation: false,
+            road_variation_strength: 0.75,
+            road_variation_scale: 40.0,
+            road_variation_wheel_paths: true,
             world_specular: false,
             world_specular_aa: false,
             bent_normal_ao: false,
@@ -387,6 +398,8 @@ impl RenderExperiments {
             road_detail_scale: finite(self.road_detail_scale, 1.0).clamp(0.25, 4.0),
             road_detail_distance: finite(self.road_detail_distance, 30.0).clamp(5.0, 120.0),
             road_paint_retroreflection: finite(self.road_paint_retroreflection, 1.0).clamp(0.0, 3.0),
+            road_variation_strength: finite(self.road_variation_strength, 0.75).clamp(0.0, 2.0),
+            road_variation_scale: finite(self.road_variation_scale, 40.0).clamp(10.0, 120.0),
             puddle_coverage: finite(self.puddle_coverage, 0.7).clamp(0.0, 1.0),
             puddle_scale: finite(self.puddle_scale, 7.0).clamp(2.0, 30.0),
             road_reflection_range: finite(self.road_reflection_range, 320.0).clamp(80.0, 800.0),

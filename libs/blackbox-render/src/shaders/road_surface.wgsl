@@ -1,6 +1,7 @@
 // Road surface detail and road paint (F8): docs/specs/road-surface-detail.md. Appended to `normal.wgsl`, whose
 // material group, `light` uniform and `Output` it uses, and to the local lights of `shadow_receiver_source`. `shade`
-// runs any of it only while one of the two options is on for a road material, so with both off nothing changes.
+// runs any of it only while one of the three options (detail, paint, variation) is on for a road material, so with all
+// off nothing changes.
 @group(1) @binding(16) var road_detail_texture: texture_2d<f32>;
 // Paint coverage of the pixel being shaded (0 off the paint or with the paint option off), set by `shade` and read by
 // `wet_surface` and the retroreflection.
@@ -24,7 +25,7 @@ const ROAD_RETRO_WIDTH: f32 = 0.002436;
 struct RoadShading { roughness: f32, variance: f32 };
 
 fn road_surface_on() -> bool {
-    return uv_offset.material.y > 0.5 && (light.road.w > 0.5 || light.paint.x > 0.5);
+    return uv_offset.material.y > 0.5 && (light.road.w > 0.5 || light.paint.x > 0.5 || light.variation.w > 0.5);
 }
 
 // Paint coverage of a display-encoded diffuse texel. In the stock strips the darkest channel of asphalt stays below
@@ -74,16 +75,29 @@ fn road_detail(st: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>) -> vec3<f32> {
     return sum / max(length(w), 1e-3);
 }
 
-// Detail and paint of the pixel: perturbs the tangent-space normal `n` and returns the roughness changes. Derivatives
-// are taken first: `shade` calls this in uniform control flow.
-fn road_surface(in: Output, relief: Parallax, tex: vec3<f32>, n: ptr<function, vec3<f32>>) -> RoadShading {
+// Detail, paint and variation of the pixel: perturbs the tangent-space normal `n`, the diffuse `tex` and specular
+// `spec` (variation only), and returns the roughness changes. Derivatives are taken first: `shade` calls this in
+// uniform control flow.
+fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spec: ptr<function, vec4<f32>>,
+    n: ptr<function, vec3<f32>>) -> RoadShading {
     let dx = dpdx(in.world);
     let dy = dpdy(in.world);
+    let ux = dpdx(in.uv);
+    let uy = dpdy(in.uv);
+    // The paint mask reads the authored colour, before any variation.
+    var mask = 0.0;
+    if uv_offset.material.y > 1.5 { mask = road_paint_mask((*tex).rgb); }
     var paint = 0.0;
-    if light.paint.x > 0.5 && uv_offset.material.y > 1.5 { paint = road_paint_mask(tex); }
+    if light.paint.x > 0.5 { paint = mask; }
     road_paint = paint;
     var out = RoadShading(paint * min(ROAD_PAINT_ROUGHNESS - uv_offset.material.x, 0.0), 0.0);
-    let strength = light.road.x;
+    var detail_scale = 1.0;
+    if light.variation.w > 0.5 {
+        let v = road_variation(in.world.xy, in.uv, dx, dy, ux, uy, mask, tex, spec);
+        out.roughness += v.x;
+        detail_scale = v.y;
+    }
+    let strength = light.road.x * detail_scale;
     if strength <= 0.0 { return out; }
     // Repeats per metre; parallax moves the lookup with the relief it shifted the authored textures by.
     let world = in.world.xy + relief.world.xy;
@@ -159,4 +173,63 @@ fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, al
     let wet = mix(1.0, 0.35, clamp(light.water.x, 0.0, 1.0));
     let retro = sum * light.paint.y * wet;
     return 2.0 * albedo * road_paint * retro / (vec3(1.0) + retro * 0.65);
+}
+
+// Road variation (F8): world-anchored, low-frequency, zero-mean changes so that strips sharing one diffuse, and the 40 m
+// repeat of each strip, stop looking alike. Value noise in [0, 1) at `size` metres; `seed` keeps the fields apart.
+fn road_noise(p: vec2<f32>, size: f32, seed: f32) -> f32 {
+    return wet_noise(p / size + vec2(seed * 17.31, seed * 41.73));
+}
+// An octave of `size` metres, gone before a pixel covers a quarter of it (no shimmer far away).
+fn road_octave(footprint: f32, size: f32) -> f32 {
+    return 1.0 - smoothstep(0.1 * size, 0.25 * size, footprint);
+}
+// Mean of smoothstep(0.6, 0.8, value noise), so grime patches darken without darkening the road on average.
+const ROAD_GRIME_MEAN: f32 = 0.203;
+
+// Changes `tex` (asphalt tone, grime, warm/cool, wheel paths, paint wear) and `spec` in place; returns the roughness
+// offset and the asphalt-detail strength factor. Takes no derivatives: they come from `road_surface`.
+fn road_variation(world: vec2<f32>, uv: vec2<f32>, dx: vec3<f32>, dy: vec3<f32>, ux: vec2<f32>, uy: vec2<f32>,
+    mask: f32, tex: ptr<function, vec4<f32>>, spec: ptr<function, vec4<f32>>) -> vec2<f32> {
+    let s = light.variation.x;
+    let l = 1.0 / light.variation.y;
+    let footprint = max(length(dx), length(dy));
+    let asphalt = 1.0 - mask;
+    // Tone: octaves of l, l/3 and l/9 metres about their mean (standard deviation about 0.13 at full weight).
+    let tone = 0.5 * (road_noise(world, l, 0.0) - 0.5) + 0.3 * (road_noise(world, l / 3.0, 1.0) - 0.5)
+        + 0.2 * (road_noise(world, l / 9.0, 2.0) - 0.5) * road_octave(footprint, l / 9.0);
+    let warm = road_noise(world, 0.7 * l, 3.0) - 0.5;
+    let grime = (smoothstep(0.6, 0.8, road_noise(world, l / 4.0, 4.0)) - ROAD_GRIME_MEAN) * road_octave(footprint, l / 4.0);
+    var colour = (*tex).rgb * (1.0 + s * asphalt * (0.5 * tone - 0.25 * grime));
+    colour *= vec3(1.0) + s * asphalt * 0.12 * warm * vec3(1.0, 0.0, -1.0);
+    let gloss = road_noise(world, l / 3.0, 8.0) - 0.5;
+    var rough = s * asphalt * (0.12 * gloss + 0.08 * grime);
+    // Wheel paths: only on strips whose u spans one 4 m lane edge to edge (docs/specs/road-surface-detail.md), where
+    // the tyres polish two bands at about a quarter and three quarters across and oil darkens the middle.
+    let det = ux.x * uy.y - ux.y * uy.x;
+    if light.variation.z > 0.5 && abs(det) > 1e-14 {
+        let metres_per_u = length((dx * uy.y - dy * ux.y) / det);
+        let lane = 1.0 - smoothstep(0.3, 0.6, abs(metres_per_u - 4.0));
+        let u = fract(uv.x);
+        let path = 1.0 - smoothstep(0.03, 0.09, min(abs(u - 0.27), abs(u - 0.73)));
+        let centre = 1.0 - smoothstep(0.06, 0.14, abs(u - 0.5));
+        let sharp = 1.0 - smoothstep(0.02, 0.08, max(abs(ux.x), abs(uy.x)));
+        let wear = s * lane * sharp * asphalt * (0.4 + 0.6 * road_noise(world, 0.5 * l, 5.0));
+        colour *= 1.0 + wear * (0.05 * path - 0.04 * centre);
+        rough -= 0.08 * wear * path;
+    }
+    // Paint wear: crisper lines in some stretches, worn towards the asphalt under them in others, in spots.
+    if mask > 0.0 {
+        let fade = 2.0 * (road_noise(world, l / 6.0, 6.0) - 0.5);
+        let spots = mix(1.0, smoothstep(0.45, 0.7, road_noise(world, 0.35, 7.0)), road_octave(footprint, 0.35));
+        let worn = clamp(fade, 0.0, 1.0) * mix(0.35, 1.0, spots);
+        let crisp = clamp(-fade, 0.0, 1.0);
+        let under = vec3(dot(colour, vec3(0.3, 0.59, 0.11)) * 0.36);
+        let painted = mix(colour * (1.0 + 0.08 * s * crisp), under, clamp(0.6 * s * worn, 0.0, 0.9));
+        colour = mix(colour, painted, mask);
+        rough += 0.06 * s * mask * worn;
+    }
+    *tex = vec4(colour, (*tex).a);
+    *spec = vec4((*spec).rgb * clamp(1.0 - s * asphalt * (1.2 * gloss + 0.5 * grime), 0.3, 1.7), (*spec).a);
+    return vec2(rough, clamp(1.0 + 1.2 * s * (road_noise(world, l / 5.0, 9.0) - 0.5), 0.3, 1.7));
 }

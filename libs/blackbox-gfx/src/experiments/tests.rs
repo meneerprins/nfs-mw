@@ -92,7 +92,10 @@ mod road_surface_tests {
     #[test]
     fn road_surface_options_are_off_by_default_and_bounded() {
         let defaults = RenderExperiments::default();
-        assert!(!defaults.road_detail && !defaults.road_paint, "both road options are opt-in");
+        assert!(!defaults.road_detail && !defaults.road_paint && !defaults.road_variation, "road options are opt-in");
+        let wild =
+            RenderExperiments { road_variation_strength: 5.0, road_variation_scale: 0.0, ..defaults }.sanitized();
+        assert_eq!((wild.road_variation_strength, wild.road_variation_scale), (2.0, 10.0));
         let large = RenderExperiments {
             road_detail_strength: 9.0,
             road_detail_scale: 100.0,

@@ -41,6 +41,7 @@ lighting! {
     parallax: bool, parallax_depth: f32, parallax_steps: u32, parallax_distance: f32,
     road_detail: bool, road_detail_strength: f32, road_detail_scale: f32, road_detail_distance: f32,
     road_paint: bool, road_paint_retroreflection: f32,
+    road_variation: bool, road_variation_strength: f32, road_variation_scale: f32, road_variation_wheel_paths: bool,
     world_specular: bool, world_specular_aa: bool, bent_normal_ao: bool,
     indirect_strength: f32, sky_strength: f32, ground_strength: f32, soft_shadows: bool, dense_shadow_filter: bool, near_shadow_focus: bool, original_shadows: bool,
     cached_shadows: bool, wide_shadow_detail: bool, shadow_detail_resolution: u32, cached_reflections: bool, screen_reflections: bool,
