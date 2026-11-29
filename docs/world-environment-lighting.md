@@ -88,6 +88,10 @@ The equations follow the repository's existing car BRDF and
 [Filament's material notes](https://google.github.io/filament/main/materials.html).
 No reference shader code or visual assets were imported for the highlights.
 
+The Materials tab's Asphalt detail and Road paint material options add close-range relief,
+roughness variation and a paint response to the road strips; see
+[road surface detail and road paint](specs/road-surface-detail.md). Both default off.
+
 ## References
 
 The SH diffuse irradiance principle is described in

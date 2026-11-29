@@ -1,0 +1,116 @@
+# Road surface detail and road paint
+
+Independent enhancement of the native renderer; not original-game parity. Two F8 options, both off by default and
+saved with the appearance lighting: **Asphalt detail** and **Road paint material**. With both off, no new shader
+arithmetic runs and every pixel is as before. The original road textures keep their colour, cracks, patches and
+markings; both options only add to them.
+
+## Measured inputs
+
+**[verified]** on the stock `TRACKS/STREAML2RA.BUN` of an unmodded install (all map tiles, first scenery LOD, normal-
+mapped groups of effect 1 and 3), with a private diagnostic that is not part of the repository.
+
+- **Strip mapping.** On the lane strips (`TRNS_ALL_LA_PAVEMENT*_Y`, `LB_PAVEMENT*_N`, `LB_PAVEMENT*_W`,
+  `LZ_PAVEMENT*_W`, `LZ_PAVEMENT*_Y`) one unit of the texture's u spans **4.00 m across the road** (median and
+  quartiles 4.00 m of the per-triangle UV Jacobian; 5th-95th percentile 3.7-4.8 m) and one unit of v **40 m along
+  it**. Strip vertices sit on whole values of u (median share 100 %), and a group covers one or two units of u. So u
+  runs edge to edge across exactly one 4 m lane, and the 128 texels across a strip are 3.1 cm each (1024 along, 3.9
+  cm each). The exceptions are the wide intersection strips (`LW_PAVEMENT*_I`, about 10 m per unit and fractional
+  edges) and the crosswalks (`LZ_PAVEMENT*_P`, 4 m across but 16-32 m along).
+- **Paint colour.** In the display-encoded diffuse of the marking strips the darkest channel of asphalt stays below
+  0.33 (99.9th percentile 0.32); white paint reaches 0.45-0.68. Yellow paint has red and green 0.2-0.4 above blue,
+  asphalt at most 0.06 (99th percentile of the plain strips). Paint is not in a separate texture: it is painted into
+  the strip, in fixed texel columns (2-4 of 128 for the edge and centre lines) or bars (crosswalks).
+- **Reflectivity mask.** The diffuse alpha (the authored reflection mask) of paint averages 0.3-0.5, like or above
+  the asphalt around it (0.2-0.25), so wet paint takes part in the wet road response.
+
+## Which materials
+
+Only normal-mapped world materials (`Shading::WorldNormal`) with an identified diffuse texture take part. The game
+classifies each group by the **diffuse identifier its solid names** (`scenes/world/materials/road_surface.rs`), so a
+texture mod that replaces the picture under the same identifier keeps the classification:
+
+| Class | Diffuse textures |
+|---|---|
+| Asphalt | `TRNS_ALL_LAB_PAVEMENT*_`, `LB_PAVEMENT*_N`, `LW_PAVEMENT*_I` |
+| Marking (asphalt with paint) | `TRNS_ALL_LB_PAVEMENT*_W`, `LZ_PAVEMENT*_W`, `LA_PAVEMENT*_Y`, `LZ_PAVEMENT*_Y` (hazard stripes), `LZ_PAVEMENT*_P` (crosswalks) |
+
+Sidewalks, the grass-to-pavement transitions (`TRNS_GRASSA_LC_PAVEMENT`), concrete, the prelit fallback and every
+other material are left as they are. The renderer receives the class as `NormalMaterialDesc::surface`
+(`RoadSurface`) and uses it only while an option is on.
+
+## Asphalt detail
+
+A world-space detail field adds close-range relief and roughness variation to both classes:
+
+- **Field.** A 512 x 512 tiling field (`assets/road/asphalt-detail.png`): the height and roughness of Poly Haven's
+  CC0 "Asphalt 03", high-passed so nothing broader than about 4 cm remains (provenance and bake in that folder's
+  README). The renderer derives slopes from the height (central differences across the wrapping edges) into a
+  mipmapped signed RGBA8 texture: slope x and y, roughness offset, height. Zero is the mean, so the field is high-pass
+  by construction and the texture of a renderer that was never given a field is flat.
+- **Mapping.** World x and y divided by the **tile size** (default 1 m, 0.25-4 m; the source covers 2.05 m). The
+  field does not follow the strips' UV: one field covers every lane, strip seam and texture family alike.
+- **Hex tiling.** A triangular lattice of 2.5 points per tile repeat. Each point turns the field by its own random
+  angle and shifts it by a random offset; the three points around a pixel each read the field (three filtered reads
+  with the pixel's turned derivatives) and the turned slopes turn back. Their barycentric weights, cubed and
+  normalised, blend the zero-mean reads divided by the weights' length (variance-preserving), so neither the repeat
+  nor the cell seams show and the blend does not flatten the relief.
+- **Normal.** The world slope tilts the tangent-space normal along the surface (its components along the tangent and
+  binormal), scaled by **strength** and the fades. Strength 1 is the field as stored; its 4 mm texels keep an RMS
+  slope of 0.083, where the photographed surface has 0.149 at 2 mm and 0.206 at 1 mm, so the default is 1.5 (0-3). The authored normal map, its parallax relief and
+  the colour are unchanged. With parallax relief on, the field's lookup moves by the same world distance the
+  relief moved the authored textures.
+- **Roughness.** The field's roughness offset is added to the material roughness, clamped to 0.3-1. It shows only
+  with Roughness-based world highlights.
+- **Fades.** The detail fades to nothing (1) between 4 and 24 detail texels per pixel (area footprint; anisotropic
+  filtering already covers a pixel's long axis), (2) between half and all of the **fade distance** (default 30 m,
+  5-120 m), and (3) on geometry steeper than about 18-37 degrees, where a top-down projection would stretch. The
+  slope variance finer than a texel (0.206^2 - 0.083^2 = 0.0356 at strength 1) always widens the highlight's GGX
+  alpha squared, and as the field fades its own mean squared slope (0.0069) is added too, so the average gloss stays
+  the same. The existing World highlight anti-aliasing sees the detailed normal and widens
+  highlights where it varies within a pixel. The mipmaps average slopes, so distant relief also flattens in the
+  texture itself.
+
+## Road paint
+
+On Marking materials a paint coverage is derived per pixel from the diffuse: `max(white, yellow)` with
+`white = smoothstep(0.34, 0.44, min(r, g, b))` and
+`yellow = smoothstep(0.10, 0.18, min(r, g) - b) * smoothstep(0.30, 0.40, max(r, g))`, thresholds from the measured
+colours above. On paint:
+
+- **No aggregate.** The asphalt detail is scaled by `1 - paint`.
+- **Smoother.** Roughness moves towards 0.70 (never rougher than the material).
+- **Wet.** In the enhanced wet surfaces, paint holds a continuous film: the wet sheen moves 70 % of the way to 1
+  (sharper, brighter highlights and reflections), and water darkens paint at most to 92 % instead of the asphalt's
+  58-72 %, as paint is not porous.
+- **Retroreflection.** Road paint carries glass beads that return light towards its source. EN 1436 gives the
+  coefficient of retroreflected luminance of dry white markings as about 0.15-0.3 cd m^-2 lx^-1, which equals a
+  white diffuse surface lit head-on and is many times what a diffuse surface lit at a headlight's grazing angle
+  gives. Each local light adds `colour * cone * falloff * shadow * lobe` to the paint, without the cosine of diffuse
+  light, where `lobe = exp(-(1 - L.V) / (1 - cos 4 degrees))`: only a light seen from near its own direction (the
+  car's own headlights) contributes. The sum is scaled by **retroreflection** (default 1, 0-3) and by
+  `mix(1, 0.35, dampness)` (water floods the beads), compressed like the other local light terms, and multiplied by
+  twice the paint colour and coverage. Lights are walked again only on paint pixels.
+
+## Off state and cost
+
+- Both options off: the lighting uniform's two new rows are zero, `shade` skips every new branch on a uniform value,
+  and the detail texture is bound but not read. Material classification is computed on the CPU in every case.
+- Detail on: three filtered texture reads and three sine/cosine pairs per road pixel; paint on: one extra walk of
+  the local light list on paint pixels only. Measured at 3840 x 2160 native on an RTX 5070 Ti (Vulkan, hardware RT
+  on, a bumper view with road over half the frame, 20 s each): frame time p50 by day 11.10-11.15 ms off, 11.34 ms
+  detail, 11.45 ms both; at night 11.31-12.09 ms off, 11.61 ms detail, 11.45 ms paint, 11.59 ms both. That is at most
+  about 0.3 ms, within the spread of repeated off runs. Memory: 1.4 MiB for the detail texture and its mips.
+- The detail texture is one more sampled texture of the normal material group (binding 16). The ordinary pipelines
+  stay within the 17 per stage the renderer asks for; the Vulkan wet-road RT pass, which adds its scene's two
+  textures, asks for 18, and hardware RT stays off on an adapter that has fewer.
+
+## Limits
+
+- The detail is one field for all asphalt: it does not follow the age, patching or wear the strips paint.
+- The paint mask comes from colour, so a texture mod with very different paint colours needs other thresholds.
+  Replaced pictures of the 2012 content mod keep paint and asphalt brightness close to the stock strips.
+- Retroreflection uses the local light list (headlights and lamps that the renderer turns into local lights) and
+  is a one-bounce estimate; it is not a measured bead distribution, and the observation angle of a chase camera is
+  larger than a driver's.
+- Not drawn in reflections, RT hit shading or the prelit fallback.

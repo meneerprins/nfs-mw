@@ -282,7 +282,8 @@ World rendering: [material routing](specs/world-material-routing.md),
 
 Road and glass: [reflective surfaces](specs/world-reflect-materials.md),
 [architectural windows](specs/world-window-materials.md),
-[projected wet-road captures](specs/wet-road-reflections.md), [puddle contours and rain rings](puddle-ripples.md).
+[projected wet-road captures](specs/wet-road-reflections.md), [puddle contours and rain rings](puddle-ripples.md),
+[road surface detail and road paint](specs/road-surface-detail.md).
 
 Car rendering: [original material families](specs/car-material-shading.md),
 [light rigs and authored specular scale](specs/car-lighting.md).
