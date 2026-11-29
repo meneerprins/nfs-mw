@@ -1,12 +1,15 @@
 //! Retained tangent-space scenery materials; per-frame light data is shared.
 
 mod bindings;
+mod detail;
 pub(super) mod pipeline;
 mod ray_pass;
 #[cfg(test)]
 mod reflect_tests;
 #[cfg(test)]
 mod road_probe_tests;
+#[cfg(test)]
+mod road_surface_tests;
 #[cfg(test)]
 mod surface_boundary_tests;
 #[cfg(test)]
@@ -20,11 +23,31 @@ use blackbox_gfx::{BlendMode, FrameParams, NormalMaterialDesc, NormalMaterialHan
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
+/// Rows of the shared lighting uniform (`Light` in `normal.wgsl`).
+const LIGHTING_ROWS: usize = 8;
+
+/// The road surface rows of the lighting uniform (`road_surface.wgsl`): the detail (strength, zero when off;
+/// repeats per metre; fade distance; on) and the paint (on; retroreflection).
+fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 2] {
+    let detail = match options.road_detail && options.road_detail_strength > 0.0 {
+        true => {
+            [options.road_detail_strength, 1.0 / options.road_detail_scale.max(0.01), options.road_detail_distance, 1.0]
+        }
+        false => [0.0; 4],
+    };
+    let paint = match options.road_paint {
+        true => [1.0, options.road_paint_retroreflection, 0.0, 0.0],
+        false => [0.0; 4],
+    };
+    [detail, paint]
+}
+
 struct Material {
     bind_group: wgpu::BindGroup,
     water_group: Option<wgpu::BindGroup>,
     model: blackbox_gfx::NormalModel,
-    views: [wgpu::TextureView; 4],
+    /// Diffuse, normal, specular, reflection and the road surface detail field.
+    views: [wgpu::TextureView; 5],
     offset: wgpu::Buffer,
     uses_projected: bool,
     diffuse: blackbox_gfx::TextureHandle,
@@ -38,8 +61,10 @@ pub(super) struct Normal {
     sampler: wgpu::Sampler,
     lighting: wgpu::Buffer,
     /// What `lighting` holds as of the last queued write, so views of one frame with the same data write it once.
-    written_lighting: Option<[[f32; 4]; 6]>,
+    written_lighting: Option<[[f32; 4]; LIGHTING_ROWS]>,
     black_reflection: wgpu::TextureView,
+    /// The road surface detail field every material binds (`detail.rs`); flat until one is given.
+    detail: wgpu::TextureView,
     projected: Option<wgpu::TextureView>,
     materials: Slots<Material>,
     /// Per target format and whether the variant discards fragments behind the clip plane (`(format, clip)`).
@@ -83,11 +108,12 @@ impl Normal {
             label: Some("normal scenery shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}",
                     instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), store.then_some(3)),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/road_reflection.wgsl"),
-                    include_str!("../../shaders/road_probe.wgsl")
+                    include_str!("../../shaders/road_probe.wgsl"),
+                    include_str!("../../shaders/road_surface.wgsl")
                 )
                 .into(),
             ),
@@ -95,7 +121,7 @@ impl Normal {
         let sampler = sampler.clone();
         let lighting = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("normal scenery shared specular"),
-            contents: bytemuck::cast_slice(&[[0.0_f32; 4]; 6]),
+            contents: bytemuck::cast_slice(&[[0.0_f32; 4]; LIGHTING_ROWS]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         // WebGPU initializes new textures to zero. Absence of a projected view adds no light.
@@ -111,6 +137,7 @@ impl Normal {
                 view_formats: &[],
             })
             .create_view(&Default::default());
+        let detail = detail::flat(device);
         Self {
             shader,
             layout,
@@ -119,6 +146,7 @@ impl Normal {
             lighting,
             written_lighting: None,
             black_reflection,
+            detail,
             projected: None,
             materials: Slots::new(),
             pipelines: HashMap::new(),
@@ -155,6 +183,7 @@ impl Normal {
             .map_or([0.0, 0.0, 0.0, 1.0], |l| [l.specular[0], l.specular[1], l.specular[2], l.specular_power]);
         let reflection = frame.surface_light.map_or(0.0, |l| l.reflection_scale);
         let highlight_scale = frame.surface_light.map_or(1.0, |l| l.reflective_specular_scale);
+        let road = road_rows(&water.1);
         let lighting = [
             specular,
             [
@@ -184,6 +213,8 @@ impl Normal {
                 water.1.wet_sheen,
                 water.1.wet_light_strength,
             ],
+            road[0],
+            road[1],
         ];
         if self.written_lighting == Some(lighting) {
             return;
@@ -349,13 +380,13 @@ impl Renderer {
                 u8::from(desc.model == blackbox_gfx::NormalModel::Reflective) as f32,
                 u8::from(desc.reflection.is_none()) as f32,
                 desc.roughness.filter(|v| v.is_finite()).unwrap_or(0.78).clamp(0.45, 1.0),
-                0.0,
+                desc.surface.code(),
                 0.0,
                 0.0,
             ]),
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        let views = [diffuse.clone(), normal_map.clone(), specular.clone(), reflection.clone()];
+        let views = [diffuse.clone(), normal_map.clone(), specular.clone(), reflection.clone(), normal.detail.clone()];
         let bind_group = material_group(
             &self.device,
             &normal.material_layout,

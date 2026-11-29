@@ -1,29 +1,7 @@
 //! Session-only rendering experiments, deliberately separate from persistent graphics settings.
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[repr(u32)]
-pub enum LightingDebug {
-    #[default]
-    Off,
-    SunVisibility,
-    AmbientVisibility,
-    Cascades,
-    ShadowBlockers,
-    ShadowPenumbra,
-}
-
-impl std::fmt::Display for LightingDebug {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Off => "off",
-            Self::SunVisibility => "sun visibility",
-            Self::AmbientVisibility => "AO visibility",
-            Self::Cascades => "cascade coverage",
-            Self::ShadowBlockers => "shadow blocker count",
-            Self::ShadowPenumbra => "shadow filter radius",
-        })
-    }
-}
+mod debug;
+pub use debug::LightingDebug;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RenderExperiments {
@@ -193,6 +171,21 @@ pub struct RenderExperiments {
     pub parallax_steps: u32,
     /// Distance over which parallax fades out, in metres.
     pub parallax_distance: f32,
+    /// World-space close-range slope and roughness detail on road asphalt (`RoadSurface`), high-passed so the
+    /// authored colour, cracks and markings stay as they are. Off keeps every road as authored.
+    pub road_detail: bool,
+    /// Detail slope and roughness scale; 1 keeps the source field's (whose 4 mm texels hold less than half the slope of the
+    /// photographed surface at 1 mm), 1.5 the default.
+    pub road_detail_strength: f32,
+    /// World size of one repeat of the detail field, in metres.
+    pub road_detail_scale: f32,
+    /// Distance in metres at which the detail has faded out.
+    pub road_detail_distance: f32,
+    /// Road paint as its own material on painted asphalt: no aggregate detail, smoother, a wet film and a
+    /// retroreflection of lights seen from near their own direction (headlights).
+    pub road_paint: bool,
+    /// Brightness of that retroreflection; 1 is a typical dry glass-bead marking.
+    pub road_paint_retroreflection: f32,
     /// Use roughness-based direct highlights for normal-mapped scenery.
     pub world_specular: bool,
     /// Widen unresolved world highlights before raster output.
@@ -326,6 +319,12 @@ impl Default for RenderExperiments {
             parallax_depth: 4.0,
             parallax_steps: 24,
             parallax_distance: 40.0,
+            road_detail: false,
+            road_detail_strength: 1.5,
+            road_detail_scale: 1.0,
+            road_detail_distance: 30.0,
+            road_paint: false,
+            road_paint_retroreflection: 1.0,
             world_specular: false,
             world_specular_aa: false,
             bent_normal_ao: false,
@@ -384,6 +383,10 @@ impl RenderExperiments {
             parallax_depth: finite(self.parallax_depth, 4.0).clamp(0.0, 15.0),
             parallax_steps: self.parallax_steps.clamp(4, 64),
             parallax_distance: finite(self.parallax_distance, 40.0).clamp(5.0, 200.0),
+            road_detail_strength: finite(self.road_detail_strength, 1.5).clamp(0.0, 3.0),
+            road_detail_scale: finite(self.road_detail_scale, 1.0).clamp(0.25, 4.0),
+            road_detail_distance: finite(self.road_detail_distance, 30.0).clamp(5.0, 120.0),
+            road_paint_retroreflection: finite(self.road_paint_retroreflection, 1.0).clamp(0.0, 3.0),
             puddle_coverage: finite(self.puddle_coverage, 0.7).clamp(0.0, 1.0),
             puddle_scale: finite(self.puddle_scale, 7.0).clamp(2.0, 30.0),
             road_reflection_range: finite(self.road_reflection_range, 320.0).clamp(80.0, 800.0),

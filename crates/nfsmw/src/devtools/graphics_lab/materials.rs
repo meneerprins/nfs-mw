@@ -34,6 +34,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
             lighting.parallax_distance,
         );
     });
+    road_surface::show(ui, lab, settings);
     ui.add_enabled_ui(lab.options.shadow_projection.is_none(), |ui| {
         controls::checkbox(
             ui,

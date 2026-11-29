@@ -93,6 +93,12 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
             lab.options.enhanced_windows = defaults.appearance.lighting.enhanced_windows;
             lab.options.world_specular = defaults.appearance.lighting.world_specular;
             lab.options.world_specular_aa = defaults.appearance.lighting.world_specular_aa;
+            let d = &defaults.appearance.lighting;
+            (lab.options.road_detail, lab.options.road_detail_strength) = (d.road_detail, d.road_detail_strength);
+            (lab.options.road_detail_scale, lab.options.road_detail_distance) =
+                (d.road_detail_scale, d.road_detail_distance);
+            (lab.options.road_paint, lab.options.road_paint_retroreflection) =
+                (d.road_paint, d.road_paint_retroreflection);
             lab.options.cached_reflections = defaults.appearance.lighting.cached_reflections;
             lab.options.screen_reflections = defaults.appearance.lighting.screen_reflections;
             settings.texture_filtering = defaults.texture_filtering;

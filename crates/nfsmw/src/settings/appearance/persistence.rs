@@ -39,6 +39,8 @@ lighting! {
     car_skylight: bool, world_ambient: bool, world_ambient_share: f32, world_ambient_tint: f32,
     world_skylight: bool, world_skylight_strength: f32, texture_variation: bool,
     parallax: bool, parallax_depth: f32, parallax_steps: u32, parallax_distance: f32,
+    road_detail: bool, road_detail_strength: f32, road_detail_scale: f32, road_detail_distance: f32,
+    road_paint: bool, road_paint_retroreflection: f32,
     world_specular: bool, world_specular_aa: bool, bent_normal_ao: bool,
     indirect_strength: f32, sky_strength: f32, ground_strength: f32, soft_shadows: bool, dense_shadow_filter: bool, near_shadow_focus: bool, original_shadows: bool,
     cached_shadows: bool, wide_shadow_detail: bool, shadow_detail_resolution: u32, cached_reflections: bool, screen_reflections: bool,

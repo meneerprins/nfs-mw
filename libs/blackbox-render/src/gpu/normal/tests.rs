@@ -127,6 +127,7 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode) -> RgbaImage 
             specular,
             roughness: f.roughness,
             uv_offset: f.uv_offset,
+            surface: Default::default(),
         })
         .expect("native normal-mapped materials");
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {

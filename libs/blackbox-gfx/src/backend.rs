@@ -136,6 +136,10 @@ pub trait RenderBackend {
     /// repeats, over which the variation changes. 0 leaves the texture as authored.
     fn set_texture_variation(&mut self, _texture: TextureHandle, _cell: f32) {}
 
+    /// The tiling detail field the road surface detail draws on asphalt (`RenderExperiments::road_detail`). Until one
+    /// is given the backend has a flat one, which adds nothing.
+    fn set_surface_detail(&mut self, _detail: &crate::SurfaceDetail) {}
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
     fn destroy_mesh(&mut self, handle: MeshHandle);
 

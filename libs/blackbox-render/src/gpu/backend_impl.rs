@@ -308,6 +308,10 @@ impl RenderBackend for Renderer {
         Renderer::set_texture_variation(self, texture, cell);
     }
 
+    fn set_surface_detail(&mut self, detail: &blackbox_gfx::SurfaceDetail) {
+        Renderer::set_surface_detail(self, detail);
+    }
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {
         self.touch_scene();
         Renderer::create_mesh(self, desc)

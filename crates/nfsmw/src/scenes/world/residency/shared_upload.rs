@@ -115,6 +115,10 @@ impl SharedUpload {
             }
             Stage::Globals => {
                 self.shared.upload_texture_list(renderer, &self.globals.textures, &[]);
+                // Before any road material is made (`Stage::Meshes`): the asphalt detail field (`road_surface`).
+                if let Some(field) = super::super::materials::road_surface::detail_field() {
+                    renderer.set_surface_detail(field);
+                }
                 let anims = std::mem::take(&mut self.globals.anims);
                 self.shared.anims.extend(anims);
                 self.shared.anims.extend(self.pending.iter().flat_map(|d| d.anims.iter().cloned()));

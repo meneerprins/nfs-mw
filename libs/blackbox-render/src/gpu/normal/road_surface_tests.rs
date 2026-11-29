@@ -1,0 +1,138 @@
+//! The road surface options leave every pixel alone while off and on other materials, and add only high-passed detail.
+use blackbox_gfx::{
+    BlendMode, DrawRange, FrameParams, Instance, MeshDesc, NormalMaterialDesc, PixelFormat, Projection, RenderBackend,
+    RenderExperiments, RgbaImage, RoadSurface, Shading, SurfaceDetail, SurfaceLight, TextureDesc, Vertex,
+};
+use glam::{Mat4, Vec3, Vec4};
+
+use crate::{Renderer, gpu::test_support};
+
+fn texture(renderer: &mut Renderer, bytes: &[u8; 4]) -> blackbox_gfx::TextureHandle {
+    renderer.create_texture(&TextureDesc {
+        label: "road surface fixture",
+        width: 1,
+        height: 1,
+        format: PixelFormat::Rgba8,
+        mips: vec![bytes],
+    })
+}
+
+/// A 2 x 2 m flat road quad seen from 2 m above, lit from the side so slopes show.
+fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4]) -> RgbaImage {
+    let diffuse = texture(renderer, &diffuse);
+    let normal = texture(renderer, &[128, 128, 255, 255]);
+    let specular = texture(renderer, &[64, 64, 64, 255]);
+    let material = renderer
+        .create_normal_material(&NormalMaterialDesc {
+            model: blackbox_gfx::NormalModel::Bump,
+            reflection: None,
+            diffuse,
+            normal,
+            specular,
+            roughness: Some(0.86),
+            uv_offset: [0.0; 2],
+            surface,
+        })
+        .expect("native normal-mapped materials");
+    let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {
+        position,
+        normal: [0.0, 0.0, 1.0],
+        color_bgra: [191, 191, 191, 255],
+        uv: [0.25, 0.5],
+    });
+    let mesh = renderer.create_mesh(&MeshDesc {
+        label: "road surface fixture quad",
+        vertices: &vertices,
+        secondary_uvs: None,
+        tangents: Some(&[[1.0, 0.0, 0.0, 1.0]; 4]),
+        indices: &[0, 1, 2, 0, 2, 3],
+        draws: vec![DrawRange {
+            first_index: 0,
+            index_count: 6,
+            base_vertex: 0,
+            texture: Some(diffuse),
+            blend: BlendMode::Opaque,
+            shading: Shading::WorldNormal(material),
+            two_sided: true,
+        }],
+    });
+    let frame = FrameParams {
+        view: Mat4::from_cols(Vec4::X, Vec4::Y, Vec4::new(0.0, 0.0, 0.5, 0.0), Vec4::W),
+        projection: Projection::Identity,
+        camera_position: Vec3::new(0.0, 0.0, 3.0),
+        light_dir: -Vec3::new(0.6, 0.0, 0.8),
+        clear_color: [0.0; 3],
+        fog: None,
+        scattering: None,
+        surface_light: Some(SurfaceLight {
+            shadow_strength: 1.0,
+            ambient: [0.2, 0.2, 0.2],
+            ambient_alpha: 0.5,
+            diffuse: [0.5, 0.5, 0.5],
+            specular: [0.3, 0.3, 0.3],
+            specular_power: 11.0,
+            reflection_scale: 0.0,
+            reflective_specular_scale: 1.0,
+        }),
+        camera_cut: false,
+        shadow_tuning: None,
+    };
+    renderer.render(&frame, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
+    let image = renderer.read_output().expect("headless output").unwrap();
+    renderer.destroy_mesh(mesh);
+    renderer.destroy_normal_material(material);
+    for texture in [diffuse, normal, specular] {
+        renderer.destroy_texture(texture);
+    }
+    image
+}
+
+/// A height rippling along x and y, 16 texels a wave, on a 64-texel field: slopes up to 0.08, like the asphalt field's RMS.
+fn ripples() -> SurfaceDetail {
+    let n = 64;
+    let height = (0..n * n)
+        .map(|i| {
+            let (x, y) = ((i % n) as f32, (i / n) as f32);
+            (128.0 + 20.0 * (x * std::f32::consts::TAU / 16.0).sin() * (y * std::f32::consts::TAU / 16.0).cos()) as u8
+        })
+        .collect();
+    SurfaceDetail { size: 64, height, roughness: vec![128; 64 * 64], slope_per_step: 0.01, roughness_per_step: 0.001 }
+}
+
+fn mean_red(image: &RgbaImage) -> f64 {
+    let pixels: Vec<u8> =
+        (0..64).flat_map(|y| (0..64).map(move |x| (x, y))).map(|(x, y)| image.pixel(x, y).unwrap()[0]).collect();
+    pixels.iter().map(|&v| f64::from(v)).sum::<f64>() / pixels.len() as f64
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn road_surface_options_change_only_flagged_roads_while_on() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
+    let off = RenderExperiments { original_world_materials: true, ..Default::default() };
+    renderer.set_render_experiments(off);
+    let asphalt = [90, 90, 90, 255];
+    let untouched = capture(&mut renderer, RoadSurface::Other, asphalt);
+    renderer.set_surface_detail(&ripples());
+    assert_eq!(capture(&mut renderer, RoadSurface::Asphalt, asphalt), untouched, "off: class and field are not read");
+    assert_eq!(capture(&mut renderer, RoadSurface::Marking, asphalt), untouched, "off: no paint response");
+    // The field repeats every 4 m, so the 2 m quad's 3 cm pixels are about four detail texels each.
+    let on = RenderExperiments { road_detail: true, road_detail_scale: 4.0, road_paint: true, ..off };
+    renderer.set_render_experiments(on);
+    assert_eq!(capture(&mut renderer, RoadSurface::Other, asphalt), untouched, "on: other materials are untouched");
+    let detailed = capture(&mut renderer, RoadSurface::Asphalt, asphalt);
+    assert_ne!(detailed, untouched, "on: asphalt takes the detail");
+    let (before, shift) = (mean_red(&untouched), mean_red(&detailed) - mean_red(&untouched));
+    assert!(shift.abs() < 0.02 * before, "the detail is high-pass: mean red moved by {shift} of {before}");
+    // White paint covers the whole quad: no aggregate on it (and no local lights to retroreflect).
+    let paint = [200, 200, 200, 255];
+    renderer.set_render_experiments(off);
+    let plain_paint = capture(&mut renderer, RoadSurface::Marking, paint);
+    renderer.set_render_experiments(on);
+    let painted = capture(&mut renderer, RoadSurface::Marking, paint);
+    for (x, y) in [(10, 10), (32, 32), (50, 20)] {
+        let (a, b) = (plain_paint.pixel(x, y).unwrap(), painted.pixel(x, y).unwrap());
+        assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1), "paint keeps its normal at ({x},{y}): {a:?} {b:?}");
+    }
+}

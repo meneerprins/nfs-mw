@@ -9,8 +9,9 @@ struct Globals {
     camera_right: vec4<f32>, clip_plane: vec4<f32>,
 };
 struct Offset { value: vec4<f32>, material: vec4<f32> };
-// parallax: depth in metres (0 off), most samples, fade distance.
-struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32> };
+// parallax: depth in metres (0 off), most samples, fade distance. road: detail strength (0 off), repeats per metre, fade
+// distance, on. paint: on, retroreflection (`road_surface.wgsl`).
+struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var diffuse_texture: texture_2d<f32>;
 @group(1) @binding(1) var normal_texture: texture_2d<f32>;
@@ -91,8 +92,8 @@ fn vs_main(v: Input, placed: InstanceIn) -> Output {
 // stock normal maps are DXT1 (alpha 1 everywhere) and come out flat. The view ray marches down through the height in
 // layers, then the crossing between the last two is interpolated (relief mapping's secant step). The UV shift per metre
 // of depth comes from the screen-space Jacobian of the surface, so it holds whatever the UV scale. Derivatives are taken
-// before any pixel-dependent return.
-struct Parallax { uv: vec2<f32>, gx: vec2<f32>, gy: vec2<f32> };
+// before any pixel-dependent return. `world` is the shift in world metres, for lookups that are not in the texture's UV.
+struct Parallax { uv: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>, world: vec3<f32> };
 fn relief_depth(uv: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>) -> f32 {
     return 1.0 - textureSampleGrad(normal_texture, material_sampler, uv, gx, gy).a;
 }
@@ -102,7 +103,7 @@ fn parallax_uv(in: Output) -> Parallax {
     let px = dpdx(in.world);
     let py = dpdy(in.world);
     let bias = exp2(globals.fog_range.z);
-    var out = Parallax(in.uv, ux * bias, uy * bias);
+    var out = Parallax(in.uv, ux * bias, uy * bias, vec3(0.0));
     let depth = light.parallax.x;
     if depth <= 0.0 || globals.fog_range.w > 0.5 { return out; }
     let distance = length(in.world - globals.camera_pos.xyz);
@@ -135,6 +136,8 @@ fn parallax_uv(in: Output) -> Parallax {
     let before = last_sampled - last_layer;
     let after = sampled - layer;
     out.uv = mix(last_uv, uv, clamp(before / max(before - after, 1e-5), 0.0, 1.0));
+    let moved = out.uv - in.uv;
+    out.world = ((px * uy.y - py * ux.y) * moved.x + (py * ux.x - px * uy.x) * moved.y) / det;
     return out;
 }
 fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
@@ -152,7 +155,12 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         normal_tex = textureSampleBias(normal_texture,material_sampler,in.uv,globals.fog_range.z);
         spec_tex = textureSampleBias(specular_texture,material_sampler,in.uv,globals.fog_range.z);
     }
-    let n = unit(2.0*normal_tex.rgb-vec3(1.0));
+    var n = unit(2.0*normal_tex.rgb-vec3(1.0));
+    // Road surface detail and paint (F8, `road_surface.wgsl`): nothing of it runs while both are off.
+    road_paint = 0.0;
+    var road = RoadShading(0.0, 0.0);
+    let road_on = road_surface_on();
+    if road_on { road = road_surface(in, relief, tex.rgb, &n); }
     let l = unit(in.light);
     let v = unit(in.eye);
     let d = dot(n,l);
@@ -161,13 +169,15 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     let shading_normal = unit(in.tangent*n.x+in.binormal*n.y+in.normal*n.z);
     var alpha2 = 0.0;
     if light.controls.x > 0.5 {
-        let roughness = uv_offset.material.x;
+        var roughness = uv_offset.material.x;
+        if road_on { roughness = clamp(roughness+road.roughness,0.3,1.0); }
         alpha2 = roughness*roughness*roughness*roughness;
         if light.controls.y > 0.5 {
             let dx = dpdx(shading_normal);
             let dy = dpdy(shading_normal);
             alpha2 = min(1.0, alpha2+min(0.25*(dot(dx,dx)+dot(dy,dy)),0.16));
         }
+        if road_on { alpha2 = min(1.0, alpha2+road.variance); }
         highlight = world_highlight(n,v,l,alpha2);
     }
     let diffuse_light = select(vec3(0.65),globals.surface_diffuse.rgb,globals.surface_ambient.w>0.5);
@@ -208,6 +218,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     if globals.fog_range.w < 0.5 {
         if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,0.0,alpha2,0.0); }
         surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
+        if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
     }
     var rgb = surface*in.extinction+in.scatter*mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     if globals.scatter_rayleigh.w<0.5 {
@@ -314,7 +325,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     }
     // Sheen (F8): a continuous film between the pools fills part of the micro-relief and polishes the surface. `film`
     // is the gloss of the whole receiver: the sheen's share of a mirror pool, or the pool itself.
-    let sheen = light.controls.z;
+    var sheen = light.controls.z;
+    // Paint is not porous: water lies on it as a continuous, glossier film (`road_surface.wgsl`).
+    if road_paint > 0.0 { sheen = mix(sheen,1.0,0.7*road_paint); }
     let film = max(pool,0.45*sheen);
     // Water smooths the road micro-normal, but keeps its geometric slope.
     let water_n = unit(mix(n,vec3(ripple,1.0),max(pool*0.94,0.55*sheen)));
@@ -362,7 +375,10 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     // crush the faint, distant reflections that make a wet street's light streaks.
     let glint_linear = local_glint*water_mask*light_boost;
     // A film darkens asphalt beyond the damp look: the water fills the pores that scatter light.
-    let diffuse = wet_linear(base)*mix(1.0,0.72-0.14*sheen,damp)*mix(1.0,0.78,pool)*(1.0-reflectance);
+    var soak = mix(1.0,0.72-0.14*sheen,damp);
+    // ... and barely darkens it.
+    if road_paint > 0.0 { soak = mix(soak,mix(1.0,0.92,damp),road_paint); }
+    let diffuse = wet_linear(base)*soak*mix(1.0,0.78,pool)*(1.0-reflectance);
     let h = unit(l+v);
     let glint = pow(max(dot(water_n,h),0.0),power)*(power+2.0)/50.0;
     let spec = wet_linear(light.specular.rgb)*glint*q*fresnel*water_mask;
