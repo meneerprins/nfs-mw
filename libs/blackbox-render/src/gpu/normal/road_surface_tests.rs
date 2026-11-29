@@ -67,7 +67,8 @@ fn capture_at(
         normal: [0.0, 0.0, 1.0],
         color_bgra: [191, 191, 191, 255],
         uv: match lane {
-            true => [position[0] * span / 4.0 + 0.0234, position[1] * span / 40.0],
+            // v follows the world along the strip, as far down a road v is large.
+            true => [position[0] * span / 4.0 + 0.0234, (position[1] * span + origin.y) / 40.0],
             false => [0.25, 0.5],
         },
     });
@@ -267,17 +268,28 @@ fn raised_markers_sit_on_yellow_centre_lines_only_while_on() {
     let off = RenderExperiments { original_world_materials: true, ..Default::default() };
     let paint = RenderExperiments { road_paint: true, road_paint_markers: false, ..off };
     let markers = RenderExperiments { road_paint_markers: true, ..paint };
-    // A strip with a yellow line, seen 1 x 1 m around the marker at x = 0, y = 0; then one with a grey line.
+    // A strip with a yellow line, seen 1 x 1 m around the marker at x = 0, y = 4 m (markers sit at 4 m and every 8 m
+    // after, between the strip's segment seams); then one with a grey line.
     let (yellow, grey) = ([170, 150, 40, 255], [90, 90, 90, 255]);
+    let at = Vec3::new(0.0, 4.0, 0.0);
     renderer.set_render_experiments(paint);
-    let without = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, Vec3::ZERO, true);
-    let plain_grey = capture_at(&mut renderer, RoadSurface::Marking, grey, 0.5, Vec3::ZERO, true);
+    let without = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, at, true);
+    let plain_grey = capture_at(&mut renderer, RoadSurface::Marking, grey, 0.5, at, true);
     renderer.set_render_experiments(markers);
-    let with = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, Vec3::ZERO, true);
+    let with = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, at, true);
     assert_ne!(with.pixel(32, 32), without.pixel(32, 32), "a marker at the line's centre");
     assert_eq!(with.pixel(4, 4), without.pixel(4, 4), "nothing 40 cm away");
-    let grey_road = capture_at(&mut renderer, RoadSurface::Marking, grey, 0.5, Vec3::ZERO, true);
+    let grey_road = capture_at(&mut renderer, RoadSurface::Marking, grey, 0.5, at, true);
     assert_eq!(grey_road, plain_grey, "no yellow line, no marker");
+    // Two kilometres down the strip (v = 50) a marker still sits every 8 m, and none at the seam 4 m from one.
+    let far = Vec3::new(0.0, 2004.0, 0.0);
+    let far_with = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, far, true);
+    let between = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, far - Vec3::Y * 4.0, true);
+    renderer.set_render_experiments(paint);
+    let far_without = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, far, true);
+    let between_without = capture_at(&mut renderer, RoadSurface::Marking, yellow, 0.5, far - Vec3::Y * 4.0, true);
+    assert_ne!(far_with.pixel(32, 32), far_without.pixel(32, 32), "a marker 2 km down the strip");
+    assert_eq!(between, between_without, "none halfway between markers");
 }
 
 #[test]
@@ -288,9 +300,16 @@ fn leaves_scatter_off_the_wheel_paths_and_keep_the_mean() {
     let off = RenderExperiments { original_world_materials: true, ..Default::default() };
     let bare = RenderExperiments { road_variation: true, road_variation_leaves: false, ..off };
     let leaves = RenderExperiments { road_variation_leaves: true, ..bare };
+    // Linear luminance: leaves are brown, so one channel alone would not show their brightness.
     let linear = |image: &RgbaImage| {
-        let values: Vec<f64> =
-            image.rgba.as_chunks::<4>().0.iter().map(|p| (f64::from(p[1]) / 255.0).powf(2.2)).collect();
+        let channel = |v: u8| (f64::from(v) / 255.0).powf(2.2);
+        let values: Vec<f64> = image
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| 0.2126 * channel(p[0]) + 0.7152 * channel(p[1]) + 0.0722 * channel(p[2]))
+            .collect();
         values.iter().sum::<f64>() / values.len() as f64
     };
     let (mut before, mut after, mut changed) = (0.0, 0.0, 0);

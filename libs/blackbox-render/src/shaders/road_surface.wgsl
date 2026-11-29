@@ -111,7 +111,10 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
     }
     // Raised markers on the yellow centre lines (Road paint material).
     if light.paint.x > 0.5 && light.paint.z > 0.5 && uv_offset.material.y > 1.5 {
-        let marker = road_marker(in.uv, place);
+        // Seen at a grazing angle, the marker's 2 cm faces hide this much road behind it.
+        let up = abs(dot(unit(globals.camera_pos.xyz - in.world), unit(*n)));
+        let rise = clamp(ROAD_MARKER_HEIGHT * sqrt(max(1.0 - up * up, 0.0)) / max(up, 0.01), 0.0, 0.6);
+        let marker = road_marker(in.uv, place, rise);
         if marker.x > 0.0 {
             *tex = vec4(mix((*tex).rgb, ROAD_MARKER_COLOUR, marker.x), (*tex).a);
             *n = unit(mix(*n, unit(vec3(marker.yz, 1.0)), marker.x));
@@ -172,7 +175,9 @@ fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, al
         let d = sqrt(distance2);
         let l = delta / d;
         let along = dot(l, v);
-        if along < 1.0 - 6.0 * ROAD_RETRO_WIDTH || dot(nn, l) <= 0.0 { continue; }
+        // A raised marker's faces tilt towards the traffic: it returns light over a wider cone than flat paint.
+        let width = ROAD_RETRO_WIDTH * (1.0 + ROAD_MARKER_SPREAD * road_marker_cover);
+        if along < 1.0 - 6.0 * width || dot(nn, l) <= 0.0 { continue; }
         var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w,
             dot(-l, shadow_data.local_directions[i].xyz));
         if shadow_data.local_uppers[i].w > 0.5 {
@@ -189,14 +194,15 @@ fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, al
             visibility = mix(1.0, local_shadow_visibility(uv, p.z - 0.00003, i), shadow_data.local_weights[i / 4u][i % 4u]);
         }
         let falloff = pow(max(1.0 - distance2 / (source.w * source.w), 0.0), 2.0) / (1.0 + 0.04 * distance2);
-        let lobe = exp(-(1.0 - along) / ROAD_RETRO_WIDTH);
+        let lobe = exp(-(1.0 - along) / width);
         sum += shadow_data.local_colors[i].rgb * (cone * falloff * visibility * lobe);
       }
     }
     // Water floods the beads of paint; a raised marker's cube corners stand above it and stay bright.
     let wet = mix(mix(1.0, 0.35, clamp(light.water.x, 0.0, 1.0)), 1.0, road_marker_cover);
     let retro = sum * light.paint.y * wet * (1.0 + ROAD_MARKER_GAIN * road_marker_cover);
-    return 2.0 * albedo * road_paint * retro / (vec3(1.0) + retro * 0.65);
+    // Markers are compressed less: they are meant to read as bright points far down the road.
+    return 2.0 * albedo * road_paint * retro / (vec3(1.0) + retro * mix(0.65, 0.06, road_marker_cover));
 }
 
 
@@ -204,10 +210,15 @@ fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, al
 // continuous yellow line of a marking strip (a centre line). The line is found in the diffuse, so any layout works.
 const ROAD_MARKER_SPACING: f32 = 8.0;
 const ROAD_MARKER_HALF: f32 = 0.05;
+const ROAD_MARKER_HEIGHT: f32 = 0.02;
 const ROAD_MARKER_COLOUR: vec3<f32> = vec3(0.80, 0.62, 0.12);
 const ROAD_MARKER_ROUGHNESS: f32 = 0.35;
-// Cube-corner reflectors return many times what glass beads do.
-const ROAD_MARKER_GAIN: f32 = 8.0;
+// Cube-corner reflectors return about 200 times what glass beads do: a 10 cm marker is rated at a few hundred mcd/lx,
+// tens of thousands per square metre, and beaded paint at 100-300 mcd/m2/lx.
+const ROAD_MARKER_GAIN: f32 = 200.0;
+// Their lobe is this many times wider than paint's 4 degrees (about 12 degrees): the gap between the headlights and a
+// game camera's eye is larger than a driver's.
+const ROAD_MARKER_SPREAD: f32 = 8.0;
 // Marker coverage of the pixel, for the retroreflection.
 var<private> road_marker_cover: f32;
 
@@ -220,36 +231,48 @@ fn road_yellow(uv: vec2<f32>) -> f32 {
 }
 
 // Coverage and the dome's tilt (across, along) of the marker under the pixel.
-fn road_marker(uv: vec2<f32>, place: RoadPlace) -> vec3<f32> {
-    if place.lane <= 0.0 || place.per_v <= 0.0 { return vec3(0.0); }
-    let along = uv.y * place.per_v;
-    let index = round(along / ROAD_MARKER_SPACING);
-    let dv = along - index * ROAD_MARKER_SPACING;
-    if abs(dv) > 2.0 * ROAD_MARKER_HALF + place.footprint { return vec3(0.0); }
-    // On the line: yellow here and, on average, at 0.4 and 0.8 m before and after at the same place across, so a line
-    // that runs along the road (worn gaps allowed), not a hazard stripe across it. The marker takes the line's width (the
-    // filtered yellow gives its edges).
-    let v0 = index * ROAD_MARKER_SPACING / place.per_v;
+fn road_marker(uv: vec2<f32>, place: RoadPlace, rise: f32) -> vec3<f32> {
+    // Centre lines run along a strip's edge.
+    if place.lane <= 0.0 || place.per_v <= 0.0 || min(place.u, 1.0 - place.u) > 0.12 { return vec3(0.0); }
+    // Its length on screen: the top and its faces, which at a grazing angle hide `rise` metres of road behind it.
+    let half = ROAD_MARKER_HALF + 0.5 * rise;
+    // A whole number of markers per v (5 on a 40 m strip), placed in v: v is hundreds or thousands far down a road,
+    // and v times the pixel's estimate of metres per v would scatter them by metres. They sit halfway between whole
+    // fifths, as the strips' segment seams (where the line often jogs or breaks) fall on them.
+    let per_unit = max(round(place.per_v / ROAD_MARKER_SPACING), 1.0);
+    let index = floor(uv.y * per_unit) + 0.5;
+    let dv = (uv.y - index / per_unit) * place.per_v;
+    if abs(dv) > 2.0 * half + place.footprint { return vec3(0.0); }
+    // On the line: yellow, on average, at the marker and 0.4 and 0.8 m before and after it at this place across, so a
+    // line that runs along the road (worn gaps and worn specks allowed), not a hazard stripe across it. The marker takes
+    // the line's width.
+    let v0 = index / per_unit;
     let reach = 0.4 / place.per_v;
-    let here = road_yellow(uv);
-    if here <= 0.0 { return vec3(0.0); }
     var along_line = 0.0;
     for (var k = -2; k <= 2; k++) {
-        if k != 0 { along_line += 0.25 * road_yellow(vec2(uv.x, v0 + f32(k) * reach)); }
+        along_line += 0.2 * road_yellow(vec2(uv.x, v0 + f32(k) * reach));
     }
-    let line = here * smoothstep(0.3, 0.6, along_line);
+    if along_line <= 0.3 { return vec3(0.0); }
+    // Narrow: no yellow 35 cm to both sides, so not a wide hazard stripe at a shallow angle.
+    let side = 0.35 / max(place.per_u, 0.5);
+    let wide = min(road_yellow(vec2(uv.x - side, v0)), road_yellow(vec2(uv.x + side, v0)));
+    let line = smoothstep(0.3, 0.6, along_line) * (1.0 - wide);
     let edge = max(0.5 * place.footprint, 0.004);
-    let cover = (1.0 - smoothstep(-edge, edge, abs(dv) - ROAD_MARKER_HALF)) * line;
-    return vec3(cover, 0.0, 0.35 * clamp(dv / ROAD_MARKER_HALF, -1.0, 1.0));
+    let cover = (1.0 - smoothstep(-edge, edge, abs(dv) - half)) * line;
+    return vec3(cover, 0.0, 0.35 * clamp(dv / half, -1.0, 1.0));
 }
 
 // Fallen leaves: a jittered world grid of 16 cm cells, each holding a leaf with a chance that follows where leaves
 // gather (kerbs, gutters, lane edges, quiet parts of junctions; not the wheel paths) and large patches of more or fewer.
 const ROAD_LEAF_CELL: f32 = 0.16;
-// A leaf covers on average 0.25 of its cell; leaves are on average as light as the asphalt under them (`ROAD_LEAF_LIFT`),
-// and the asphalt where they may lie takes any expected excess, so the road keeps its mean.
-const ROAD_LEAF_AREA: f32 = 0.25;
-const ROAD_LEAF_LIFT: f32 = 0.0;
+// A leaf covers on average about 0.4 of its cell; leaves are on average 2.5 % lighter than the asphalt under them (but no
+// lighter than 0.3), and the asphalt where they may lie takes back that difference and the contact shadows, so the
+// road keeps its mean.
+const ROAD_LEAF_AREA: f32 = 0.4;
+const ROAD_LEAF_LIFT: f32 = 0.025;
+// Contact shadows darken by up to this much over about this share of a leaf's area around it.
+const ROAD_LEAF_SHADOW: f32 = 0.2;
+const ROAD_LEAF_SHADOW_AREA: f32 = 0.6;
 // The leaf's turn, size and hue are per cell; its tilt for the normal goes to `road_surface` here.
 var<private> road_leaf_tilt: vec2<f32>;
 
@@ -263,23 +286,52 @@ fn road_leaf_colour(hue: f32) -> vec3<f32> {
     return mix(ochre, green, (hue - 0.75) / 0.25);
 }
 
+// Yellow and any paint at `uv` of the full-size level, for where leaves gather.
+fn road_edge_paint(uv: vec2<f32>) -> vec2<f32> {
+    let c = textureSampleGrad(diffuse_texture, material_sampler, uv, vec2(0.0), vec2(0.0));
+    var paint = road_paint_mask(c.rgb);
+    var yellow = smoothstep(0.10, 0.18, min(c.r, c.g) - c.b);
+    if uv_offset.material.y > 2.5 {
+        paint = c.a;
+        yellow *= smoothstep(0.3, 0.6, c.a);
+    }
+    return vec2(yellow, paint);
+}
+
 // Puts leaves on `colour` (display-encoded) and returns the roughness offset.
 fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colour: ptr<function, vec3<f32>>) -> f32 {
-    let fade = 1.0 - smoothstep(0.012, 0.04, place.footprint);
+    let fade = 1.0 - smoothstep(0.02, 0.06, place.footprint);
     if fade <= 0.0 { return 0.0; }
-    let lane_edge = 1.0 - smoothstep(0.04, 0.2, min(place.u, 1.0 - place.u));
+    // A strip edge counts fully as a kerb or gutter where no line is painted along it, less along a lane line (the
+    // traffic each side sweeps it), and not at all along a yellow centre line.
+    var lane_edge = 1.0 - smoothstep(0.04, 0.2, min(place.u, 1.0 - place.u));
+    if uv_offset.material.y > 1.5 && lane_edge > 0.0 {
+        let unit_u = floor(place.uv.x);
+        let near = select(1.0, 0.0, place.u < 0.5);
+        let a = road_edge_paint(vec2(unit_u + abs(near - 0.025), place.uv.y));
+        let b = road_edge_paint(vec2(unit_u + abs(near - 0.04), place.uv.y));
+        let line = max(a, b);
+        lane_edge *= (1.0 - line.x) * (1.0 - 0.6 * line.y);
+    }
     let other = (1.0 - place.lane) * (1.0 - place.junction);
-    let weight = max(max(place.lane * (lane_edge + 0.25 * centre) * (1.0 - path), 0.5 * place.junction), 0.3 * other);
-    let chance = clamp(weight, 0.0, 1.0) * smoothstep(0.25, 0.75, road_noise(world, 30.0, 21.0)) * 0.6;
+    let weight = max(max(place.lane * (lane_edge + 0.25 * centre) * (1.0 - path), 0.6 * place.junction), 0.3 * other);
+    let chance = clamp(weight, 0.0, 1.0) * smoothstep(0.2, 0.6, road_noise(world, 30.0, 21.0)) * 0.9;
     if chance <= 0.0 { return 0.0; }
-    let reference = min(road_luma(*colour), 0.3);
+    // Leaves on pale concrete stay leaf-dark; the asphalt around them makes up the difference.
+    let luma = max(road_luma(*colour), 1e-3);
+    let reference = min(luma, 0.3);
+    let excess = reference / luma * (1.0 + ROAD_LEAF_LIFT) - 1.0;
+    // The asphalt where leaves may lie takes back the leaves' expected excess and their contact shadows.
     let expected = ROAD_LEAF_AREA * chance * fade;
-    let under = *colour * road_linear(-ROAD_LEAF_LIFT * expected / max(1.0 - expected, 0.1));
+    let lift = (ROAD_LEAF_SHADOW * ROAD_LEAF_SHADOW_AREA - excess) * expected / max(1.0 - expected, 0.1);
+    let under = *colour * road_linear(lift);
     let g = world / ROAD_LEAF_CELL;
     let base = vec2<i32>(floor(g - 0.5));
     var cover = 0.0;
+    var shadow = 0.0;
     var leaf = vec3(0.0);
     var tilt = vec2(0.0);
+    let edge = max(place.footprint, 0.002);
     for (var k = 0; k < 4; k++) {
         let cell = base + vec2(k % 2, k / 2);
         let r = road_random(cell + vec2(311, 173));
@@ -288,20 +340,22 @@ fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colou
         let centre_at = (vec2<f32>(cell) + 0.25 + 0.5 * r2.xy) * ROAD_LEAF_CELL;
         let angle = 6.2831853 * r.y;
         let axis = vec2(cos(angle), sin(angle));
-        let size = ROAD_LEAF_CELL * (0.32 + 0.3 * r2.z);
+        let size = ROAD_LEAF_CELL * (0.38 + 0.32 * r2.z);
         let p = vec2(dot(world - centre_at, axis), dot(world - centre_at, vec2(-axis.y, axis.x))) / size;
         // An almond outline, wider towards the stem, and a short stem.
         let x = clamp(p.x, -1.0, 1.0);
         let half_width = 0.42 * pow(max(1.0 - x * x, 0.0), 0.8) * (1.0 + 0.25 * x);
         let d = max(abs(p.y) - half_width, abs(p.x) - 1.0) * size;
-        let edge = max(place.footprint, 0.002);
+        // A soft contact shadow just outside the outline, where the curled edges lift off the road.
+        shadow = max(shadow, 1.0 - smoothstep(0.0, 0.3 * size + edge, d));
         let here = 1.0 - smoothstep(-edge, edge, d);
         if here <= cover { continue; }
         cover = here;
-        let shade = 0.775 + 0.45 * r.z;
-        // Weathered leaves: their hue a little towards grey.
+        let shade = 0.75 + 0.5 * r.z;
+        // Weathered leaves: their hue a little towards grey, a darker midrib.
         let hue = mix(road_leaf_colour(fract(r.z * 7.31 + r2.x)), vec3(0.3), 0.4);
-        leaf = hue / max(road_luma(hue), 1e-3) * reference * (1.0 + ROAD_LEAF_LIFT) * shade;
+        let rib = (1.0 - smoothstep(0.03, 0.08, abs(p.y))) * step(abs(p.x), 0.85) * fade;
+        leaf = hue / max(road_luma(hue), 1e-3) * reference * (1.0 + ROAD_LEAF_LIFT) * shade * (1.0 - 0.3 * rib);
         // Curled up at the edges, with a crease along the midrib.
         let curl = 0.5 * p.y - 0.15 * sign(p.y);
         tilt = curl * vec2(-axis.y, axis.x);
@@ -309,7 +363,8 @@ fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colou
     let damp = clamp(light.water.x, 0.0, 1.0);
     leaf *= mix(1.0, 0.72, damp);
     cover *= fade;
-    *colour = mix(mix(*colour, under, fade), leaf, cover);
+    let ground = mix(*colour, under, fade) * road_linear(-ROAD_LEAF_SHADOW * shadow * fade);
+    *colour = mix(ground, leaf, cover);
     road_leaf_tilt = tilt * cover;
     return cover * mix(-0.1, -0.4, damp);
 }

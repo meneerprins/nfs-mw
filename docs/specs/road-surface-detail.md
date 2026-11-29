@@ -135,16 +135,21 @@ Sub-controls (all on by default while Road variation is on):
   These are deliberate darkening and are not centred, apart from the oil.
 - **Fallen leaves** (procedural, no texture or external asset; the shapes, hues and placement are this spec's own). A
   world grid of 16 cm cells, each leaf at a random place in its cell's middle half, so a pixel needs the 2 x 2 nearest
-  cells. A cell holds a leaf with a chance of 0.6 times where leaves gather times a 30 m patch field
-  (`smoothstep(0.25, 0.75, noise)`): on lane strips the strip's edges (kerb, gutter, lane edge: full within 0.04 of an
-  edge, none from 0.2) plus a quarter in the lane centre, none in the wheel paths; half on intersection strips; 0.3 on
-  other road. The leaf: an almond outline (half width `0.42 (1 - x^2)^0.8 (1 + 0.25 x)` along its axis), 5-10 cm
-  long, any turn, a hue between dark brown, brown, ochre and dull green taken 40 % towards grey (weathered), at 0.78-1.23
-  (mean 1) of the luma of the asphalt under it (at most 0.3), so leaves change hue but not the road's mean brightness;
-  curled up at the edges with a crease along the midrib (normal); roughness -0.1 dry, -0.4 wet; 28 % darker when wet.
-  The GPU test of ten 3 m lane edges moves by about -0.9 % in linear light. Edges are antialiased by the pixel
-  footprint, and the layer fades out between 1.2 and 4 cm per pixel (about 10-30 m away at 4K), so it does not
-  shimmer. Placement has no knowledge of trees; the patches stand in for it.
+  cells. A cell holds a leaf with a chance of 0.9 times where leaves gather times a 30 m patch field
+  (`smoothstep(0.2, 0.6, noise)`): on lane strips the strip's edges (full within 0.04 of an edge, none from 0.2) plus a
+  quarter in the lane centre, none in the wheel paths; 0.6 on intersection strips; 0.3 on other road. An edge counts
+  fully where no line is painted along it (kerb, gutter), 0.4 along a painted lane line (traffic sweeps it), and not at
+  all along a yellow centre line (read from the full-size diffuse 2.5 and 4 % in from the edge; for a strip with a
+  declared paint mask, from its alpha). The leaf: an almond outline (half width `0.42 (1 - x^2)^0.8 (1 + 0.25 x)` along
+  its axis), 12-22 cm long, any turn, a hue between dark brown, brown, ochre and dull green taken 40 % towards grey
+  (weathered), at 0.75-1.25 of the luma of the asphalt under it (at most 0.3), a midrib 30 % darker, a soft contact
+  shadow up to 20 % darker just outside its outline; curled up at the edges with a crease along the midrib (normal);
+  roughness -0.1 dry, -0.4 wet; 28 % darker when wet. The asphalt where leaves may lie is lifted by their expected
+  darkening (leaf luma difference and shadows, about 0.4 of a cell's area per leaf), so the road keeps its mean: the GPU
+  test of ten 3 m lane edges moves by about -1.1 % in linear luminance. Edges are antialiased by the pixel footprint,
+  and the layer fades out between 2 and 6 cm per pixel (about 5-25 m away at 4K, depending on the angle), so it does
+  not shimmer. Placement has no knowledge of trees; the patches stand in for it.
+
 ## Paint mask channel
 
 A replacement road texture can say exactly where its paint is, so that the paint response does not depend on paint
@@ -224,14 +229,24 @@ colours above. On paint:
 ## Raised markers
 
 A sub-control of Road paint material (on by default while it is on). Raised pavement markers (Botts' dots): cube-corner
-reflectors 10 cm long and as wide as the line, 2 cm high, every 8 m along the strip (v times metres per v) on lane
-strips, wherever the pixel is on a yellow line that runs along the road: the full-size diffuse level is yellow there
-(and, for a masked strip, painted) and, on average, 0.4 and 0.8 m before and after at the same place across (worn gaps
-allowed), so hazard stripes across the lane, white lines and textures without a yellow line have none. A marker is
+reflectors 10 cm long and as wide as the line, 2 cm high, on lane strips, where a yellow line runs along the strip's edge
+(within 0.12 of it). They are placed in v, a whole number per v (5 on a 40 m strip, so every 8 m), halfway between whole
+fifths, as the strips' segment seams (where the line often jogs or breaks) fall on the fifths; v times the pixel's
+estimate of metres per v would scatter them by metres far down a road, where v is in the hundreds. A marker needs the
+line to be yellow, on average, at its place across the strip at the marker and 0.4 and 0.8 m before and after it (worn
+gaps and specks allowed), and no yellow 35 cm to both sides of it (not a wide hazard stripe at a shallow angle); for a
+masked strip the yellow must also be painted. Seen at a grazing angle its 2 cm faces hide `0.02 / tan(elevation)` of
+road behind it (at most 0.6 m), and its length on screen grows by that, so it does not vanish from car height. It is
 amber plastic (0.80, 0.62, 0.12) with roughness 0.35 and a dome normal (tilting along the road up to 0.35), its ends
-antialiased by the pixel footprint. At 4K they are a few pixels from 15 m on; they are meant to be seen at night. It retroreflects like
-paint with 9 times the gain (cube corners return far more than glass beads), and water does not reduce it, as it
-stands above the film.
+antialiased by the pixel footprint. It retroreflects like paint with 200 times the gain (a marker is rated at a few
+hundred mcd/lx, tens of thousands per square metre, against 100-300 mcd/m2/lx for beaded paint), over a lobe 9 times
+as wide (about 12 degrees, for the gap between a game camera and the headlights) and compressed less, and water does
+not reduce it, as it stands above the film.
+
+Known limit: in game the markers are placed and drawn, but at night they do not yet stand out. Measured at a bumper
+camera pose, the headlight sum the retroreflection sees at the markers times the gain stays below 1, so they read as
+small amber dashes no brighter than the headlit paint. The local-light sum at grazing marker pixels (cone, falloff or
+shadow visibility) needs a look before the gain can do its work.
 
 ## Off state and cost
 

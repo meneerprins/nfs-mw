@@ -37,11 +37,13 @@ struct RoadPlace {
     // Metres per unit of u and of v (0 where the UV does not map).
     per_u: f32,
     per_v: f32,
+    // The pixel's texture coordinate.
+    uv: vec2<f32>,
 };
 
 fn road_place(uv: vec2<f32>, dx: vec3<f32>, dy: vec3<f32>, ux: vec2<f32>, uy: vec2<f32>, tx: vec3<f32>,
     ty: vec3<f32>) -> RoadPlace {
-    var place = RoadPlace(fract(uv.x), 0.0, 0.0, 0.0, 0.0, 0.0, max(length(dx), length(dy)), 0.0, 0.0);
+    var place = RoadPlace(fract(uv.x), 0.0, 0.0, 0.0, 0.0, 0.0, max(length(dx), length(dy)), 0.0, 0.0, uv);
     place.sharp = 1.0 - smoothstep(0.02, 0.08, max(abs(ux.x), abs(uy.x)));
     place.curve = max(length(tx), length(ty)) / max(place.footprint, 1e-4);
     let det = ux.x * uy.y - ux.y * uy.x;
