@@ -99,6 +99,39 @@ procedural CC0 road set at the three reference views, strength 1: mean luma -1.2
 200 m road in the GPU test stays within 3 %. The default of 0.75 keeps the patches readable and the wheel paths
 subtle (strength 2 makes the wheel paths obvious).
 
+## Paint mask channel
+
+A replacement road texture can say exactly where its paint is, so that the paint response does not depend on paint
+being bright and clean. This is the contract for texture authors.
+
+- **Where.** The **alpha channel of the replacement diffuse** of a road strip. The diffuse is the only map unique to a
+  strip: its normal map (slot 1) and specular map (slot 3) are shared with other strips of the same family (for
+  example TRNS_ALL_LA_PAVEMENTB_Y 961C1AEF and TRNS_ALL_LB_PAVEMENTB_W 28D1CBEE share normal 21C5161C and specular
+  10F7A61E), so a mask there would paint every strip that shares them. Specular alpha and normal alpha (the parallax
+  height) are therefore not used.
+- **How it is declared.** On the [[texture]] entry of a replacement set (docs/modding/api-replace.md) that
+  replaces the strip's diffuse: lpha = "paint". The default, lpha = "authored", keeps the stock meaning. Only
+  the entry that wins a conflict for the target counts.
+- **Encoding.** 0-255 (0-1) linear coverage, not gamma-encoded: 0 asphalt, 255 full paint, values between for
+  antialiased edges and partly worn paint. Use straight (not premultiplied) filtering for the mip chain. The file
+  needs an alpha channel: BC2, BC3 or RGBA8 DDS or an RGBA PNG (ormat = "auto" keeps it, "bc3" forces it);
+  BC1 has none and reads as full paint everywhere, so do not declare BC1.
+- **What it replaces.** In the stock strips the diffuse alpha is the authored reflection mask. A declared texture no
+  longer has one: the shader uses 0.25 on asphalt and 0.45 on paint (the stock strips' averages, mixed by the mask)
+  wherever it reads that mask (the original projected reflection, the wet surfaces and the output alpha). This holds
+  whenever the texture is drawn on a road material, with the F8 road options on or off, because the alpha is no
+  longer a reflection mask.
+- **What uses it.** Road paint material, paint wear and the dirt and crack response on paint read the mask instead of
+  the colour test, on any road material (asphalt or marking class). The colour is free: paint may be grey, dirty or
+  faded.
+- **Fallback.** Without lpha = "paint" (the stock install, the AI-enhanced set B, every other texture mod) nothing
+  changes: alpha is the reflection mask and paint is found by colour (below).
+- **Oil and tar.** No channel; they come from shading heuristics (Material response). A later contract revision may add
+  one; until then, leave oil and tar in the colour.
+
+The class of a material is decided when the material is made; a replacement set switched in the menus with the world
+open applies to newly streamed sections.
+
 ## Road paint
 
 On Marking materials a paint coverage is derived per pixel from the diffuse: `max(white, yellow)` with
