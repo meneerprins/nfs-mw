@@ -37,6 +37,17 @@ Controller prompt artwork: Kenney Input Prompts 1.5A — CC0 1.0 Universal.
   Xbox Series icons are packed into assets/input-prompts/kenney-xbox.png and
   embedded in the executable. See that folder's README.md for source and layout.
 
+Asphalt detail field: Poly Haven "Asphalt 03" by Charlotte Baglioni and Dario Barresi — CC0 1.0 Universal.
+  https://polyhaven.com/a/asphalt_03
+  https://creativecommons.org/publicdomain/zero/1.0/
+  High-passed and baked into assets/road/asphalt-detail.png by tools/bake_asphalt_detail.py and embedded in the
+  executable. See that folder's README.md for the inputs and the bake.
+Road surface detail design references (docs/specs/road-surface-detail.md); independent implementations, no code copied:
+  Morten S. Mikkelsen, Practical Real-Time Hex-Tiling, JCGT 11(3), 2022. https://jcgt.org/published/0011/03/05/
+  Eric Heitz and Fabrice Neyret, High-Performance By-Example Noise using a Histogram-Preserving Blending Operator,
+  HPG 2018 (variance-preserving blending). https://hal.inria.fr/hal-01824773
+  EN 1436 road marking performance (coefficient of retroreflected luminance) for the paint's retroreflection scale.
+
 Chameleon engine file formats (string tables, bundle headers, textures): facts about the
 layouts learned from three community tools, read as references only and not copied.
   https://github.com/YzENT/Chameleon-String-Editor (MIT)

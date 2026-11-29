@@ -109,3 +109,7 @@ __pycache__/
 
 # Independently licensed THREE.Fire lookup; source and licence in docs/enhanced-exhaust.md.
 !/assets/effects/three-fire.png
+
+# Reviewed CC0 asphalt detail field (Poly Haven "Asphalt 03", baked by tools/bake_asphalt_detail.py; no game textures).
+!/assets/road/asphalt-detail.png
+!/assets/road/*.md
