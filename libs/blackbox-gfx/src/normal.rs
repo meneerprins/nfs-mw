@@ -41,15 +41,20 @@ pub enum RoadSurface {
     /// Asphalt with painted lines in its diffuse (edge and centre lines, crosswalk bars): the detail layer on the
     /// asphalt and the paint response where the diffuse shows paint.
     Marking,
+    /// A road strip whose diffuse alpha is its paint coverage (0 asphalt, 1 paint) instead of a reflection mask: the
+    /// backend reads the paint there and puts a stand-in reflection mask in its place, whatever the options.
+    MaskedMarking,
 }
 
 impl RoadSurface {
-    /// The value the backend's material data carries: 0 other, 1 asphalt, 2 painted asphalt.
+    /// The value the backend's material data carries: 0 other, 1 asphalt, 2 painted asphalt, 3 painted asphalt with a
+    /// paint mask in the diffuse alpha.
     pub fn code(self) -> f32 {
         match self {
             Self::Other => 0.0,
             Self::Asphalt => 1.0,
             Self::Marking => 2.0,
+            Self::MaskedMarking => 3.0,
         }
     }
 }

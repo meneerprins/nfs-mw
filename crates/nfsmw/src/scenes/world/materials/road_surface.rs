@@ -4,8 +4,13 @@
 use blackbox_gfx::{RoadSurface, SurfaceDetail};
 use std::sync::OnceLock;
 
-/// The road surface of a normal-mapped group drawn with the diffuse texture `hash`.
+/// The road surface of a normal-mapped group drawn with the diffuse texture `hash`. A road strip whose replacement
+/// declares its alpha the paint mask is a masked marking (docs/specs/road-surface-detail.md, "Paint mask channel").
 pub(crate) fn for_diffuse(hash: u32) -> RoadSurface {
+    let road = MARKING.contains(&hash) || ASPHALT.contains(&hash);
+    if road && crate::modding::content::replace::active().is_some_and(|active| active.paints_alpha(hash)) {
+        return RoadSurface::MaskedMarking;
+    }
     if MARKING.contains(&hash) {
         return RoadSurface::Marking;
     }

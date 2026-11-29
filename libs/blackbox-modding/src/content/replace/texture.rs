@@ -48,6 +48,17 @@ pub enum Convert {
     Rgba8,
 }
 
+/// What a replacing picture's alpha channel holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlphaUse {
+    /// What the replaced texture's alpha held (for a road strip, its reflection mask).
+    #[default]
+    Authored,
+    /// Paint coverage of a road texture, 0 to 1 (`docs/specs/road-surface-detail.md`, "Paint mask channel").
+    Paint,
+}
+
 /// One texture replaced or added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextureEntry {
@@ -60,6 +71,8 @@ pub struct TextureEntry {
     pub convert: Convert,
     /// Pictures larger than this on a side are halved until they fit (the mod's own limit; the game has its own too).
     pub max_size: Option<u32>,
+    /// What the picture's alpha holds (`alpha = "paint"`).
+    pub alpha: AlphaUse,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +88,8 @@ pub(super) struct RawTexture {
     #[serde(default)]
     format: Convert,
     max_size: Option<u32>,
+    #[serde(default)]
+    alpha: AlphaUse,
 }
 
 /// A texture name: letters, digits, `_`, `-`, `.`, 1 to 63 bytes (the format keeps 23 in the pack but hashes the whole name).
@@ -136,6 +151,14 @@ impl RawTexture {
         {
             return Err(field("texture.max_size", "4 to 16384"));
         }
-        Ok(TextureEntry { replaces, name, source, state: self.state, convert: self.format, max_size: self.max_size })
+        Ok(TextureEntry {
+            replaces,
+            name,
+            source,
+            state: self.state,
+            convert: self.format,
+            max_size: self.max_size,
+            alpha: self.alpha,
+        })
     }
 }

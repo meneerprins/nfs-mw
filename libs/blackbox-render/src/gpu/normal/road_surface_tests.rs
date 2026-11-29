@@ -19,6 +19,11 @@ fn texture(renderer: &mut Renderer, bytes: &[u8; 4]) -> blackbox_gfx::TextureHan
 
 /// A flat road quad of 2 `span` x 2 `span` metres filling the view, lit from the side so slopes show.
 fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span: f32) -> RgbaImage {
+    capture_at(renderer, surface, diffuse, span, Vec3::ZERO)
+}
+
+/// `capture` with the quad and the view moved to `origin` in the world.
+fn capture_at(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span: f32, origin: Vec3) -> RgbaImage {
     let diffuse = texture(renderer, &diffuse);
     let normal = texture(renderer, &[128, 128, 255, 255]);
     let specular = texture(renderer, &[64, 64, 64, 255]);
@@ -57,9 +62,10 @@ fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span
         }],
     });
     let frame = FrameParams {
-        view: Mat4::from_cols(Vec4::X / span, Vec4::Y / span, Vec4::new(0.0, 0.0, 0.5, 0.0), Vec4::W),
+        view: Mat4::from_cols(Vec4::X / span, Vec4::Y / span, Vec4::new(0.0, 0.0, 0.5, 0.0), Vec4::W)
+            * Mat4::from_translation(-origin),
         projection: Projection::Identity,
-        camera_position: Vec3::new(0.0, 0.0, 3.0),
+        camera_position: origin + Vec3::new(0.0, 0.0, 3.0),
         light_dir: -Vec3::new(0.6, 0.0, 0.8),
         clear_color: [0.0; 3],
         fog: None,
@@ -77,7 +83,7 @@ fn capture(renderer: &mut Renderer, surface: RoadSurface, diffuse: [u8; 4], span
         camera_cut: false,
         shadow_tuning: None,
     };
-    renderer.render(&frame, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
+    renderer.render(&frame, &[Instance::new(mesh, Mat4::from_translation(origin))]).unwrap();
     let image = renderer.read_output().expect("headless output").unwrap();
     renderer.destroy_mesh(mesh);
     renderer.destroy_normal_material(material);
@@ -163,7 +169,7 @@ fn road_variation_changes_flagged_roads_and_keeps_their_mean() {
     let varied = capture(&mut renderer, RoadSurface::Asphalt, asphalt, span);
     assert_ne!(varied, plain, "asphalt varies");
     let (before, shift) = (mean_red(&plain), mean_red(&varied) - mean_red(&plain));
-    assert!(shift.abs() < 0.03 * before, "variation keeps the mean: moved by {shift} of {before}");
+    assert!(shift.abs() < 0.02 * before, "variation keeps the mean: moved by {shift} of {before}");
     let spread = (0..64)
         .map(|x| f64::from(varied.pixel(x, 32).unwrap()[0]))
         .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
@@ -172,4 +178,57 @@ fn road_variation_changes_flagged_roads_and_keeps_their_mean() {
     assert!(mean_red(&worn) < mean_red(&plain_paint), "paint wears towards the asphalt under it");
     renderer.set_render_experiments(RenderExperiments { road_variation_strength: 0.0, ..on });
     assert_eq!(capture(&mut renderer, RoadSurface::Asphalt, asphalt, span), plain, "strength zero is off");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn a_declared_paint_mask_in_alpha_replaces_the_colour_test() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
+    let off = RenderExperiments { original_world_materials: true, ..Default::default() };
+    // Dark, asphalt-coloured texels: the colour test sees no paint; the alpha says paint (255) or asphalt (0).
+    let (painted, bare) = ([90, 90, 90, 255], [90, 90, 90, 0]);
+    renderer.set_render_experiments(off);
+    let plain = capture(&mut renderer, RoadSurface::MaskedMarking, bare, 100.0);
+    assert_eq!(
+        capture(&mut renderer, RoadSurface::MaskedMarking, painted, 100.0),
+        plain,
+        "off: the mask shows nothing"
+    );
+    let on =
+        RenderExperiments { road_variation: true, road_variation_strength: 1.0, road_variation_scale: 10.0, ..off };
+    renderer.set_render_experiments(on);
+    let as_paint = capture(&mut renderer, RoadSurface::MaskedMarking, painted, 100.0);
+    let as_asphalt = capture(&mut renderer, RoadSurface::MaskedMarking, bare, 100.0);
+    assert_ne!(as_paint, as_asphalt, "the alpha decides what is paint");
+    assert_eq!(
+        capture(&mut renderer, RoadSurface::Marking, painted, 100.0),
+        capture(&mut renderer, RoadSurface::Marking, bare, 100.0),
+        "without the declaration the alpha is not a paint mask"
+    );
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn road_variation_keeps_the_mean_in_linear_light_over_many_places() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((64, 64), test_support::options()).expect("selected GPU API");
+    let off = RenderExperiments { original_world_materials: true, ..Default::default() };
+    let on = RenderExperiments { road_variation: true, road_variation_strength: 1.0, ..off };
+    let linear = |image: &RgbaImage| {
+        let values: Vec<f64> =
+            image.rgba.as_chunks::<4>().0.iter().map(|p| (f64::from(p[1]) / 255.0).powf(2.2)).collect();
+        values.iter().sum::<f64>() / values.len() as f64
+    };
+    let (mut before, mut after) = (0.0, 0.0);
+    for i in 0..12 {
+        let origin = Vec3::new(1237.0 * i as f32 - 7000.0, 911.0 * (i % 5) as f32 - 1800.0, 0.0);
+        renderer.set_render_experiments(off);
+        before += linear(&capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 100.0, origin));
+        renderer.set_render_experiments(on);
+        after += linear(&capture_at(&mut renderer, RoadSurface::Asphalt, [90, 90, 90, 255], 100.0, origin));
+    }
+    let shift = after / before - 1.0;
+    eprintln!("road variation, linear mean over 12 places of 200 m: {:+.2} %", 100.0 * shift);
+    assert!(shift.abs() < 0.01, "linear mean moved by {:+.2} %", 100.0 * shift);
 }

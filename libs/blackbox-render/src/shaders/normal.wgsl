@@ -157,6 +157,10 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         spec_tex = textureSampleBias(specular_texture,material_sampler,in.uv,globals.fog_range.z);
     }
     var n = unit(2.0*normal_tex.rgb-vec3(1.0));
+    // A contract texture's alpha is its paint mask (docs/specs/road-surface-detail.md, "Paint mask channel"): keep it, and
+    // put the stand-in reflection mask where the shading reads one. Stock materials never take this branch.
+    road_oil = 0.0;
+    if uv_offset.material.y > 2.5 { road_alpha_mask = tex.a; tex.a = mix(0.25, 0.45, tex.a); }
     // Road surface detail, paint and variation (F8, `road_surface.wgsl`): nothing of it runs while all are off.
     road_paint = 0.0;
     var road = RoadShading(0.0, 0.0);
@@ -382,7 +386,7 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let diffuse = wet_linear(base)*soak*mix(1.0,0.78,pool)*(1.0-reflectance);
     let h = unit(l+v);
     let glint = pow(max(dot(water_n,h),0.0),power)*(power+2.0)/50.0;
-    let spec = wet_linear(light.specular.rgb)*glint*q*fresnel*water_mask;
+    var spec = wet_linear(light.specular.rgb)*glint*q*fresnel*water_mask;
     // A ray or screen march only pays where it could show: a reflection that differs from the probe by half a
     // unit must move the pixel by 3/255 or more (encoded). Pools, grazing film and dark receivers still trace;
     // faint film on a lit road keeps the probe: docs/weather-gpu-tuning.md.
@@ -401,7 +405,13 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     // Only reflected sources that stay bright at night (lit windows, lamp heads, signs) take the light boost; dim
     // surroundings and a daylit background stay as they are.
     let bright = smoothstep(0.08,0.5,dot(source*sqrt(night_linear),vec3(0.2126,0.7152,0.0722)));
-    let env = source*mix(1.0,light_boost,bright)*reflectance*occlusion*select(0.0,1.0,light.reflection.x>0.0);
+    var env = source*mix(1.0,light_boost,bright)*reflectance*occlusion*select(0.0,1.0,light.reflection.x>0.0);
+    // Oil on the water film breaks the reflection into thin-film colours (`road_variation.wgsl`).
+    if road_oil > 0.0 {
+        let film = mix(vec3(1.0), 0.6+0.8*road_thin_film(nv,p), clamp(0.5*road_oil*damp,0.0,0.5));
+        spec *= film;
+        env *= film;
+    }
     // The reflected surroundings are lit by the same night as the road, but a wet surface still reads brighter than
     // the matte asphalt around it: half the night tint (in log terms) on reflections, none on lamp glints.
     return mix(dry*night,wet_encoded((diffuse+spec)*night_linear+env*sqrt(night_linear)+glint_linear),damp);

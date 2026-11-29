@@ -51,6 +51,10 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
             lighting.road_variation_wheel_paths,
         )
         .on_hover_text("Slightly polished tyre tracks and a darker lane centre on the lane strips.");
+        controls::checkbox(ui, &mut options.road_variation_paint, "Paint wear and dirt", lighting.road_variation_paint)
+            .on_hover_text("Crosswalk bars and stripes worn where tyres roll, scuffed and faded stretches, dirt towards the gutter, cracks through the paint and faint older lines.");
+        controls::checkbox(ui, &mut options.road_variation_stains, "Oil, tar and rubber", lighting.road_variation_stains)
+            .on_hover_text("Oil drips down the lane centres (with a thin-film sheen when wet), glossy tar-sealed cracks, tyre rubber where cars wait at crossings and junctions, and occasional skid marks.");
     }
     controls::checkbox(ui, &mut options.road_paint, "Road paint material (experimental)", lighting.road_paint)
         .on_hover_text("Treats the painted lines and crosswalks as their own material: no asphalt grit, a slightly smoother finish, a glossier film when wet, and a glow back towards your own headlights at night, like the glass beads of real road paint.");

@@ -28,7 +28,7 @@ const LIGHTING_ROWS: usize = 9;
 
 /// The road surface rows of the lighting uniform (`road_surface.wgsl`): the detail (strength, zero when off;
 /// repeats per metre; fade distance; on), the paint (on; retroreflection) and the variation (strength, zero when off;
-/// 1 / scale; wheel paths; on).
+/// 1 / scale; flags: 1 wheel paths, 2 paint wear, 4 stains; on).
 fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 3] {
     let detail = match options.road_detail && options.road_detail_strength > 0.0 {
         true => {
@@ -44,7 +44,11 @@ fn road_rows(options: &blackbox_gfx::RenderExperiments) -> [[f32; 4]; 3] {
         true => [
             options.road_variation_strength,
             1.0 / options.road_variation_scale.max(1.0),
-            u8::from(options.road_variation_wheel_paths) as f32,
+            f32::from(
+                u8::from(options.road_variation_wheel_paths)
+                    + 2 * u8::from(options.road_variation_paint)
+                    + 4 * u8::from(options.road_variation_stains),
+            ),
             1.0,
         ],
         false => [0.0; 4],
@@ -118,12 +122,13 @@ impl Normal {
             label: Some("normal scenery shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}\n{}",
                     instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), store.then_some(3)),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/road_reflection.wgsl"),
                     include_str!("../../shaders/road_probe.wgsl"),
-                    include_str!("../../shaders/road_surface.wgsl")
+                    include_str!("../../shaders/road_surface.wgsl"),
+                    include_str!("../../shaders/road_variation.wgsl")
                 )
                 .into(),
             ),

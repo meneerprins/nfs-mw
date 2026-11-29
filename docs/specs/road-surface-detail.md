@@ -74,31 +74,65 @@ A world-space detail field adds close-range relief and roughness variation to bo
 ## Road variation
 
 Every lane drawn with the same strip diffuse looks the same, and each strip repeats every 40 m along the road; a
-texture cannot change that, so the shader adds world-anchored, low-frequency, zero-mean changes to road materials
-(both classes). Value noise (the wet surfaces' lattice hash with smooth interpolation, no texture) at the **size**
-L (default 40 m, 10-120 m), scaled by **strength** s (default 0.75, 0-2; 0 is off):
+texture cannot change that, so the shader adds world-anchored changes to road materials (both classes, and masked
+strips). It uses value noise (the wet surfaces' lattice hash with smooth interpolation; no texture) at the **size** L
+(default 40 m, 10-120 m), scaled by **strength** s (default 0.75, 0-2; 0 is off). Where it is on a lane strip comes
+from the UV Jacobian of the pixel: **lane** where one unit of u is 4 m (±0.3 m, out by 0.6 m; "Measured inputs"),
+**crossing** where such a strip is not 40 m long per unit of v (crosswalk and stop-line strips, ±4-8 m), **junction**
+where one unit of u is about 10 m (the intersection strips), and the road's **curvature** from the turn of the tangent
+per metre. Bands across the lane fade once a pixel covers 2-8 % of its width; noise octaves fade once a pixel covers a
+tenth to a quarter of their size.
 
-- **Tone.** Octaves of L, L/3 and L/9 about their mean (standard deviation about 0.13) scale the asphalt colour by
-  1 + 0.5 s tone; a field at 0.7 L shifts it warm or cool by ±0.12 s in red and blue (about ±2.5 %).
-- **Grime.** smoothstep(0.6, 0.8, noise(L/4)) less its mean 0.203 darkens patches by up to 20 % and lifts the rest
-  by 5 %, so the average stays.
-- **Gloss.** A field at L/3 and the grime move roughness by s (0.12 gloss + 0.08 grime) and scale the specular
-  texture (the highlight and wet reflection mask) by 1 - s (1.2 gloss + 0.5 grime), clamped to 0.3-1.7. With
-  Asphalt detail on, a field at L/5 scales the detail strength by 0.3-1.7.
-- **Paint wear.** On paint (the mask above, read before any variation, on Marking materials with or without the paint
-  option) a field at L/6 makes stretches crisper (up to 8 % brighter) or worn: worn paint moves up to 60 % of the way
-  to a dark grey of 0.36 times its own luminance (the asphalt under it), in 0.35 m spots, and gets rougher.
-- **Wheel paths** (on by default). Only where the UV Jacobian says one unit of u is 4 m (±0.3 m, fading out by
-  0.6 m): the lane strips of "Measured inputs". Two bands at u 0.27 and 0.73 of the lane are polished (5 % lighter,
-  roughness -0.08) and the lane centre darker by 4 % (oil), varying along the road with a field at L/2. The bands fade
-  once a pixel covers more than 2-8 % of the lane.
+**Mean-zero by construction.** The diffuse is display-encoded, so a field x about its mean scales linear light by
+`1 + x` through the encoded factor `(1 + x)^(1/2.2)`. Every brightness field is centred: the grime patch field less
+its mean (0.203), the lane cross-section `path - 1.2 centre` (the wheel-path bands cover 0.24 of a lane and the centre
+band 0.20), the oil drips less their lane mean. A synthetic road averaged over twelve 200 m places moves by about
+-1 % in linear light (GPU test, limit 1 %). One view sees only a few of the largest patches, so the weights are small
+enough that its own average stays near: measured road luma, off to on at the default, with the procedural CC0 set
+C and the AI-enhanced set B at the day-close pose (`cam 2095.0 851.0 133.7 330.0 -24.0 70.0`), I16 (`cam 996.5 1727.9
+157.0 125.5 -24.1 54.0`) and the tollbooth (`cam -448.4 2439.2 248.4 153.7 -24.4 54.0`): +1.5, +1.7 and +1.0 % (C);
++1.3, +1.6 and +0.9 % (B); in linear light +1.8 to +3.7 %. At a size of 29 m the same views move by -0.5 to -1.7 %:
+the sign is the place's, not a bias.
 
-Octaves fade once a pixel covers a tenth to a quarter of their size, so distant roads do not shimmer. The changes are
-balanced over many patches; one view sees only a few of the largest, so its average can move. Measured with the
-procedural CC0 road set at the three reference views, strength 1: mean luma -1.2 %, +4.6 % and +7.0 %; a synthetic
-200 m road in the GPU test stays within 3 %. The default of 0.75 keeps the patches readable and the wheel paths
-subtle (strength 2 makes the wheel paths obvious).
+The always-on terms (on asphalt, not paint):
 
+- **Tone.** Octaves of L, L/3 and L/9 with weights 0.2, 0.35 and 0.25 about their mean scale linear light by
+  `1 + s (0.4 tone - 0.2 grime)`; grime is `smoothstep(0.6, 0.8, noise(L/4))` less 0.203.
+- **Warm/cool.** A field at 0.7 L moves red and blue in opposite directions by up to 5 % in linear light.
+- **Gloss.** A field at L/3 and the grime move roughness by `s (0.08 gloss + 0.05 grime)` and scale the specular map
+  (sun highlight and wet reflection mask) by `1 - s (0.5 gloss + 0.3 grime)`. With Asphalt detail on, a field at
+  L/5 scales the detail strength by 0.3-1.7.
+
+Sub-controls (all on by default while Road variation is on):
+
+- **Wheel paths.** On lane strips, two bands at u 0.27 and 0.73 (each 0.12 of the lane) polished: 5 % lighter in
+  linear light and roughness -0.08; the centre band (0.20) darker by 1.2 times that, so the lane keeps its mean;
+  varied along the road by a field at L/2.
+- **Paint wear and dirt** (on paint, see the mask below):
+  - Stretches fade or stay crisp (a field at L/6): worn paint moves up to 60 % of the way to a dark grey of 0.36 times
+    its luminance (the asphalt under it) in 0.35 m spots; crisp paint is up to 8 % brighter.
+  - **Where tyres go:** paint on a lane strip in the two wheel-path bands (crosswalk bars, hazard stripes and stop lines
+    that cross the lane) wears up to 0.8, varied along the road; lines within 0.15 of the strip's edges (edge and lane
+    lines) are scuffed up to 0.4 in 6 m stretches where cars cross.
+  - **Dirt:** grime spreads over the paint (towards a brown grey, up to 60 %): 0.6 near the strip's edges (the gutter),
+    falling to nothing a quarter of the way in (the crown), plus 0.4 of the grime patches.
+  - **Cracks through the paint:** where the authored normal map tilts by 0.15-0.4 (a crack), the paint darkens by up to
+    45 %.
+  - **Ghost lines:** in some 15 m stretches of lane strips, an older marking 0.05 of the lane (20 cm) to one side: the
+    diffuse is read once more there and its paint, where the pixel is asphalt, blends in at up to 15 %.
+- **Oil, tar and rubber:**
+  - Oil drips in the lane-centre band (a 1.5 m patch field, varied at 20 m), darker by 30 % in linear light and
+    roughness -0.12, centred over the lane; on a wet road the water film's highlight and reflection over oil take a
+    thin-film colour: an oil layer of refractive index 1.47 and 300-800 nm (a 0.6 m field) gives the optical path
+    `2 n d cos θt` per red, green and blue wavelength (650, 532, 450 nm) and the interference `0.5 + 0.5 cos(2π path /
+    λ)`, mixed in by at most half of oil × dampness.
+  - Tar-sealed cracks and fresh patches: asphalt darker than 0.07-0.13 (display luma) is glossier: roughness -0.15
+    and specular +60 %; its colour is not changed.
+  - Tyre rubber where cars wait: on crossing strips in the wheel paths and lane centre, and over junction strips, 3 m
+    patches darken by up to 25 %.
+  - Skid marks: in a share of 12 m cells (6 %, up to 36 % on curves turning 0.005-0.03 rad/m) two 20 cm tracks 1.6 m
+    apart (0.4 of the lane) at a random offset, broken by a 4 m field, darker by 30 % and roughness -0.06.
+  These are deliberate darkening and are not centred, apart from the oil.
 ## Paint mask channel
 
 A replacement road texture can say exactly where its paint is, so that the paint response does not depend on paint
@@ -121,9 +155,9 @@ being bright and clean. This is the contract for texture authors.
   wherever it reads that mask (the original projected reflection, the wet surfaces and the output alpha). This holds
   whenever the texture is drawn on a road material, with the F8 road options on or off, because the alpha is no
   longer a reflection mask.
-- **What uses it.** Road paint material, paint wear and the dirt and crack response on paint read the mask instead of
-  the colour test, on any road material (asphalt or marking class). The colour is free: paint may be grey, dirty or
-  faded.
+- **What uses it.** Road paint material and Road variation's paint wear, dirt, crack response and ghost lines read the
+  mask instead of the colour test, on any road material (asphalt or marking class). The colour is free: paint may be
+  grey, dirty or faded.
 - **Fallback.** Without lpha = "paint" (the stock install, the AI-enhanced set B, every other texture mod) nothing
   changes: alpha is the reflection mask and paint is found by colour (below).
 - **Oil and tar.** No channel; they come from shading heuristics (Material response). A later contract revision may add

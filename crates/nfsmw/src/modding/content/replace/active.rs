@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use blackbox_hash::bstring_hash;
-use blackbox_modding::content::{FitLimits, Place, ReplaceSet, ReplaceTarget, SwapFit};
+use blackbox_modding::content::{FitLimits, Place, ReplaceSet, ReplaceTarget, SwapFit, TextureAlpha};
 use blackbox_scenery::ScenerySection;
 use blackbox_solid::Solid;
 use blackbox_tpk::Texture;
@@ -79,6 +79,8 @@ pub struct Active {
     sets: Vec<String>,
     /// One line for every target two sets named, saying which won.
     conflicts: Vec<String>,
+    /// Replaced textures whose winning picture declares its alpha the paint mask (`alpha = "paint"`).
+    paint_alpha: HashSet<u32>,
 }
 
 /// The name of the solid a world-space copy was made of: `XT_CEDARM_1B_JG_00` for `XT_CEDARM_1B_JG_00_DEINST12_T5`. `None` for a
@@ -124,6 +126,7 @@ impl Active {
             objects: Vec::new(),
             sets: Vec::new(),
             conflicts: Vec::new(),
+            paint_alpha: HashSet::new(),
         }
     }
 
@@ -143,6 +146,7 @@ impl Active {
                 }
                 active.textures.insert(hash, slot);
             }
+            active.note_paint_alpha(&input.set);
             // Two sets of one mod may share a pack (the 2012 mod's trees and bushes): a texture of the same name is added once.
             for texture in input.added {
                 if active.added.iter().all(|known| known.name_hash != texture.name_hash) {
@@ -161,6 +165,25 @@ impl Active {
             active.sets.push(label);
         }
         active
+    }
+
+    /// The textures of `set` that it replaces with a paint mask in alpha; a later set's entry overrides an earlier one.
+    fn note_paint_alpha(&mut self, set: &ReplaceSet) {
+        for entry in &set.texture_entries {
+            let Some(target) = &entry.replaces else { continue };
+            let hash = target_hash(target);
+            if entry.alpha == TextureAlpha::Paint {
+                self.paint_alpha.insert(hash);
+                continue;
+            }
+            self.paint_alpha.remove(&hash);
+        }
+    }
+
+    /// Whether the replacement of texture `hash` declares its alpha the paint mask
+    /// (`docs/specs/road-surface-detail.md`, "Paint mask channel").
+    pub fn paints_alpha(&self, hash: u32) -> bool {
+        self.paint_alpha.contains(&hash)
     }
 
     fn conflict(&mut self, what: &str, hash: u32, winner: &str, loser: &str) {
