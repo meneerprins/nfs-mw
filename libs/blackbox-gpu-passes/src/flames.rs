@@ -1,4 +1,5 @@
 //! Bounded volumetric flames. The WGSL ports mattatz/THREE.Fire (MIT).
+mod backdrop;
 use std::collections::HashMap;
 
 use blackbox_gfx::{FlameVolume, TextureHandle};
@@ -27,6 +28,7 @@ pub struct Flames {
     buffer: wgpu::Buffer,
     capacity: usize,
     textures: Vec<TextureHandle>,
+    backdrop: backdrop::Backdrop,
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     format: wgpu::TextureFormat,
     cache: Option<wgpu::PipelineCache>,
@@ -57,6 +59,16 @@ impl Flames {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -81,6 +93,7 @@ impl Flames {
             }),
             capacity: 1,
             textures: Vec::new(),
+            backdrop: Default::default(),
             pipelines: HashMap::new(),
             format: crate::HDR_FORMAT,
             cache: cache.cloned(),
@@ -127,10 +140,15 @@ impl Flames {
                     blend: Some(wgpu::BlendState {
                         color: wgpu::BlendComponent {
                             src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        // Source alpha carries extinction, not scene coverage.
+                        alpha: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::Zero,
                             dst_factor: wgpu::BlendFactor::One,
                             operation: wgpu::BlendOperation::Add,
                         },
-                        alpha: wgpu::BlendComponent::OVER,
                     }),
                     write_mask: write_mask(format),
                 })],
@@ -143,6 +161,7 @@ impl Flames {
 
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, volumes: &[FlameVolume]) {
         self.textures.clear();
+        self.backdrop.boxes.clear();
         let mut instances = Vec::with_capacity(volumes.len());
         for v in volumes.iter().take(64) {
             let a = &v.appearance;
@@ -159,19 +178,22 @@ impl Flames {
                 || !a.density.is_finite()
                 || !a.turbulence.is_finite()
                 || !a.hot_core.is_finite()
+                || a.billow.is_some_and(|gas| !gas.phase.is_finite())
                 || !a.radial_scale.is_finite()
                 || a.root_color.iter().chain(a.tail_color.iter()).any(|c| !c.is_finite())
             {
                 continue;
             }
             self.textures.push(v.texture);
+            self.backdrop.boxes.push(v.to_world);
             instances.push(Instance {
                 to_world: v.to_world.to_cols_array_2d(),
                 from_world: v.to_world.inverse().to_cols_array_2d(),
                 parameters: [
                     v.time,
                     v.seed,
-                    f32::from(v.blue),
+                    // The shader distinguishes warm flashes (0), jets (1) and rolling gas (2..3).
+                    a.billow.map_or(f32::from(v.blue), |gas| 2.0 + gas.phase.clamp(0.0, 1.0)),
                     v.intensity.clamp(0.0, 16.0) * v.to_world.determinant().signum(),
                 ],
                 root: a.root_tint.max(glam::Vec3::ZERO).extend(a.density.clamp(0.0, 4.0)).to_array(),
@@ -209,9 +231,14 @@ impl Flames {
             return;
         }
         // Each view owns its inverse: a later mirror must not overwrite it before submission.
+        let (scene, bounds) =
+            self.backdrop.capture(device, encoder, draw.target.texture(), draw.inverse_view_proj.inverse());
+        let mut params = [0.0_f32; 20];
+        params[..16].copy_from_slice(&draw.inverse_view_proj.to_cols_array());
+        params[16..].copy_from_slice(&bounds.map(|n| n as f32));
         let inverse = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("flame view inverse"),
-            contents: bytemuck::cast_slice(&draw.inverse_view_proj.to_cols_array()),
+            contents: bytemuck::cast_slice(&params),
             usage: wgpu::BufferUsages::UNIFORM,
         });
         let depth = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -220,6 +247,7 @@ impl Flames {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(draw.depth) },
                 wgpu::BindGroupEntry { binding: 1, resource: inverse.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(scene) },
             ],
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

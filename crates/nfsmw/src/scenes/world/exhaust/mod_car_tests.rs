@@ -62,6 +62,7 @@ fn car(gear: i32, throttle: f32) -> CarState {
         velocity: Vec3::new(40.0, 0.0, 0.0),
         gear,
         throttle,
+        exhaust_load: 1.0,
         nitrous: false,
     }
 }

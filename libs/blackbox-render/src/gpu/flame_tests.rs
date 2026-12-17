@@ -49,6 +49,12 @@ fn flame_volumes_clip_at_opaque_surfaces_and_change_with_time() {
     wall.state(None, BlendMode::Opaque, Shading::Prelit);
     wall.cuboid(Vec3::new(-0.01, -2.0, -2.0), Vec3::new(0.01, 2.0, 2.0), prelit([0.0; 3], 1.0));
     let wall = wall.finish().upload(&mut renderer, "opaque flame blocker");
+    // A black edge across the background gives the last transparent gas
+    // something to refract independently of its emission.
+    let mut edge = MeshBuilder::new();
+    edge.state(None, BlendMode::Opaque, Shading::Prelit);
+    edge.cuboid(Vec3::new(6.0, 0.0, -2.0), Vec3::new(6.1, 2.0, 2.0), prelit([0.0; 3], 1.0));
+    let edge = edge.finish().upload(&mut renderer, "refracted edge");
     let mut shot = |frame: &FrameParams, layer: &EffectLayer, x: Option<f32>| {
         let instances: Vec<_> =
             x.map(|x| Instance::new(wall, Mat4::from_translation(Vec3::X * x))).into_iter().collect();
@@ -100,6 +106,38 @@ fn flame_volumes_clip_at_opaque_surfaces_and_change_with_time() {
         blue_energy > channels(1) * 9 / 10 && blue_energy < channels(1) * 11 / 10,
         "equally bright custom hues must not inherit missing channels from the warm source texture"
     );
-    layer.flames.clear();
+    let daylight = FrameParams { clear_color: [0.75; 3], ..frame };
+    let background = shot(&daylight, &EffectLayer::default(), None);
+    layer.flames[0].intensity = 1.0;
+    let lit = shot(&daylight, &layer, None);
+    assert!(
+        lit.rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(background.rgba.as_chunks::<4>().0)
+            .any(|(jet, plain)| { jet[0] < plain[0] && jet[2] > plain[2] && jet[3] == plain[3] }),
+        "blue gas must attenuate the bright background while emitting blue and preserving alpha"
+    );
+    layer.flames[0].intensity = 0.0;
+    assert_eq!(shot(&daylight, &layer, None).rgba, background.rgba, "no dark patch with zero brightness");
+    layer.flames[0].intensity = 1.0;
+    layer.flames[0].appearance.billow = Some(blackbox_gfx::FlameBillow { origin: Vec3::X * 3.0, phase: 0.90 });
+    assert_eq!(
+        shot(&frame, &layer, None).rgba,
+        shot(&frame, &EffectLayer::default(), None).rgba,
+        "cooled gas emits no light"
+    );
+    let gas = layer.flames.pop().unwrap();
     assert_eq!(energy(&shot(&frame, &layer, None)), 0, "clearing must remove uploaded volumes");
+    let mut edge_image = |layer: &EffectLayer| {
+        renderer.set_effects(layer);
+        renderer.render(&daylight, &[Instance::new(edge, Mat4::IDENTITY)]).unwrap();
+        renderer.read_output().unwrap().unwrap().rgba
+    };
+    let still = edge_image(&layer);
+    layer.flames.push(gas);
+    assert!(edge_image(&layer) != still, "cooled gas should bend background detail");
+    layer.flames[0].appearance.turbulence = 0.0;
+    assert!(edge_image(&layer) == still, "disabling turbulence restores the unwarped scene");
 }

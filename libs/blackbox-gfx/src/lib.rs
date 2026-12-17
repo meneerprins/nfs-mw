@@ -51,7 +51,7 @@ pub use caps::{
 pub use capture::{RgbaImage, ViewCaptureUi};
 pub use display::{DisplaySettings, DisplayStatus, HdrMode};
 pub use effects::{
-    DEFAULT_SOFT_DISTANCE, EffectLayer, EffectVertex, FlameAppearance, FlameVolume, FogShelter, LightHaze,
+    DEFAULT_SOFT_DISTANCE, EffectLayer, EffectVertex, FlameAppearance, FlameBillow, FlameVolume, FogShelter, LightHaze,
     TexturedEffect,
 };
 pub use error::RenderError;
