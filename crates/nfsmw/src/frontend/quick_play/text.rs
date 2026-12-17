@@ -53,7 +53,7 @@ pub fn mode_label(kind: RaceType) -> u32 {
 /// The label key of a track's name, from its event id: `TRACKNAME_` and the id with its dots as underscores
 ///, for example `TRACKNAME_10_2_1`.
 pub fn track_label_key(event_id: &str) -> String {
-    format!("TRACKNAME_{}", event_id.replace('.', "_"))
+    format!("TRACKNAME_{}", event_id.replace('.', "_").to_ascii_uppercase())
 }
 
 /// The manufacturers by index, as the exe names them; the logo texture is named after them.

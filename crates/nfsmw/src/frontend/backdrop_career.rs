@@ -68,6 +68,12 @@ pub(super) fn load(dir: &GameDir, look: &Look) -> Option<Result<(CarModel, LoadO
             customization,
             crate::career::ProfileDir::default_dir().as_ref(),
         )?;
+        // A complete save already describes the build, including any parts changed
+        // since winning the car. Only a bare, unexpanded identity needs preset assembly.
+        let preset = preset.filter(|_| {
+            selection.parts.is_stock()
+                && !(0..nfsmw_career::stable::INSTALLED_PART_SLOTS).any(|s| customization.part(s).is_some())
+        });
         let options = LoadOptions { lod: 'A', all_parts: false, preset };
         let mut car = nfsmw_data::car::load_customized(dir, &folder, &options, &selection.parts)?;
         if let Some(color) = selection.color {

@@ -17,6 +17,8 @@ mod career_car;
 mod legacy;
 pub(super) mod package_footer;
 pub(super) mod race;
+mod rival;
+pub(super) mod sheets;
 pub(super) mod sms;
 
 const FONT: u32 = 0x5455_70c6; // FONT_MW_BODY
@@ -61,6 +63,9 @@ const LEGACY_HINTS: [u32; 9] = [
 /// The footer hints a screen shows, in order. The Original footer and the Remastered menus' draw the same set.
 pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDevice) -> Vec<Hint> {
     use HintLabel as L;
+    if let Some(hints) = rival::hints(name, footer, bindings, device) {
+        return hints;
+    }
     if let Some(hints) = race::hints(footer, bindings, device) {
         return hints;
     }
@@ -83,13 +88,7 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
         (action(Action::MenuBack), L::Back, Some(Action::MenuBack)),
         (action(Action::MenuAccept), L::Accept, Some(Action::MenuAccept)),
     );
-    // The custom race's screens list Back before Accept, as the reference screenshots do.
-    if super::career_screens::rep_sheets::Kind::of(&name.to_ascii_lowercase()).is_some() {
-        let mut hints =
-            vec![back, (prompts::pair(bindings, Action::MenuUp, Action::MenuDown, device), L::Select, None)];
-        if footer == Footer::BackAccept {
-            hints.push(accept);
-        }
+    if let Some(hints) = sheets::hints(name, footer, bindings, device) {
         return hints;
     }
     if name.eq_ignore_ascii_case(screen::SAFE_HOUSE_RIVAL_BIO) {
@@ -181,6 +180,9 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
             return vec![back, (zoom, L::Zoom, None), (arrows, L::ViewCar, None)];
         }
         Footer::Standard
+        | Footer::RivalReady
+        | Footer::RivalResult
+        | Footer::RewardCards { .. }
         | Footer::RivalBioContinue
         | Footer::RacePhoto { .. }
         | Footer::RaceResults { .. }
@@ -221,16 +223,6 @@ pub fn hint_set(name: &str, footer: Footer, bindings: &Bindings, device: InputDe
             (action(Action::MenuAccept), L::Remap, Some(Action::MenuAccept)),
             (action(Action::MenuBack), L::Back, Some(Action::MenuBack)),
         ];
-    }
-    if is(screen::SAFE_HOUSE_RIVAL_CHALLENGE) {
-        hints = vec![
-            (prompts::pair(bindings, Action::MenuUp, Action::MenuDown, device), L::Select, None),
-            (action(Action::MenuAccept), L::ViewRival, Some(Action::MenuAccept)),
-            (action(Action::MenuBack), L::Back, Some(Action::MenuBack)),
-        ];
-    }
-    if is(screen::SAFE_HOUSE_RIVAL_BIO) {
-        hints = vec![(action(Action::MenuBack), L::Back, Some(Action::MenuBack))];
     }
     if is(screen::CREDITS) {
         hints = vec![(action(Action::MenuBack), L::Back, Some(Action::MenuBack))];
@@ -298,6 +290,8 @@ pub fn decorate(
     if matches!(footer, Footer::CareerCarSelect { .. }) {
         career_car::hide_legacy(tree);
     }
+    rival::hide_legacy(tree, name);
+    sheets::hide_legacy(tree, name);
     sms::hide_legacy(tree, footer);
     if name.eq_ignore_ascii_case(screen::SAFE_HOUSE_RIVAL_BIO) {
         legacy::hide_children(tree, 0xdde3_db34);
@@ -308,7 +302,7 @@ pub fn decorate(
         .any(|s| name.eq_ignore_ascii_case(s))
     {
         legacy::hide_children(tree, 0x84bc_f2b5);
-        legacy::hide_roots(tree, &[0xc0a6_849b, 0x12fd_7d4a, 0xfb80_cdac]);
+        legacy::hide_sheet_roots(tree, name);
     }
     if name.eq_ignore_ascii_case(screen::CHALLENGE_SERIES) {
         legacy::hide_children(tree, 0x84bc_f2b5);
@@ -322,6 +316,7 @@ pub fn decorate(
     if name.eq_ignore_ascii_case(screen::POST_RACE_PURSUIT) {
         legacy::hide_roots(tree, &super::prompt_layout::PURSUIT_FOOTERS);
     }
+    let inline_challenge = footer == Footer::RivalReady && rival::challenge_key(tree, bindings, device, assets);
     let first_hint = tree.nodes.len();
     // The statistics' key 2 names the page it turns to: the screen writes it on the package's own button.
     let page_button = name
@@ -330,6 +325,7 @@ pub fn decorate(
         .flatten();
     let hints: Vec<(Vec<Prompt>, String, Option<Action>)> = hint_set(name, footer, bindings, device)
         .into_iter()
+        .filter(|(_, _, action)| !inline_challenge || *action != Some(Action::MenuButton2))
         .map(|(keys, label, action)| match (&page_button, action) {
             (Some(text), Some(Action::MenuButton2)) => (keys, text.clone(), action),
             _ => (keys, label.text(), action),

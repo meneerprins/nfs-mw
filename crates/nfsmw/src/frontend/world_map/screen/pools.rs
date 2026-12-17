@@ -6,8 +6,8 @@
 //! The blip's icon is set from its style, so the pool decides only where the blip is drawn.
 
 use crate::hud::{
-    AUTO_SHOP, CAR_LOT, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_SPEEDTRAP, RACE_SPRINT, RACE_TOLLBOOTH, ROADBLOCK,
-    SAFE_HOUSE,
+    AUTO_SHOP, CAR_LOT, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_RIVAL, RACE_SPEEDTRAP, RACE_SPRINT,
+    RACE_TOLLBOOTH, ROADBLOCK, SAFE_HOUSE, SPEED_CAMERA,
 };
 
 /// The map's picture object (`TRACK_MAP.tga`).
@@ -36,10 +36,12 @@ pub const ZOOM: u32 = 0xF5707;
 /// The pools of each blip style, in the order the blips take them. The executable finds each pool by the hash of its
 /// name (`SHOP_%d`, `MMICON_SPRINT_%d`, ...; `docs/provenance/world-map-ghidra.md`), so the order is the order of the
 /// names: the locations' pools are listed by their name's hash, the races' by their index.
-pub const POOLS: [(&str, &[u32]); 10] = [
+pub const POOLS: [(&str, &[u32]); 12] = [
     (AUTO_SHOP, &[0xFA072, 0xFA073, 0xFA070, 0xFA071, 0x122C16, 0x122C1B, 0x122C20, 0x122C25]),
     (SAFE_HOUSE, &[0xF54A4, 0xF54A1, 0xF54A2, 0xF54A3]),
     (CAR_LOT, &[0xFA07C, 0xFA07D, 0xFA07A, 0xFA07B]),
+    (SPEED_CAMERA, &[0xF516F, 0xF517A, 0xF517F, 0xF5184, 0xF5189, 0xF518E]),
+    (RACE_RIVAL, &[0xF523C]),
     (RACE_SPRINT, &[0xF50D5, 0xF50E8, 0xF50ED, 0xF50F2, 0xF50F7, 0xF50FC]),
     (RACE_DRAG, &[0xF5129, 0xF5131, 0xF5136]),
     (RACE_CIRCUIT, &[0xF5088, 0xF5090, 0xF5095, 0xF509A, 0xF509F, 0xF50A4]),

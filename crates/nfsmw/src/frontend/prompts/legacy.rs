@@ -150,3 +150,11 @@ pub(super) fn hide_roots(tree: &mut UiTree, hashes: &[u32]) {
     }
     tree.draw_order.retain(|i| !hidden[*i]);
 }
+
+/// The race sheet puts the live bounty and cash ticker inside the profile group.
+pub(super) fn hide_sheet_roots(tree: &mut UiTree, name: &str) {
+    hide_roots(tree, &[0xc0a6_849b, 0x12fd_7d4a]);
+    if !name.eq_ignore_ascii_case(ids::screen::SAFE_HOUSE_RACE_SHEET) {
+        hide_roots(tree, &[0xfb80_cdac]);
+    }
+}

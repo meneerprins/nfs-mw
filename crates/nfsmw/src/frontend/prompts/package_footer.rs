@@ -94,8 +94,8 @@ fn buttons(name: &str, footer: Footer) -> Option<&'static [Button]> {
         Footer::SmsMessage { .. } => Some(&MESSAGE),
         Footer::SmsInbox { .. } => Some(&INBOX),
         Footer::CarSelect | Footer::CarSelectLocked if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
-        // The strike-marker offer has no keyboard button in the package: that state keeps the host's hint row.
-        Footer::CareerCarSelect { marker: false, .. } if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
+        // Use the bound hint row for the optional career actions.
+        Footer::CareerCarSelect { marker: false, sell: false, .. } if is(screen::CAR_SELECT) => Some(&CAR_SELECT),
         _ => None,
     }
 }
@@ -129,16 +129,18 @@ pub fn apply(
         let other = if pad { continue_button.keys } else { continue_button.pad };
         legacy::hide_roots(tree, &[other]);
     }
-    if pad && footer == (Footer::RacePhoto { race: true }) {
-        // On the pad the offset Race Stats shadow and the caption have identical depth in the PC package.
-        let position = |guid| tree.draw_order.iter().position(|&i| tree.nodes[i].guid == guid);
-        if let (Some(caption), Some(shadow)) = (position(0x000F_C866), position(0x000F_C868))
-            && caption < shadow
-        {
-            tree.draw_order.swap(caption, shadow);
-        }
+    if matches!(footer, Footer::RacePhoto { race: true })
+        && let Some(backdrop) = tree.draw_order.iter().position(|&i| tree.nodes[i].name_hash == 0x286A_9CD4)
+    {
+        // The picture includes scratches inside its window. Keep them behind the entire score strip.
+        tree.draw_order[..=backdrop].rotate_right(1);
     }
     if pad {
+        match footer {
+            Footer::RacePhoto { race: true } => order_caption(tree, 0x000F_C866, 0x000F_C868),
+            Footer::RaceResults { .. } => order_caption(tree, 0x000E_6910, 0x000F_A5B3),
+            _ => {}
+        }
         for b in buttons {
             set_pad_icons(tree, b.pad, prompts::for_action(bindings, b.action, device));
         }
@@ -153,6 +155,16 @@ pub fn apply(
             area(tree, group).map(|(min, max)| HintArea { action: b.action, min, max })
         })
         .collect()
+}
+
+/// The two strings have identical depth. Their one-pixel offset is the shadow.
+fn order_caption(tree: &mut UiTree, caption: u32, shadow: u32) {
+    let position = |guid| tree.draw_order.iter().position(|&i| tree.nodes[i].guid == guid);
+    if let (Some(face), Some(offset)) = (position(caption), position(shadow))
+        && face < offset
+    {
+        tree.draw_order.swap(face, offset);
+    }
 }
 
 /// The buttons the screen's state rules out, and the captions it names.

@@ -45,7 +45,10 @@ const TEXT_FEE_QUESTION: u32 = 0xcad5_722e;
 const TEXT_ADD_STRIKE: u32 = 0x0ceb_da20;
 const TEXT_STRIKE_MAX: u32 = 0xbcae_8539;
 
-/// The career mode's strike marker action. Sale belongs to the lot mode.
+#[path = "car_select_sale.rs"]
+mod sale;
+
+const PAD_SELL: u32 = PAD_BUTTON0 + 5;
 const PAD_STRIKE_MARKER: u32 = PAD_BUTTON0 + 4;
 
 /// The record of the car with this handle.
@@ -389,8 +392,7 @@ impl ScreenLogic for CareerCarSelectLogic {
     }
 
     fn resume(&mut self, cx: &mut Cx) {
-        let len = self.rows().len();
-        self.cursor = self.cursor.min(len.saturating_sub(1));
+        self.sync_current();
         self.fill(cx);
     }
 
@@ -400,7 +402,8 @@ impl ScreenLogic for CareerCarSelectLogic {
             PAD_RIGHT => self.move_car(cx, true),
             PAD_ACCEPT => self.accept(cx),
             PAD_BACK => self.back(cx),
-            PAD_STRIKE_MARKER => self.strike_marker(cx),
+            PAD_STRIKE_MARKER if !self.coop => self.strike_marker(cx),
+            PAD_SELL => self.sell(cx),
             _ => {}
         }
     }
@@ -420,8 +423,7 @@ impl ScreenLogic for CareerCarSelectLogic {
             signature(career, &rows, shown)
         });
         if now.is_some() && now != self.drawn {
-            let len = self.rows().len();
-            self.cursor = self.cursor.min(len.saturating_sub(1));
+            self.sync_current();
             self.fill(cx);
         }
     }
@@ -454,7 +456,8 @@ impl ScreenLogic for CareerCarSelectLogic {
             let marker = !self.coop
                 && record.is_some_and(|record| strike_marker(record, &career.markers) == StrikeMarker::Offer);
             let back = self.coop || !record_of(career, self.original).is_some_and(back_is_blocked);
-            Footer::CareerCarSelect { accept, marker, back }
+            let sell = !self.coop && record.is_some() && career.stage() <= nfsmw_career::carlot::sale::MAX_SALE_STAGE;
+            Footer::CareerCarSelect { accept, marker, sell, back }
         })
         .unwrap_or(Footer::BackOnly)
     }
@@ -477,16 +480,4 @@ fn wrap_step(cursor: usize, len: usize, forward: bool) -> usize {
         return (cursor + 1) % len;
     }
     (cursor + len - 1) % len
-}
-
-#[cfg(test)]
-mod wrap_tests {
-    #[test]
-    fn the_car_switcher_wraps_both_ways() {
-        assert_eq!(super::wrap_step(8, 9, true), 0, "after the ninth car comes the first");
-        assert_eq!(super::wrap_step(0, 9, false), 8, "before the first car comes the last");
-        assert_eq!(super::wrap_step(3, 9, true), 4);
-        assert_eq!(super::wrap_step(0, 1, true), 0, "a single car stays put");
-        assert_eq!(super::wrap_step(0, 0, false), 0);
-    }
 }

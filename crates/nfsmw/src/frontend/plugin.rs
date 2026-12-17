@@ -182,7 +182,6 @@ fn update(
     fe.console_was_open = console.open;
     host.cancel_handled = !console.open;
     host.flow_driven = true;
-    // A script replaces the input and the clock.
     let top = fe.screens.top().map(str::to_owned);
     let scripted = fe.script.as_mut().and_then(|script| script.next_mask_on(top.as_deref()));
     // A screenshot waits for the world while the loading screen is up (the world is not in the window until it is built).
@@ -194,6 +193,7 @@ fn update(
     // The pointer on the screen (FEng units): a scripted run sets it (`pointer X Y`), else it is the window's.
     let pointer = fe.script.as_ref().and_then(UiScript::pointer).or_else(|| feng_point(&window));
     let device = fe.script.as_ref().and_then(|s| s.device).unwrap_or(input.device);
+    fe.screens.set_input_device(device);
     fe.screens.trace_device(device, input.active_pad.is_some(), input.disconnected, scripted.is_some());
     let remapping = super::controller_remap::update(fe, &mut bindings, &keys, script_key, input.active_pad, &map.pads);
     let controller_wait = fe.controller_remap.as_ref().map(|capture| (capture.control, capture.slot, capture.hint()));

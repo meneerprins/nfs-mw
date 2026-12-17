@@ -1,14 +1,6 @@
-//! The career car lot (`Car_Select.fng`, `docs/specs/career-car-lot.md`): the cars for sale at the career's stage (Lot
-//! tab) and the player's own cars to sell (Owned tab), with the purchase and sale rules of `nfsmw_career::carlot`.
-//!
-//! Opened from the safe house menu (My Cars) or from a car lot zone in the world: both arrive with `Args::safehouse`.
-//! Back returns to the safe house menu (`MainMenu_Sub.fng`) in both cases, since the screen cannot tell them apart.
-//!
-//! The screen shows one car at a time, as the original's carousel does: the car's name and price, the player's cash,
-//! the locked notice for a greyed car, the tab title and the Accept label. Left and Right step through the tab's cars
-//! (the package plays the arrow animations itself), Up and Down switch between the Lot and Owned tabs, Accept asks about
-//! the shown car, Back leaves for the safe house menu. A purchase or sale is asked with a confirmation whose yes answer
-//! is a [`CarLotAction`]; the front end passes it to [`apply`] when the player says yes.
+//! Career car lot (see docs/specs/career-car-lot.md). A road visit offers purchases and
+//! returns to the lot exit. The first car starts the scripted drive to the safe house.
+//! Owned-car sales are also available through safe-house Car Select.
 
 use super::car_lot_first::pick_first_car;
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
@@ -167,7 +159,7 @@ pub fn start_first_at(career: &Career, tab: Tab, cursor: usize) -> Start {
     }
 }
 
-/// The question for buying the lot car `key`: at stage 16 a plain confirm (delivered); at 15 or lower Drive Now.
+/// Prologue confirmation or the three-way purchase question after the first visit.
 fn buy_start(career: &Career, key: u32, first_drive: bool) -> Start {
     let Some(car) = carlot::by_frontend_key(&career.data.cars, key) else { return Start::Nothing };
     if car.state_at(career.settings.stage) != LotState::Buyable {
@@ -177,17 +169,20 @@ fn buy_start(career: &Career, key: u32, first_drive: bool) -> Start {
     if let Some(text) = buy_refusal(&career.settings, &career.stable, car, &limits) {
         return Start::Refused(text);
     }
-    let (message, delivery) = match carlot::prompt_for(career.settings.stage) {
-        PurchasePrompt::Confirm => (label("CAR_PURCHASE_CONFIRM"), Delivery::Deliver),
-        PurchasePrompt::DriveOrDeliver => (label("CARLOT_BUYMSG"), Delivery::DriveNow),
+    let buy = |delivery| Command::CarLot(CarLotAction::Buy { frontend_key: key, delivery, first_drive });
+    let question = match carlot::prompt_for(career.settings.stage) {
+        PurchasePrompt::Confirm => Confirm::new(
+            label("CAR_PURCHASE_CONFIRM"),
+            buy(if first_drive { Delivery::DriveNow } else { Delivery::Deliver }),
+        ),
+        PurchasePrompt::DriveOrDeliver => Confirm::choice(
+            Text::Game(0x8c45_1eba),
+            (Text::Game(0x5b9d_89d0), buy(Delivery::DriveNow)),
+            (Text::Game(0x889d_822e), buy(Delivery::Deliver)),
+        )
+        .with_cancel(),
     };
-    // The first car is the one the drive to the first safe house starts in, so it becomes the current car.
-    let delivery = match first_drive {
-        true => Delivery::DriveNow,
-        false => delivery,
-    };
-    let action = CarLotAction::Buy { frontend_key: key, delivery, first_drive };
-    Start::Ask(Confirm::new(message, Command::CarLot(action)))
+    Start::Ask(question)
 }
 
 /// The notice that refuses a purchase before the question: not enough cash, or no room in the Safe House (the owned
@@ -201,6 +196,9 @@ pub fn buy_refusal(settings: &CareerSettings, stable: &Stable, car: &LotCar, lim
     let no_record = stable.careers.iter().all(|record| !record.is_unused());
     if owned_full || no_record {
         return Some(label("CAR_LOT_NO_ROOM"));
+    }
+    if stable.cars.iter().any(|c| !c.is_free() && c.is_owned() && c.frontend_key == car.frontend_key) {
+        return Some(buy_text(PurchaseError::AlreadyOwned));
     }
     None
 }
@@ -220,7 +218,10 @@ pub(super) fn sell_start(career: &Career, handle: u32) -> Start {
         return Start::Refused(label("CL_LAST_CAR"));
     }
     let action = CarLotAction::Sell { handle };
-    Start::Ask(Confirm::new(label("CS_SELL_CAR"), Command::CarLot(action)))
+    let Some(message) = super::car_select_view::sale_question(super::car_select::cost_of(career, handle)) else {
+        return Start::Refused(Text::key("career-car-no-sale-here"));
+    };
+    Start::Ask(Confirm::new(message, Command::CarLot(action)))
 }
 
 /// Carries out a confirmed action on the career (the front end calls this on yes). Refusals change nothing and come
@@ -257,7 +258,6 @@ fn buy_text(error: PurchaseError) -> Text {
         PurchaseError::GarageFull | PurchaseError::NoCareerSlot | PurchaseError::NoCarSlot => label("CAR_LOT_NO_ROOM"),
         PurchaseError::NotOffered => Text::key("career-car-not-for-sale"),
         PurchaseError::Locked => Text::key("career-car-not-available"),
-        // The lot offers no car the player owns; only a preset car from a reward can be a duplicate.
         PurchaseError::AlreadyOwned => Text::key("career-car-already-owned"),
     }
 }
@@ -360,6 +360,9 @@ impl CarLotLogic {
 
     /// Switches between the Lot and Owned tabs, starting at the tab's first car.
     fn switch_tab(&mut self, cx: &mut Cx) {
+        if self.from_world {
+            return;
+        }
         self.tab = self.tab.other();
         self.cursor = 0;
         self.fill(cx);

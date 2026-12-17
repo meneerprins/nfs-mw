@@ -81,7 +81,7 @@ impl Default for TrackSelect {
 impl TrackSelect {
     fn standing() -> Standing {
         CareerHandle::shared()
-            .with_loaded(|career| Standing::of(&career.blacklist))
+            .with_loaded(|career| Standing::of(&career.blacklist).with_scores(&career.settings.nodes()))
             .unwrap_or_else(|| Standing::at(PROLOGUE_STAGE))
     }
 

@@ -240,6 +240,10 @@ impl Screens {
         commands
     }
 
+    pub(super) fn set_input_device(&mut self, device: crate::input::InputDevice) {
+        self.runtime.set_controller_repeat(device == crate::input::InputDevice::Xbox);
+    }
+
     /// Only the screen on top takes pad input.
     fn give_control(&mut self) {
         let top = self.stack.last().map(|s| s.id);

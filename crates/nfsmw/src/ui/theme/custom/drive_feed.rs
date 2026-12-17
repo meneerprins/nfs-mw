@@ -78,7 +78,7 @@ impl DriveFeedCell {
             boost_psi: state.boost_psi,
             speedbreaker: state.speedbreaker,
             speedbreaker_active: state.speedbreaker_active,
-            pursuit: state.pursuit,
+            pursuit: state.pursuit_board(),
             heat: state.vehicle_heat,
             cops_engaged: state.cops_engaged,
             cops_damaged: state.cops_damaged,

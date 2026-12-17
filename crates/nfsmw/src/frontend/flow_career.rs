@@ -133,9 +133,15 @@ impl Frontend {
             return;
         }
         let (screen, args) = match request {
-            // A rival beaten since the last safe house visit: its arrival sequence runs in place of the menu.
+            CareerRequest::RivalArrival => {
+                if flow_arrival::is_due(&self.career) {
+                    self.start_arrival(host, env);
+                }
+                return;
+            }
+            // A manual entry can also collect a pending arrival after an interrupted outro.
             CareerRequest::SafeHouse { .. } => {
-                if flow_arrival::take_due(&self.career) {
+                if flow_arrival::is_due(&self.career) {
                     return self.start_arrival(host, env);
                 }
                 // The safe house is a room of its own: the world gives way to it, and Resume Free Roam starts the world
@@ -213,6 +219,7 @@ impl Frontend {
         }
         match applied {
             Some(Ok(())) if first_drive => self.start_first_drive(host, env),
+            Some(Ok(())) if matches!(action, CarLotAction::Buy { .. }) => self.leave_car_lot(host, env),
             Some(Err(text)) => {
                 let commands = self.screens.open_with(DIALOG, Box::new(AlertLogic::new(Alert::new(text))), false, env);
                 self.apply(commands, host, env);

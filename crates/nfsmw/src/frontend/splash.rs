@@ -36,6 +36,7 @@ impl ScreenLogic for Splash {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        crate::audio::menu::request_trigger(127);
         for hidden in [HD_GROUP, START_CLICK, MOUSE_CLICK, LICENCE_LINE, ESRB_ICON] {
             cx.hide(hidden, true);
         }

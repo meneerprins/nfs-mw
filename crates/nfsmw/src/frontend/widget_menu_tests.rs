@@ -359,3 +359,14 @@ fn batch18_autosave_row_changes_the_loaded_profile_in_main_and_pause_options() {
     }
     handle.clear();
 }
+
+#[test]
+fn options_back_uses_the_package_cue_or_the_immediate_list_feedback() {
+    let runtime = Runtime::new();
+    let package = blackbox_feng::PackageId(0);
+    let mut menu = WidgetMenu::new(Args::default());
+    assert_eq!(menu.sound_trigger(&runtime, package, PAD_BACK, Some(5)), None);
+    assert_eq!(menu.sound_trigger(&runtime, package, 0x480C_9A58, Some(5)), Some(5));
+    menu.vertical = true;
+    assert_eq!(menu.sound_trigger(&runtime, package, PAD_BACK, Some(5)), Some(5));
+}
