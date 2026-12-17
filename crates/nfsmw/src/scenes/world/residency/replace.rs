@@ -38,6 +38,7 @@ impl Residency {
         if let Some(active) = &active {
             self.shared.upload_texture_list(renderer, active.textures(), &[]);
         }
+        super::super::materials::road_surface::upload_detail(renderer, active.as_deref());
         self.plan_shared_textures(active.as_deref());
         self.refresh_resident();
     }

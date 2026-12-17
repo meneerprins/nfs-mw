@@ -15,7 +15,8 @@ impl TrailerCar {
     pub(in crate::scenes::world::ai) fn flares(&self, alpha: f32, view: FlareView, out: &mut Vec<TexturedEffect>) {
         let state = LampState {
             broken: self.sim.lamp_damage(),
-            headlights: true,
+            headlights: self.running_lights,
+            adaptive: self.adaptive,
             enhanced: self.rig.enhanced_lamps(),
             brake: self.sim.lamp_brake(),
             reverse: self.sim.telemetry().gear < 0,

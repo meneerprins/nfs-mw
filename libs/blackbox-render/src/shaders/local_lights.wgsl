@@ -34,6 +34,23 @@ fn local_light_mask(world:vec3<f32>, bucket:u32)->u32 {
     if any(cell<vec2(0)) || any(cell>=vec2(16)) { return 0u; }
     return shadow_data.local_grid[u32(cell.y*16+cell.x)][bucket];
 }
+// Angular intensity map in the lamp frame. The right-hand shoulder rises
+// slightly above the oncoming side. Both ordinary and retroreflective receivers
+// sample the same hotspot, lateral fill and cutoff.
+fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
+    let h=dot(ray,plane.xyz);
+    if plane.w<1.5 { return 1.0-smoothstep(0.10,0.30,h); }
+    let right=normalize(cross(axis,plane.xyz));
+    let side=dot(ray,right);
+    let step_up=0.075*smoothstep(-0.02,0.13,side);
+    // Keep the dipped break and passenger-side rise. Feather its bright edge, with
+    // a weak upper fringe so a nearby vertical surface does not show a hard stripe.
+    let height=h-step_up;
+    let cutoff=1.0-mix(smoothstep(0.09,0.31,height),smoothstep(0.18,0.48,height),0.07);
+    let hotspot=vec2((side-0.065)*4.4,(h-0.10)*4.2);
+    let fill=vec2((side-0.10)*1.8,(h+0.12)*1.3);
+    return cutoff*(0.43+0.49*exp2(-dot(fill,fill))+0.60*exp2(-dot(hotspot,hotspot)));
+}
 fn local_lighting(world:vec3<f32>,normal:vec3<f32>)->vec3<f32> {
     return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0).diffuse;
 }
@@ -87,8 +104,16 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let lambert=max(dot(n,l),0.0);
         var cone=smoothstep(shadow_data.local_directions[i].w,shadow_data.local_colors[i].w,
             dot(-l,shadow_data.local_directions[i].xyz));
+        var spill=0.0;
+        if shadow_data.local_uppers[i].w>1.5 {
+            // Approximate faint reflected light above a dipped projector at close range.
+            // Confine it to diffuse, upright receivers inside the visible cone.
+            let height=dot(-l,shadow_data.local_uppers[i].xyz);
+            let near_wall=(1.0-smoothstep(5.0,18.0,d))*(1.0-smoothstep(0.35,0.8,abs(n.z)));
+            spill=0.19*cone*near_wall*(1.0-smoothstep(0.30,1.65,height));
+        }
         if shadow_data.local_uppers[i].w>0.5 {
-            cone*=1.0-smoothstep(0.10,0.30,dot(-l,shadow_data.local_uppers[i].xyz));
+            cone*=cutoff_gain(-l,shadow_data.local_directions[i].xyz,shadow_data.local_uppers[i]);
         }
         let half_sum=l+v;
         let h=half_sum/max(length(half_sum),0.0001);
@@ -115,7 +140,8 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
             }
             glint=pow(max(dot(g,h),0.0),lobe)*select(0.35,1.0,size>0.0)*emitter;
         }
-        let lit=lambert*cone>0.0;
+        let diffuse_cone=max(cone,spill);
+        let lit=lambert*diffuse_cone>0.0;
         let lit_highlight=highlight*cone>=0.0001;
         let lit_glint=glint>=0.0001;
         if !(lit || lit_highlight || lit_glint) { continue; }
@@ -132,9 +158,9 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
             }
         }
         let falloff=pow(max(1.0-d*d/(light.w*light.w),0.0),2.0)/(1.0+0.04*d*d);
-        let colour=shadow_data.local_colors[i].rgb*(cone*falloff*visibility);
-        if lit { result.diffuse+=colour*lambert; }
-        if lit_highlight { result.specular+=colour*highlight; }
+        let colour=shadow_data.local_colors[i].rgb*(falloff*visibility);
+        if lit { result.diffuse+=colour*(lambert*diffuse_cone); }
+        if lit_highlight { result.specular+=colour*(highlight*cone); }
         // The emitter term carries its own cone and fades gently with distance (a lamp far down the road still streaks).
         // On car paint the lamp's size already shrinks it with distance; only the light's reach fades it out.
         let reach=max(1.0-d*d/(light.w*light.w),0.0);
@@ -146,4 +172,49 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     result.specular=result.specular/(vec3(1.0)+result.specular*0.65)*shadow_data.local_tuning.x;
     result.glint=result.glint/(vec3(1.0)+result.glint*select(0.65,0.2,size>0.0))*shadow_data.local_tuning.x;
     return result;
+}
+
+// Incident light returned toward the observer by a retroreflective surface.
+fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f32, headlights_only: bool) -> vec3<f32> {
+    let v = view / max(length(view), 1e-5);
+    let nn = normal / max(length(normal), 1e-5);
+    var sum = vec3(0.0);
+    for (var bucket = 0u; bucket < 4u; bucket++) {
+      var mask = local_light_mask(world, bucket);
+      loop {
+        if mask == 0u { break; }
+        let bit = firstTrailingBit(mask);
+        mask &= mask - 1u;
+        let i = bucket * 32u + bit;
+        if i >= u32(shadow_data.local_options.x) { continue; }
+        let source = shadow_data.local_positions[i];
+        let delta = source.xyz - world;
+        let distance2 = dot(delta, delta);
+        if distance2 <= 0.000001 || distance2 >= source.w * source.w { continue; }
+        let d = sqrt(distance2);
+        let l = delta / d;
+        let along = dot(l, v);
+        if headlights_only && shadow_data.local_uppers[i].w < 0.5 { continue; }
+        if along < 1.0 - 6.0 * width || dot(nn, l) <= 0.0 { continue; }
+        var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w,
+            dot(-l, shadow_data.local_directions[i].xyz));
+        if shadow_data.local_uppers[i].w > 0.5 {
+            cone *= cutoff_gain(-l,shadow_data.local_directions[i].xyz,shadow_data.local_uppers[i]);
+        }
+        if cone <= 0.0 { continue; }
+        var visibility = 1.0;
+        if i < u32(shadow_data.local_options.y) && shadow_data.local_weights[i / 4u][i % 4u] > 0.0 {
+            let projected = shadow_data.local_matrices[i] * vec4(world + nn * 0.012, 1.0);
+            let p = projected.xyz / max(projected.w, 1e-6);
+            let uv = p.xy * vec2(0.5, -0.5) + 0.5;
+            let outside = projected.w <= 0.0 || p.z < 0.0 || p.z > 1.0 || any(uv < vec2(0.0)) || any(uv > vec2(1.0));
+            if outside { continue; }
+            visibility = mix(1.0, local_shadow_visibility(uv, p.z - 0.00003, i), shadow_data.local_weights[i / 4u][i % 4u]);
+        }
+        let falloff = pow(max(1.0 - distance2 / (source.w * source.w), 0.0), 2.0) / (1.0 + 0.04 * distance2);
+        let lobe = exp(-(1.0 - along) / width);
+        sum += shadow_data.local_colors[i].rgb * (cone * falloff * visibility * lobe);
+      }
+    }
+    return sum;
 }

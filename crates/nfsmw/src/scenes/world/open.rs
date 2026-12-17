@@ -264,7 +264,6 @@ impl WorldScene {
                 sun: sun::Sun::new(),
                 day: super::day::DayClock::new(nfsmw_data::day_night::DayNightConfig::default()),
                 night_headlights_restore: None,
-                cycle_lights_night: None,
                 physics_aspect: 16.0 / 9.0,
                 drawn_aspect: 16.0 / 9.0,
                 hud_feed: Default::default(),

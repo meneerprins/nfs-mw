@@ -121,6 +121,8 @@ impl SharedUpload {
                 }
                 let anims = std::mem::take(&mut self.globals.anims);
                 self.shared.anims.extend(anims);
+                let scrolls = std::mem::take(&mut self.globals.scrolls);
+                self.shared.scrolls.extend(scrolls);
                 self.shared.anims.extend(self.pending.iter().flat_map(|d| d.anims.iter().cloned()));
                 self.shared.scrolls.extend(self.pending.iter().flat_map(|d| d.scrolls.iter().copied()));
                 self.shared.emitters.extend(self.pending.iter().flat_map(|d| d.emitters.iter().cloned()));
@@ -137,6 +139,7 @@ impl SharedUpload {
                 // The shared models of InGameA.bun (sky domes and the other SKY_* models); a stream solid of the
                 // same name wins.
                 self.shared.upload_solid_list(renderer, &self.globals.solids, &empty, true);
+                self.shared.marker_shapes = super::super::effects::entry_rings::shapes(&self.globals.solids);
                 let solids = self.pending.iter().flat_map(|data| &data.solids).chain(&self.globals.solids);
                 self.sky = Some(super::super::sky::Sky::upload(renderer, solids, &self.shared));
                 self.stage = Stage::Place;

@@ -7,6 +7,7 @@ use crate::settings::{Settings, UiStyle};
 /// What the vehicle panel's Appearance page hosts beside the options' own selectors (paint, tint, rim paint, vinyl): the vinyl
 /// colour channels, the rim colour, the gauges, the licence plate, and a button that puts the whole appearance back to stock.
 pub(crate) fn extras(ui: &mut egui::Ui, model: &mut Model, settings: &mut Settings) {
+    super::lighting_ui::show(ui, model);
     let Some(catalog) = model.selected().and_then(|car| car.parts.clone()) else { return };
     ui.collapsing("Vinyl colours", |ui| {
         let count = model.draft.parts.parts[Category::Vinyl as usize]

@@ -40,6 +40,7 @@ mod frame;
 mod frame_systems;
 mod full_cycle;
 mod garage;
+mod lamp_sensor;
 mod mesh_animation;
 mod pursuit_look;
 pub(crate) use garage::career_preview_selection;
@@ -242,7 +243,6 @@ pub struct WorldScene {
     /// The day-night clock: the hour of day, the sun for it and the lights.
     day: day::DayClock,
     night_headlights_restore: Option<bool>,
-    cycle_lights_night: Option<bool>,
     /// The aspect ratio the physics camera uses (set by each frame).
     physics_aspect: f32,
     /// The aspect ratio of the last frame drawn (`frame.rs`), for the HUD's camera (`camera_choice.rs`).

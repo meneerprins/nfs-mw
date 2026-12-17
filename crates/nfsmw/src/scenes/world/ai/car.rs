@@ -80,6 +80,7 @@ pub struct AiCar {
     entity: u32,
     /// Persistent phase in [0,1), advancing with simulation even while lamps are off.
     light_phase: f32,
+    lamp_sensor: crate::scenes::world::lamp_sensor::LampSensor,
     /// The brake-flare history the nitrous taillight smear draws from (`docs/specs/nitrous-light-trails.md`).
     tail_trails: crate::scenes::world::tail_light_trails::TailLightTrails,
     sim: CarSim,
@@ -229,13 +230,13 @@ impl AiCar {
         let pose = sim.pose();
         let radius = physics.spec.dimension.length();
         let render_id = model.keys.next();
-        let light_phase = (render_id.wrapping_mul(0x9e37_79b9) >> 8) as f32 / 16_777_216.0;
         Some(Self {
             name,
             rig,
             render_id,
             entity: 0,
-            light_phase,
+            light_phase: (render_id.wrapping_mul(0x9e37_79b9) >> 8) as f32 / 16_777_216.0,
+            lamp_sensor: Default::default(),
             tail_trails: Default::default(),
             sim,
             trailer,

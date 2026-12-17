@@ -5,10 +5,12 @@ use glam::{Mat4, Vec3};
 use nfsmw_data::car::CarModel;
 
 use super::vehicle_effects::geometry;
+use crate::garage::vehicle_lighting::{Daytime, Optics};
 mod aperture;
 mod damage;
 #[cfg(test)]
 mod mod_car_tests;
+mod truck_tails;
 use damage::marker_flags;
 
 const HEAD_MARKERS: [&str; 3] = ["LEFT_HEADLIGHT", "CENTRE_HEADLIGHT", "RIGHT_HEADLIGHT"];
@@ -32,6 +34,7 @@ const SIGNAL_PERIOD: f32 = 1.0 / 1.5;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Head,
+    Daytime,
     Tail,
     Reverse,
     CentreBrake,
@@ -69,6 +72,13 @@ pub struct LampState {
     pub steer: f32,
     /// The headlights are on.
     pub headlights: bool,
+    /// Enhanced cycle uses separate running and stop lamp levels.
+    pub adaptive: bool,
+    pub(crate) optics: Optics,
+    pub(crate) blend: Option<f32>,
+    pub(crate) separate: bool,
+    /// Front conspicuity lamps only, with no projected beam or rear running light.
+    pub daytime_running: bool,
     /// Optional enhanced optics; original flare profiles remain unchanged when false.
     pub enhanced: bool,
     /// Turn signals are enabled (the `turn_signals` setting).
@@ -80,6 +90,33 @@ pub struct LampState {
 }
 
 impl LampState {
+    pub(super) fn front_level(self) -> f32 {
+        let beam = self.beam_level();
+        let dimmed =
+            self.optics.daytime == Daytime::Dimmed || (self.optics.daytime == Daytime::Separate && !self.separate);
+        beam + f32::from(dimmed) * self.day_level() * 0.30
+    }
+
+    pub(super) fn tint_head(self, color: &mut [u8; 4]) {
+        for (channel, tint) in color.iter_mut().zip(self.optics.tint()) {
+            *channel = (f32::from(*channel) * tint.sqrt()).round() as u8;
+        }
+    }
+
+    pub(super) fn day_level(self) -> f32 {
+        if self.dark || !(self.daytime_running || self.blend.is_some()) {
+            return 0.0;
+        }
+        1.0 - self.beam_level()
+    }
+
+    pub(super) fn beam_level(self) -> f32 {
+        if self.dark {
+            return 0.0;
+        }
+        self.blend.unwrap_or(f32::from(self.headlights))
+    }
+
     /// The cached shared brake surfaces cannot remain ON when every original brake bit is broken.
     pub fn brake_surfaces_on(self) -> bool {
         self.brake > 0.0 && self.broken & 56 != 56 && !self.dark
@@ -90,12 +127,16 @@ impl LampState {
 pub struct CarLights {
     lamps: Vec<Lamp>,
     apertures: Vec<(Vec3, Vec3)>,
+    dedicated_daytime: bool,
+    truck_flares: Option<Vec<Lamp>>,
 }
 
 impl CarLights {
     /// The lamps of every placed solid of `model`.
     pub fn for_model(model: &CarModel) -> Self {
         let heads = HEAD_MARKERS.map(bstring_hash);
+        let daytime =
+            ["LEFT_DRL", "RIGHT_DRL", "LEFT_DAYTIME_RUNNING_LIGHT", "RIGHT_DAYTIME_RUNNING_LIGHT"].map(bstring_hash);
         let tails = TAIL_MARKERS.map(bstring_hash);
         let reverses = REVERSE_MARKERS.map(bstring_hash);
         let signals = SIGNAL_MARKERS.map(|(name, left)| (bstring_hash(name), left));
@@ -110,6 +151,9 @@ impl CarLights {
                 let mut kinds = Vec::new();
                 if heads.contains(&hash) {
                     kinds.push(Kind::Head);
+                }
+                if daytime.contains(&hash) {
+                    kinds.push(Kind::Daytime);
                 }
                 if tails.contains(&hash) {
                     kinds.push(Kind::Tail);
@@ -151,7 +195,24 @@ impl CarLights {
             }
         }
         let apertures = aperture::collect(model, &lamps);
-        Self { lamps, apertures }
+        let dedicated_daytime = lamps.iter().any(|l| l.kind == Kind::Daytime);
+        let truck_flares = truck_tails::fit(model, &lamps);
+        Self { lamps, apertures, dedicated_daytime, truck_flares }
+    }
+
+    pub(super) fn has_daytime(&self) -> bool {
+        self.dedicated_daytime
+    }
+
+    pub(super) fn has_truck_mounts(&self) -> bool {
+        self.truck_flares.is_some()
+    }
+
+    pub(super) fn flare_lamps(&self, adaptive: bool) -> &[Lamp] {
+        if adaptive && let Some(lamps) = &self.truck_flares {
+            return lamps;
+        }
+        &self.lamps
     }
 
     pub fn lamps(&self) -> &[Lamp] {
@@ -182,7 +243,8 @@ impl CarLights {
 
     #[cfg(test)]
     pub(in crate::scenes::world) fn new(lamps: Vec<Lamp>) -> Self {
-        Self { lamps, apertures: Vec::new() }
+        let dedicated_daytime = lamps.iter().any(|l| l.kind == Kind::Daytime);
+        Self { lamps, apertures: Vec::new(), dedicated_daytime, truck_flares: None }
     }
 }
 

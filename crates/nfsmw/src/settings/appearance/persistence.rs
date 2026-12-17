@@ -30,7 +30,7 @@ lighting! {
     road_reflection_range: f32, road_reflection_fade: f32,
     ray_texture_quality: u32,
     ray_soft_shadows: bool, ray_shadow_samples: u32, ray_shadow_resolution: u32, ray_shadow_temporal: bool, ray_shadow_filter: f32,
-    ray_sun_shadows: bool, ray_shadow_range: f32, ray_shadow_length: f32, ray_shadow_bias: f32,
+    ray_shadow_atlas_budget: bool, ray_sun_shadows: bool, ray_shadow_range: f32, ray_shadow_length: f32, ray_shadow_bias: f32,
     ray_car_reflections: bool, ray_car_range: f32, ray_car_blend: f32,
     ray_road_reflections: bool, ray_road_blend: f32, ray_road_screen_reuse: f32,
     sky_wind_speed: f32, sky_sun_size: f32, sky_sun_brightness: f32, sky_brightness: f32, sky_sunset_warmth: f32,

@@ -116,6 +116,8 @@ pub struct RenderExperiments {
     pub local_specular_strength: f32,
     /// Deterministic near-field Vulkan sun visibility, with cascades at distance.
     pub ray_sun_shadows: bool,
+    /// Allow a smaller pair of near raster maps when RT covers their main receivers.
+    pub ray_shadow_atlas_budget: bool,
     /// Finite sun-disc visibility; hard rays remain an independent comparison.
     pub ray_soft_shadows: bool,
     pub ray_shadow_samples: u32,
@@ -255,6 +257,7 @@ impl Default for RenderExperiments {
             road_reflection_fade: 0.65,
             ray_road_reflections: true,
             ray_sun_shadows: false,
+            ray_shadow_atlas_budget: true,
             ray_soft_shadows: false,
             ray_shadow_samples: 4,
             ray_shadow_resolution: 50,

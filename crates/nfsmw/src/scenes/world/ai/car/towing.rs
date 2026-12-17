@@ -109,7 +109,7 @@ impl AiCar {
             crate::scenes::world::drive::DrawOptions {
                 car: self.render_id,
                 nos_lamps: false,
-                lamps: [true, self.lamp_state().brake_surfaces_on()],
+                lamps: [self.shows_headlights(), self.lamp_state().brake_surfaces_on()],
                 reverse: self.lamp_state().reverse,
                 detail,
                 glass: self.glass_mask(),

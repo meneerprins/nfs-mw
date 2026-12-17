@@ -18,6 +18,20 @@ fn marker(name: &str, at: [f32; 3], shines: [f32; 3]) -> PositionMarker {
     PositionMarker { name_hash: bstring_hash(name), int_param: 0, float_params: [0.0; 2], matrix }
 }
 
+#[test]
+fn daytime_optics_use_authored_positions_and_fall_back_to_the_main_housing() {
+    use super::{Daytime, LampState, Optics};
+    let at = [2.0, 0.7, 0.6];
+    let car = model(body(vec![marker("LEFT_DRL", at, [1.0, 0.0, 0.0])]));
+    let lamps = CarLights::for_model(&car);
+    assert!(lamps.has_daytime());
+    assert_eq!(lamps.lamps()[0].at, Vec3::from_array(at));
+    let s = LampState { optics: Optics::PROJECTOR, separate: true, daytime_running: true, ..Default::default() };
+    assert_eq!(s.front_level(), 0.0);
+    assert_eq!(LampState { separate: false, ..s }.front_level(), 0.30);
+    assert_eq!(LampState { optics: Optics { daytime: Daytime::Off, ..s.optics }, ..s }.front_level(), 0.0);
+}
+
 fn body(markers: Vec<PositionMarker>) -> Solid {
     let name = "MODCAR_KIT00_BODY_A";
     Solid {

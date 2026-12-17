@@ -25,6 +25,7 @@ mod ground;
 mod input;
 #[cfg(test)]
 mod lamp_tests;
+mod lighting;
 mod look;
 mod mod_feed;
 mod new;
@@ -64,7 +65,6 @@ use super::effects::TireEffects;
 use super::exhaust::ExhaustFlames;
 use super::road::{self, Spawn};
 use super::vehicle_effects::VehicleEffects;
-use crate::scenes::world::car_lights::{CarLights, LampState};
 use crate::settings::{Transmission, WheelOptions};
 use crate::viewer::camera::rider_follow::RiderCam;
 use crate::viewer::camera::{CameraCut, ChaseCamera, ChaseView, PursuitCamera, PursuitFeed};
@@ -73,7 +73,7 @@ pub(super) use clock::{FixedClock, STEP};
 pub(super) use debug::upload_box;
 pub use debug::{ContactMarkers, LEGEND as MARKER_LEGEND, MarkerMeshes};
 use fall::FallWatch;
-use glam::{Mat4, Vec3};
+use glam::Vec3;
 pub(super) use ground::{WorldGround, drivable_ground_below};
 pub use input::DriveInput;
 use input::Presses;
@@ -135,6 +135,7 @@ pub struct Drive {
     pub lamp_time: f32,
     /// The player's headlights, toggled by the Headlights action.
     pub headlights: bool,
+    pub(super) lamp_sensor: super::lamp_sensor::LampSensor,
     pub vehicle_effects: VehicleEffects,
     pub flames: ExhaustFlames,
     pub tail_trails: super::tail_light_trails::TailLightTrails,
@@ -232,27 +233,6 @@ impl Drive {
         self.request
     }
 
-    /// The car's lamps, with the car frame and what lights them. Copied, so the caller can hold the effect layer.
-    pub fn lamp_source(&self) -> (CarLights, super::car_light_flares::CarLightFlares, Mat4, LampState) {
-        let dark = self.lights_dark();
-        let reverse = self.sim.as_ref().is_some_and(|s| s.telemetry().gear < 0) && !dark;
-        let state = LampState {
-            broken: self.sim.as_ref().map_or(0, |s| s.lamp_damage()),
-            emergency: 0,
-            brake: self.brake_lamp,
-            nos_glow: self.nos_glow(),
-            reverse,
-            steer: self.steer_lamp,
-            headlights: self.nis_headlights.unwrap_or(self.headlights) && !dark,
-            enhanced: self.rig.enhanced_lamps(),
-            turn_signals: false,
-            dark,
-            time: self.lamp_time,
-        };
-        let frame = self.render_pose().transform() * Mat4::from_quat(self.nis_body_tilt);
-        (self.rig.lights().clone(), self.rig.flares().clone(), frame, state)
-    }
-
     /// The player car's model scale (`CarScale`).
     pub fn set_car_scale(&mut self, scale: f32) {
         self.rig.set_scale(scale);
@@ -291,6 +271,7 @@ impl Drive {
     /// Turn the headlights on or off; returns the new state.
     pub fn toggle_headlights(&mut self) -> bool {
         self.headlights = !self.headlights;
+        self.lamp_sensor.manual(self.headlights);
         self.headlights
     }
 

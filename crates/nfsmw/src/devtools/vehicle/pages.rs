@@ -46,6 +46,9 @@ pub(super) fn body(
         }
         return;
     }
+    if page == VehiclePage::Appearance && view.hosted {
+        hosted(ui, Hosted::Page(page));
+    }
     let Some(options) = view.options else { return };
     match page {
         VehiclePage::Appearance => finishes(ui, options, actions),
@@ -61,9 +64,6 @@ pub(super) fn body(
     }
     if page == VehiclePage::Appearance {
         colour(ui, options, actions);
-        if view.hosted {
-            hosted(ui, Hosted::Page(page));
-        }
     }
     if page == VehiclePage::Parts {
         for line in &options.missing {
