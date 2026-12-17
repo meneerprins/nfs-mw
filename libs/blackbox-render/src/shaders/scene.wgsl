@@ -118,6 +118,16 @@ fn vs_main(v: VsIn, placed: InstanceIn) -> VsOut {
 }
 
 fn material_emission(shaded: vec4<f32>, source: vec4<f32>, in: VsOut) -> vec4<f32> {
+    if texture_scroll.w > 0.5 && globals.fog_range.w < 0.5 {
+        // The bright optical insert returns headlights to the driver. Its dark bezel and housing stay diffuse.
+        let lens = smoothstep(0.25, 0.60, max(max(source.r, source.g), source.b));
+        if lens > 0.0 {
+            let view = globals.camera_pos.xyz - in.world;
+            let incident = retro_incident(in.world, in.normal, view, 0.032, true);
+            let gain = 24.0 * incident;
+            return extended_output(vec4(shaded.rgb + source.rgb * lens * gain / (1.0 + gain * 0.35), shaded.a));
+        }
+    }
     if !MASKED_EMISSIVE { return shaded; }
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);

@@ -40,7 +40,11 @@ pub(super) fn levels(detail: &SurfaceDetail) -> Option<Vec<(u32, Vec<u8>)>> {
             ]);
         }
     }
-    let mut levels = vec![(n as u32, base)];
+    Some(mips(n as u32, base))
+}
+
+fn mips(side: u32, base: Vec<u8>) -> Vec<(u32, Vec<u8>)> {
+    let mut levels = vec![(side, base)];
     loop {
         let (side, last) = levels.last().expect("the base level");
         if *side <= 1 {
@@ -49,7 +53,7 @@ pub(super) fn levels(detail: &SurfaceDetail) -> Option<Vec<(u32, Vec<u8>)>> {
         let next = (side / 2, halve(*side as usize, last));
         levels.push(next);
     }
-    Some(levels)
+    levels
 }
 
 fn encode(value: f32, range: f32) -> u8 {
@@ -74,13 +78,20 @@ fn halve(side: usize, level: &[u8]) -> Vec<u8> {
 
 /// A 1 x 1 field that was never written: flat.
 pub(super) fn flat(device: &wgpu::Device) -> wgpu::TextureView {
-    create(device, 1, 1).create_view(&Default::default())
+    array_view(&create(device, 1, 1, 1))
 }
 
-fn create(device: &wgpu::Device, side: u32, mips: u32) -> wgpu::Texture {
+fn array_view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
+}
+
+fn create(device: &wgpu::Device, side: u32, mips: u32, layers: u32) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("road surface detail"),
-        size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: layers },
         mip_level_count: mips,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -90,16 +101,26 @@ fn create(device: &wgpu::Device, side: u32, mips: u32) -> wgpu::Texture {
     })
 }
 
-/// Upload `levels` as a sampled signed RGBA8 texture.
-pub(super) fn texture(device: &wgpu::Device, queue: &wgpu::Queue, levels: &[(u32, Vec<u8>)]) -> wgpu::TextureView {
-    let side = levels.first().map_or(1, |l| l.0);
-    let texture = create(device, side, levels.len().max(1) as u32);
+/// Premultiply colour before the box filter so transparent texels cannot darken a leaf's outline.
+fn leaf_mips(side: u32, rgba: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
+    if rgba.len() != side as usize * side as usize * 4 {
+        return None;
+    }
+    let mut base = Vec::with_capacity(rgba.len());
+    for &[r, g, b, a] in rgba.as_chunks::<4>().0 {
+        let scale = f32::from(a) * 127.0 / (255.0 * 255.0);
+        base.extend([r, g, b, 255].map(|c| (f32::from(c) * scale).round() as u8));
+    }
+    Some(mips(side, base))
+}
+
+fn write_layer(queue: &wgpu::Queue, texture: &wgpu::Texture, layer: u32, levels: &[(u32, Vec<u8>)]) {
     for (level, (side, rgba)) in levels.iter().enumerate() {
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &texture,
+                texture,
                 mip_level: level as u32,
-                origin: wgpu::Origin3d::ZERO,
+                origin: wgpu::Origin3d { x: 0, y: 0, z: layer },
                 aspect: wgpu::TextureAspect::All,
             },
             rgba,
@@ -107,7 +128,6 @@ pub(super) fn texture(device: &wgpu::Device, queue: &wgpu::Queue, levels: &[(u32
             wgpu::Extent3d { width: *side, height: *side, depth_or_array_layers: 1 },
         );
     }
-    texture.create_view(&Default::default())
 }
 
 impl Normal {
@@ -134,11 +154,23 @@ impl Normal {
 impl Renderer {
     /// Replace the road surface detail field. A field [`levels`] refuses leaves the current one.
     pub fn set_surface_detail(&mut self, detail: &SurfaceDetail) {
+        self.set_surface_detail_with_leaves(detail, None);
+    }
+
+    /// The optional second array layer contains leaf artwork. Both layers share one sampler slot.
+    pub fn set_surface_detail_with_leaves(&mut self, detail: &SurfaceDetail, atlas: Option<&[u8]>) {
         let Some(levels) = levels(detail) else {
             log::warn!("road surface detail: refused a {} texel field with mismatched data", detail.size);
             return;
         };
-        let view = texture(&self.device, &self.queue, &levels);
+        let leaves = atlas.and_then(|rgba| leaf_mips(detail.size, rgba));
+        let layers = 1 + u32::from(leaves.is_some());
+        let texture = create(&self.device, detail.size, levels.len() as u32, layers);
+        write_layer(&self.queue, &texture, 0, &levels);
+        if let Some(leaves) = leaves {
+            write_layer(&self.queue, &texture, 1, &leaves);
+        }
+        let view = array_view(&texture);
         let normal = self.normal.get_or_insert_with(|| {
             Normal::new(
                 &self.device,
@@ -189,6 +221,14 @@ mod tests {
         assert_eq!(texel(3, 5)[3] as i8, 6, "alpha keeps the height about its mean");
         // A level below halves the field and keeps the average slope.
         assert_eq!(levels[1].1[(2 * 4 + 1) * 4] as i8, 4);
+    }
+
+    #[test]
+    fn cutout_mips_keep_the_colour_of_covered_texels() {
+        let rgba = [255, 0, 0, 255, 0, 255, 0, 0, 0, 0, 255, 0, 255, 255, 255, 0];
+        let levels = leaf_mips(2, &rgba).expect("a 2 by 2 atlas");
+        assert_eq!(levels[1].1, [32, 0, 0, 32]);
+        assert!(leaf_mips(2, &rgba[..12]).is_none());
     }
 
     #[test]

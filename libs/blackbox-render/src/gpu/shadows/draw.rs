@@ -85,12 +85,17 @@ impl Shadows {
                     pass.set_pipeline(pipeline);
                     bound_pipeline = Some(pipeline);
                 }
-                let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
-                let texture = slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0));
-                let Some(texture) = texture else { continue };
-                if bound_texture.is_none_or(|bound| !std::ptr::eq(bound, texture)) {
-                    pass.set_bind_group(1, texture, &[]);
-                    bound_texture = Some(texture);
+                // All pipelines share the same explicit layout. Opaque depth needs a
+                // valid group in slot 1, but never samples it. Keep the last cutout
+                // texture bound across opaque draws rather than rebinding each albedo.
+                if bound_texture.is_none() || !std::ptr::eq(pipeline, &self.opaque) {
+                    let slot = draw.texture.map(|t| renderer.redirects.resolve(t.raw()));
+                    let texture = slot.and_then(|s| renderer.textures.get(s)).or(renderer.textures.get(0));
+                    let Some(texture) = texture else { continue };
+                    if bound_texture.is_none_or(|bound| !std::ptr::eq(bound, texture)) {
+                        pass.set_bind_group(1, texture, &[]);
+                        bound_texture = Some(texture);
+                    }
                 }
                 pass.draw_indexed(
                     draw.first_index..draw.first_index + draw.index_count,

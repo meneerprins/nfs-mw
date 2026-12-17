@@ -131,7 +131,14 @@ pub(super) fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         uniform(14),
         uniform(15),
         // The road surface detail field (`detail.rs`).
-        texture(16),
+        wgpu::BindGroupLayoutEntry {
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            ..texture(16)
+        },
     ];
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("normal scenery material"),

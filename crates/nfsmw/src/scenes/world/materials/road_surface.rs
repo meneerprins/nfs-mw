@@ -62,6 +62,19 @@ pub(crate) fn detail_field() -> Option<&'static SurfaceDetail> {
         .as_ref()
 }
 
+/// A replacement set can add this optional atlas of eight cutouts. Missing or invalid artwork uses the built-in shapes.
+pub(crate) fn upload_detail(
+    renderer: &mut dyn blackbox_gfx::RenderBackend,
+    active: Option<&crate::modding::content::replace::Active>,
+) {
+    let Some(field) = detail_field() else { return };
+    let atlas = active
+        .and_then(|set| set.textures().iter().find(|t| t.name == "ROAD_LEAF_ATLAS"))
+        .filter(|t| t.width == field.size && t.height == field.size)
+        .and_then(blackbox_tpk::decode_rgba8);
+    renderer.set_surface_detail_with_leaves(field, atlas.as_deref());
+}
+
 /// A grey-and-alpha PNG: grey the height, alpha the roughness, both about 128.
 fn decode(bytes: &[u8]) -> anyhow::Result<SurfaceDetail> {
     let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info()?;

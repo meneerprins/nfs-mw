@@ -387,9 +387,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let h = unit(l+v);
     let glint = pow(max(dot(water_n,h),0.0),power)*(power+2.0)/50.0;
     var spec = wet_linear(light.specular.rgb)*glint*q*fresnel*water_mask;
-    // A ray or screen march only pays where it could show: a reflection that differs from the probe by half a
+    // A ray or screen march only pays where it could show: a reflection that differs from the fallback by half a
     // unit must move the pixel by 3/255 or more (encoded). Pools, grazing film and dark receivers still trace;
-    // faint film on a lit road keeps the probe: docs/weather-gpu-tuning.md.
+    // faint film on a lit road keeps the fallback: docs/weather-gpu-tuning.md.
     let lit = diffuse+spec+glint_linear;
     let level = max(lit.r,max(lit.g,lit.b));
     let trace = damp*(pow(level+0.5*reflectance*occlusion,1.0/2.2)-pow(level,1.0/2.2)) >= 3.0/255.0;

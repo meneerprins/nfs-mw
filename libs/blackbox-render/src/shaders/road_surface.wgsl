@@ -2,7 +2,7 @@
 // material group, `light` uniform and `Output` it uses, and to the local lights of `shadow_receiver_source`. `shade`
 // runs any of it only while one of the three options (detail, paint, variation) is on for a road material, so with all
 // off nothing changes.
-@group(1) @binding(16) var road_detail_texture: texture_2d<f32>;
+@group(1) @binding(16) var road_detail_texture: texture_2d_array<f32>;
 // Paint coverage of the pixel being shaded (0 off the paint or with the paint option off), set by `shade` and read by
 // `wet_surface` and the retroreflection.
 var<private> road_paint: f32;
@@ -53,7 +53,7 @@ fn road_tap(st: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>, point: vec2<i32>) -> ve
     let turn = mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
     let centre = vec2(f32(point.x) + 0.5 * f32(point.y), 0.8660254 * f32(point.y)) / ROAD_LATTICE;
     let p = turn * (st - centre) + centre + r.yz;
-    let t = textureSampleGrad(road_detail_texture, material_sampler, p, turn * gx, turn * gy);
+    let t = textureSampleGrad(road_detail_texture, material_sampler, p, 0, turn * gx, turn * gy);
     return vec3(transpose(turn) * (t.xy * ROAD_SLOPE_RANGE), t.z * ROAD_ROUGHNESS_RANGE);
 }
 
@@ -157,47 +157,8 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
 // its own direction: only a light near the eye (the car's own headlights) reaches it. Water floods the beads.
 fn road_retroreflection(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, albedo: vec3<f32>) -> vec3<f32> {
     if shadow_data.local_options.x < 0.5 || light.paint.y <= 0.0 { return vec3(0.0); }
-    let v = unit(view);
-    let nn = unit(normal);
-    var sum = vec3(0.0);
-    for (var bucket = 0u; bucket < 4u; bucket++) {
-      var mask = local_light_mask(world, bucket);
-      loop {
-        if mask == 0u { break; }
-        let bit = firstTrailingBit(mask);
-        mask &= mask - 1u;
-        let i = bucket * 32u + bit;
-        if i >= u32(shadow_data.local_options.x) { continue; }
-        let source = shadow_data.local_positions[i];
-        let delta = source.xyz - world;
-        let distance2 = dot(delta, delta);
-        if distance2 <= 0.000001 || distance2 >= source.w * source.w { continue; }
-        let d = sqrt(distance2);
-        let l = delta / d;
-        let along = dot(l, v);
-        // A raised marker's faces tilt towards the traffic: it returns light over a wider cone than flat paint.
-        let width = ROAD_RETRO_WIDTH * (1.0 + ROAD_MARKER_SPREAD * road_marker_cover);
-        if along < 1.0 - 6.0 * width || dot(nn, l) <= 0.0 { continue; }
-        var cone = smoothstep(shadow_data.local_directions[i].w, shadow_data.local_colors[i].w,
-            dot(-l, shadow_data.local_directions[i].xyz));
-        if shadow_data.local_uppers[i].w > 0.5 {
-            cone *= 1.0 - smoothstep(0.10, 0.30, dot(-l, shadow_data.local_uppers[i].xyz));
-        }
-        if cone <= 0.0 { continue; }
-        var visibility = 1.0;
-        if i < u32(shadow_data.local_options.y) && shadow_data.local_weights[i / 4u][i % 4u] > 0.0 {
-            let projected = shadow_data.local_matrices[i] * vec4(world + nn * 0.012, 1.0);
-            let p = projected.xyz / max(projected.w, 1e-6);
-            let uv = p.xy * vec2(0.5, -0.5) + 0.5;
-            let outside = projected.w <= 0.0 || p.z < 0.0 || p.z > 1.0 || any(uv < vec2(0.0)) || any(uv > vec2(1.0));
-            if outside { continue; }
-            visibility = mix(1.0, local_shadow_visibility(uv, p.z - 0.00003, i), shadow_data.local_weights[i / 4u][i % 4u]);
-        }
-        let falloff = pow(max(1.0 - distance2 / (source.w * source.w), 0.0), 2.0) / (1.0 + 0.04 * distance2);
-        let lobe = exp(-(1.0 - along) / width);
-        sum += shadow_data.local_colors[i].rgb * (cone * falloff * visibility * lobe);
-      }
-    }
+    let width = ROAD_RETRO_WIDTH * (1.0 + ROAD_MARKER_SPREAD * road_marker_cover);
+    let sum = retro_incident(world, normal, view, width, false);
     // Water floods the beads of paint; a raised marker's cube corners stand above it and stay bright.
     let wet = mix(mix(1.0, 0.35, clamp(light.water.x, 0.0, 1.0)), 1.0, road_marker_cover);
     let retro = sum * light.paint.y * wet * (1.0 + ROAD_MARKER_GAIN * road_marker_cover);
@@ -315,7 +276,9 @@ fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colou
     }
     let other = (1.0 - place.lane) * (1.0 - place.junction);
     let weight = max(max(place.lane * (lane_edge + 0.25 * centre) * (1.0 - path), 0.6 * place.junction), 0.3 * other);
-    let chance = clamp(weight, 0.0, 1.0) * smoothstep(0.2, 0.6, road_noise(world, 30.0, 21.0)) * 0.9;
+    let has_atlas = textureNumLayers(road_detail_texture) > 1u;
+    let pocket = select(1.0, mix(0.23, 1.0, smoothstep(0.25, 0.72, road_noise(world, 1.8, 41.0))), has_atlas);
+    let chance = pocket * clamp(weight, 0.0, 1.0) * smoothstep(0.2, 0.6, road_noise(world, 30.0, 21.0)) * 0.9;
     if chance <= 0.0 { return 0.0; }
     // Leaves on pale concrete stay leaf-dark; the asphalt around them makes up the difference.
     let luma = max(road_luma(*colour), 1e-3);
@@ -324,7 +287,7 @@ fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colou
     // The asphalt where leaves may lie takes back the leaves' expected excess and their contact shadows.
     let expected = ROAD_LEAF_AREA * chance * fade;
     let lift = (ROAD_LEAF_SHADOW * ROAD_LEAF_SHADOW_AREA - excess) * expected / max(1.0 - expected, 0.1);
-    let under = *colour * road_linear(lift);
+    let under = *colour * road_linear(select(lift, 0.0, has_atlas));
     let g = world / ROAD_LEAF_CELL;
     let base = vec2<i32>(floor(g - 0.5));
     var cover = 0.0;
@@ -342,6 +305,28 @@ fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colou
         let axis = vec2(cos(angle), sin(angle));
         let size = ROAD_LEAF_CELL * (0.38 + 0.32 * r2.z);
         let p = vec2(dot(world - centre_at, axis), dot(world - centre_at, vec2(-axis.y, axis.x))) / size;
+        if has_atlas {
+            // Vary the size independently of the species and turn.
+            let extent = size * (0.50 + 0.31 * r.z);
+            let local = p * (0.5 * size / extent) + 0.5;
+            if any(local <= vec2(0.0)) || any(local >= vec2(1.0)) { continue; }
+            let tile = min(u32(wet_hash(cell + vec2(83, 419)) * 8.0), 7u);
+            let uv = (vec2<f32>(f32(tile % 4u), f32(tile / 4u)) + local) * 0.25;
+            let pixels = 0.25 * f32(textureDimensions(road_detail_texture).x);
+            // Limit the filter to the transparent margin around this cutout.
+            let lod = clamp(log2(pixels * edge / (2.0 * extent)), 0.0, max(0.0, log2(pixels) - 4.0));
+            let stamp = textureSampleLevel(road_detail_texture, material_sampler, uv, 1, lod);
+            let contact = textureSampleLevel(road_detail_texture, material_sampler, uv - vec2(0.003, 0.004), 1, lod);
+            shadow = max(shadow, contact.a * 0.70);
+            if stamp.a <= cover { continue; }
+            cover = stamp.a;
+            let pigment = stamp.rgb / max(stamp.a, 0.001);
+            let muted = mix(vec3(road_luma(pigment)), pigment, 0.73);
+            // Retain the artwork's veins and curled highlights even over pale paint.
+            leaf = muted * clamp(0.34 + 1.15 * reference, 0.45, 0.77);
+            tilt = (local.y - 0.5) * 0.26 * vec2(-axis.y, axis.x);
+            continue;
+        }
         // An almond outline, wider towards the stem, and a short stem.
         let x = clamp(p.x, -1.0, 1.0);
         let half_width = 0.42 * pow(max(1.0 - x * x, 0.0), 0.8) * (1.0 + 0.25 * x);

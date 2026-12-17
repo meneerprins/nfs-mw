@@ -39,12 +39,13 @@ fn sun_visibility_ray(origin:vec3<f32>,ray:vec3<f32>,bias:f32,flags:u32)->vec2<f
         if mode!=0u && !(mode==4u && params.tuning.y>0.5) {
             let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
             let uv=a.uv.xy*bary.x+b.uv.xy*bary.y+c.uv.xy*bary.z;
-            let vertex_alpha=dot(vec3(a.colour.a,b.colour.a,c.colour.a),bary);
-            var opacity=alpha(t.w&65535u,uv)*vertex_alpha;
-            if params.tuning.y>0.5 {
-                if mode==2u { opacity=alpha(t.w&65535u,uv); }
-                if mode==3u { opacity*=2.0; }
+            // Original tree/window cutouts use only texture alpha. Avoid a second
+            // texture sample and skip reading three vertex colours in that case.
+            var opacity=alpha(t.w&65535u,uv);
+            if !(mode==2u && params.tuning.y>0.5) {
+                opacity*=dot(vec3(a.colour.a,b.colour.a,c.colour.a),bary);
             }
+            if mode==3u && params.tuning.y>0.5 { opacity*=2.0; }
             let world_cutout = mode==5u || mode==3u;
             if select(opacity<0.5,opacity<=0.375,world_cutout) { continue; }
         }

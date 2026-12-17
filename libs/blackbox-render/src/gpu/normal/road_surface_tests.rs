@@ -328,3 +328,24 @@ fn leaves_scatter_off_the_wheel_paths_and_keep_the_mean() {
     assert!(changed >= 3, "leaves in some places: {changed}");
     assert!(shift.abs() < 0.02, "leaves keep the mean: {:+.2} %", 100.0 * shift);
 }
+
+#[test]
+#[ignore = "needs a GPU"]
+fn leaf_atlas_coverage_controls_the_rendered_litter() {
+    let _gpu = test_support::serial();
+    let mut renderer = Renderer::headless((256, 256), test_support::options()).expect("selected GPU API");
+    let field = ripples();
+    let atlas = |a| [180, 90, 40, a].repeat((field.size * field.size) as usize);
+    let at = Vec3::new(0.0, 0.0, 0.0);
+    let shot = |r: &mut Renderer| capture_at(r, RoadSurface::Asphalt, [90, 90, 90, 255], 1.5, at, true);
+    let opts = RenderExperiments { original_world_materials: true, road_variation: true, ..Default::default() };
+    renderer.set_surface_detail_with_leaves(&field, Some(&atlas(0)));
+    renderer.set_render_experiments(RenderExperiments { road_variation_leaves: false, ..opts });
+    let ground = shot(&mut renderer);
+    renderer.set_render_experiments(RenderExperiments { road_variation_leaves: true, ..opts });
+    assert_eq!(shot(&mut renderer), ground, "transparent cutouts leave the road intact");
+    renderer.set_surface_detail_with_leaves(&field, Some(&atlas(255)));
+    assert_ne!(shot(&mut renderer), ground, "covered texels draw");
+    renderer.set_render_experiments(RenderExperiments { road_variation_leaves: false, ..opts });
+    assert_eq!(shot(&mut renderer), ground, "switching leaves off restores the road");
+}
