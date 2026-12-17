@@ -150,6 +150,12 @@ Sub-controls (all on by default while Road variation is on):
   and the layer fades out between 2 and 6 cm per pixel (about 5-25 m away at 4K, depending on the angle), so it does
   not shimmer. Placement has no knowledge of trees; the patches stand in for it.
 
+  A replacement set may add an RGBA texture named `ROAD_LEAF_ATLAS` (512 x 512). Put eight transparent cutouts
+  in the top two rows of a 4 x 4 grid, with an eight-texel transparent margin inside each cell. The native renderer
+  scatters these smaller, independently rotated cutouts in the same regions. Straight display RGB carries the
+  pigment and alpha carries coverage. The renderer premultiplies before filtering. The other sets use the
+  procedural leaves. Both appearances use the existing Fallen leaves switch.
+
 ## Paint mask channel
 
 A replacement road texture can say exactly where its paint is, so that the paint response does not depend on paint
@@ -270,3 +276,10 @@ shadow visibility) needs a look before the gain can do its work.
   is a one-bounce estimate; it is not a measured bead distribution, and the observation angle of a chase camera is
   larger than a driver's.
 - Not drawn in reflections, RT hit shading or the prelit fallback.
+
+### Modelled pavement reflectors
+
+A scenery model can use an added texture named `ROAD_STUD_OPTICS`. Its bright insert returns light from local
+headlights toward the viewer through the existing beam, falloff and shadow calculation. The darker housing stays
+diffuse. This applies to meshes independently of the procedural paint markers. The observation-angle lobe is an
+artistic approximation. An asset can supply a housing, a clear insert and an amber insert in the same texture.
