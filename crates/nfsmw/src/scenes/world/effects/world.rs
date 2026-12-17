@@ -3,7 +3,7 @@
 use blackbox_gfx::{EffectLayer, RenderBackend};
 
 use super::super::{View, WorldScene};
-use super::entry_marks;
+use super::{entry_marks, entry_rings};
 
 fn fog_shelters(zones: &blackbox_roads::TrackZones, camera: glam::Vec3, range: f32) -> Vec<blackbox_gfx::FogShelter> {
     let point = camera.truncate();
@@ -83,9 +83,14 @@ impl WorldScene {
         }
         let rain = self.rain_effects(position);
         let rider_visibility = self.bike_rider_visibility();
+        let mut rings = Vec::new();
+        if self.tuning.enhanced_event_rings {
+            entry_rings::rings(&icons, &self.residency.shared.marker_shapes, position, self.clock, &mut rings);
+        }
         let Some(drive) = self.players.lead_mut() else {
             let mut layer = EffectLayer { light_fog: [fog_strength, weather], ..EffectLayer::default() };
             layer.fog_shelters = shelters;
+            layer.marker_rings = rings;
             layer.glows.extend_from_slice(&street_glows);
             layer.light_lenses.extend_from_slice(&street_lenses);
             layer.textured.extend(environment);
@@ -147,6 +152,7 @@ impl WorldScene {
         let layer = drive.effects.build(position, forward);
         layer.light_fog = [fog_strength, weather];
         layer.fog_shelters = shelters;
+        layer.marker_rings = rings;
         layer.glows.extend_from_slice(&street_glows);
         layer.light_lenses.extend_from_slice(&street_lenses);
         layer.textured.extend(environment);

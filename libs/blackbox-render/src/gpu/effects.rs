@@ -65,6 +65,7 @@ impl Renderer {
             }),
         };
         self.effects.draw_light_haze(&self.device, &self.queue, encoder, &soft);
+        self.effects.draw_marker_rings(&self.device, &self.queue, encoder, &soft);
         if let Some(view) = self.fog_view {
             self.effects.draw_light_fog(&self.device, &self.queue, encoder, &soft, view);
         }

@@ -2,9 +2,10 @@
 
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
-const SHADERS: [(&str, &str); 10] = [
+const SHADERS: [(&str, &str); 11] = [
     ("flames", concat!(include_str!("shaders/flame_noise.wgsl"), include_str!("shaders/flames.wgsl"))),
     ("haze", include_str!("shaders/haze.wgsl")),
+    ("marker rings", include_str!("shaders/marker_rings.wgsl")),
     ("light fog", include_str!("shaders/light_fog.wgsl")),
     ("light fog grid", crate::light_fog::GRID_SHADER),
     ("ui", include_str!("shaders/ui.wgsl")),
@@ -49,6 +50,7 @@ fn the_passes_find_their_entry_points() {
     );
     assert_entries("soft_particles", &["vs_main", "fs_main"]);
     assert_entries("haze", &["vs_main", "fs_main", "fs_main_srgb"]);
+    assert_entries("marker rings", &["vs_main", "fs_main", "fs_main_srgb"]);
     assert_entries("light fog", &["vs_main", "fs_fog", "fs_composite", "fs_composite_srgb"]);
     assert_entries("fsr1", &["vs_main", "fs_easu", "fs_rcas"]);
 }

@@ -227,6 +227,14 @@ impl RenderBackend for Renderer {
         self.touch_scene();
         let resolved = resolve(requested, &self.caps);
         let effective = resolved.effective;
+        let mut bloom_edit = self.graphics;
+        bloom_edit.post.physical_bloom = effective.post.physical_bloom;
+        if effective == bloom_edit && effective != self.graphics {
+            // A live strength edit needs no fake warmup frames or upscaler reconfiguration.
+            self.set_post_effects(effective.post);
+            self.graphics = effective;
+            return resolved;
+        }
         #[cfg(all(windows, feature = "streamline", streamline_sdk))]
         // Changing the temporal upscaler can destroy its native resources. Other graphics changes
         // leave the tagged inputs intact; refresh_targets separately handles a changed scene plan.
@@ -308,8 +316,17 @@ impl RenderBackend for Renderer {
         Renderer::set_texture_variation(self, texture, cell);
     }
 
+    fn set_texture_retroreflective(&mut self, handle: TextureHandle) {
+        self.touch_scene();
+        self.mark_retroreflective(handle);
+    }
+
     fn set_surface_detail(&mut self, detail: &blackbox_gfx::SurfaceDetail) {
         Renderer::set_surface_detail(self, detail);
+    }
+
+    fn set_surface_detail_with_leaves(&mut self, detail: &blackbox_gfx::SurfaceDetail, atlas: Option<&[u8]>) {
+        Renderer::set_surface_detail_with_leaves(self, detail, atlas);
     }
 
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle {

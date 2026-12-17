@@ -14,7 +14,7 @@ pub mod display;
 pub mod latency;
 pub mod local_light;
 pub use latency::{LatencySettings, LatencyStatus, ReflexMode};
-pub use local_light::LocalLight;
+pub use local_light::{BeamCutoff, LocalLight};
 pub mod distortion;
 pub mod effects;
 pub use distortion::{DistortionRegion, ScreenDistortion};
@@ -51,7 +51,7 @@ pub use caps::{
 pub use capture::{RgbaImage, ViewCaptureUi};
 pub use display::{DisplaySettings, DisplayStatus, HdrMode};
 pub use effects::{
-    DEFAULT_SOFT_DISTANCE, EffectLayer, EffectVertex, FlameAppearance, FlameVolume, FogShelter, LightHaze,
+    DEFAULT_SOFT_DISTANCE, EffectLayer, EffectVertex, FlameAppearance, FlameVolume, FogShelter, LightHaze, MarkerRing,
     TexturedEffect,
 };
 pub use error::RenderError;
