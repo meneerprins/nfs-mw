@@ -47,6 +47,7 @@ fn hit(kind: EventKind, smackable: bool) -> CarEvent {
     CarEvent {
         sound_profile: 0,
         vehicle: None,
+        other_body: None,
         audio_zone: None,
         kind,
         surface: 0,

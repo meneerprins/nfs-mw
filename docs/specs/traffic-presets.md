@@ -52,9 +52,11 @@ The original registration runs roughly every two rendered frames; 30 Hz
 matches that cadence at 60 FPS while keeping simulation independent of the
 actual rendering rate. This is not a verified high-FPS original schedule.
 Disabled traffic resets the clock rather than accumulating a catch-up burst.
-Original frame-dependent timing, inactive actor reuse and the
-four-second new-instance timer remain timing-parity gaps. No startup or live
-preset change flushes existing traffic. Lower budgets drain through recycling.
+Original frame-dependent timing remains a gap. Normal population reuses idle
+cars and makes a new one at most every four seconds
+([traffic-race-population.md](traffic-race-population.md) section 3); High, Very
+High, budgets above 20 and custom fills do not. No startup or live preset change flushes existing
+traffic; a race start does. Lower budgets drain through recycling.
 
 ## Custom population presets
 

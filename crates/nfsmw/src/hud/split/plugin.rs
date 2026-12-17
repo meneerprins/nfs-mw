@@ -41,7 +41,7 @@ fn states(host: &Host, settings: &Settings) -> Option<[HudState; 2]> {
     let state = |player: usize| {
         let mut state = host.scene.split_hud_state(player).unwrap_or(HudState { visible: false, ..Default::default() });
         // The unit is the player's setting, not the scene's.
-        state.use_mph = settings.speed_units == SpeedUnits::Imperial;
+        state.apply_units(settings.speed_units == SpeedUnits::Imperial);
         state
     };
     Some([state(0), state(1)])

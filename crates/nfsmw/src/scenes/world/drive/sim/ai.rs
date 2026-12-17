@@ -16,6 +16,13 @@ mod acceleration_tests;
 mod racer_launch_tests;
 
 impl CarSim {
+    /// Physical and smoothed revs must be compared with the same phase of the engine update.
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn player_power_sample(&self) -> [f32; 4] {
+        let power = self.vehicle.powertrain();
+        [power.rpm_display(), power.throttle(), power.drive_torque(), self.vehicle.launch_strength()]
+    }
+
     #[cfg(test)]
     pub(in crate::scenes::world) fn race_power_diagnostic(&self) -> String {
         let power = self.vehicle.powertrain();
@@ -39,6 +46,7 @@ impl CarSim {
         let cheat = cheat.clamp(0.0, 0.5);
         self.vehicle.set_force_scales(blackbox_vehicle::vehicle::ForceScales {
             positive_drive_torque: 1.0 + 0.5 * cheat,
+            nos_catch_up: cheat,
             drag: 1.0 - cheat,
             downforce: 1.0 + 0.5 * cheat,
             tire_steering_drag,

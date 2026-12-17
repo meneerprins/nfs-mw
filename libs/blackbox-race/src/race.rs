@@ -53,6 +53,8 @@ pub struct Racer {
     pub percent: f32,
     pub finished_at: Option<f32>,
     pub out_at: Option<f32>,
+    /// The elimination was caused by a wreck. The standings distinguish this from a knockout.
+    pub totalled: bool,
     /// The racer's speed, m/s, as the caller last told it ([`Race::set_speed`]).
     pub speed: f32,
     pub traps: SpeedTraps,
@@ -73,6 +75,7 @@ impl Racer {
             percent: 0.0,
             finished_at: None,
             out_at: None,
+            totalled: false,
             speed: 0.0,
             traps: SpeedTraps::new(traps),
             checkpoint_times: Vec::new(),
@@ -234,6 +237,15 @@ impl Race {
         }
     }
 
+    /// Record the player's drag shift count while the race is live.
+    pub fn set_perfect_shifts(&mut self, index: usize, count: u32) {
+        if self.clock.phase() == Phase::Racing
+            && let Some(racer) = self.racers.get_mut(index).filter(|r| r.racing())
+        {
+            racer.stats.perfect_shifts = Some(count);
+        }
+    }
+
     /// Puts racer `index` at `at` without raising anything (the grid, a reset or a teleport).
     pub fn place_racer(&mut self, index: usize, at: Vec3) {
         if let Some(racer) = self.racers.get_mut(index) {
@@ -244,6 +256,29 @@ impl Race {
     /// Moves racer `index` to `to`. During the race this raises the checkpoint, lap and finish events; before it, the
     /// racer is only placed.
     pub fn move_racer(&mut self, index: usize, to: Vec3) -> Vec<RaceEvent> {
+        self.move_racer_with_body(index, to, |_| false)
+    }
+
+    /// Also test the vehicle body against the next checkpoint or finish line.
+    /// The movement limit and event ordering apply to both tests.
+    pub fn move_racer_with_body(
+        &mut self,
+        index: usize,
+        to: Vec3,
+        overlaps: impl FnOnce(&crate::Gate) -> bool,
+    ) -> Vec<RaceEvent> {
+        self.move_racer_on_route(index, to, overlaps, |_, _| None)
+    }
+
+    /// The scene can measure the car along its road to the next gate. Select
+    /// that gate first, then use one progress value for stages and rankings.
+    pub fn move_racer_on_route(
+        &mut self,
+        index: usize,
+        to: Vec3,
+        overlaps: impl FnOnce(&crate::Gate) -> bool,
+        road_percent: impl FnOnce(&Course, &Progress) -> Option<f32>,
+    ) -> Vec<RaceEvent> {
         let mut events = Vec::new();
         let phase = self.clock.phase();
         let Some(racer) = self.racers.get_mut(index) else { return events };
@@ -252,13 +287,21 @@ impl Race {
         if phase != Phase::Racing || !racer.racing() {
             return events;
         }
-        if self.config.max_move.is_some_and(|limit| from.distance(to) > limit) {
-            racer.percent = self.course.percent(&racer.progress, to);
+        let teleported = self.config.max_move.is_some_and(|limit| from.distance(to) > limit);
+        let mut raised = Vec::new();
+        if !teleported {
+            racer.progress.advance_if(&self.course, &mut raised, |gate| gate.touches(from, to) || overlaps(gate));
+        }
+        racer.percent = if racer.progress.finished {
+            100.0
+        } else {
+            road_percent(&self.course, &racer.progress)
+                .filter(|p| p.is_finite())
+                .map_or_else(|| self.course.percent(&racer.progress, to), |p| p.clamp(0.0, 100.0))
+        };
+        if teleported {
             return events;
         }
-        let mut raised = Vec::new();
-        racer.progress.advance(&self.course, from, to, &mut raised);
-        racer.percent = self.course.percent(&racer.progress, to);
         let time = self.clock.elapsed();
         racer.stats.note_distance(from.distance(to), time);
         self.note_stage(index, time);
@@ -347,6 +390,18 @@ impl Race {
             self.racers[index].out_at = Some(time);
             out.push(RaceEvent::KnockedOut { racer: index });
         }
+    }
+
+    /// Takes a wrecked car out of a running race, keeping its cause for the results.
+    pub fn total_car(&mut self, index: usize) -> Vec<RaceEvent> {
+        if self.phase() != Phase::Racing {
+            return Vec::new();
+        }
+        let events = self.knock_out(index);
+        if !events.is_empty() {
+            self.racers[index].totalled = true;
+        }
+        events
     }
 
     /// Takes racer `index` out of the race (knocked out, totalled or busted).

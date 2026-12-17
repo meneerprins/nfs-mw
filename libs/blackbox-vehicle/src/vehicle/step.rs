@@ -206,7 +206,7 @@ impl Vehicle {
             .unwrap_or_else(|| ackermann(angle, self.spec.chassis.wheel_base, self.spec.chassis.track_width[0]));
     }
 
-    fn run_powertrain(&mut self, dt: f32, speed: f32) -> f32 {
+    pub(super) fn run_powertrain(&mut self, dt: f32, speed: f32) -> f32 {
         let trans = &self.spec.transmission;
         let (front, rear) = match self.rolling_chassis {
             Some(config) => (config.front_drive_share > 0.0, config.front_drive_share < 1.0),
@@ -222,17 +222,18 @@ impl Vehicle {
         };
         let max_wheel_slip = self.tires.iter().map(|t| t.slip).fold(0.0, f32::max);
         let reference = self.tire_integration == crate::tires::TireIntegration::Reference;
-        let mut av: [f32; 4] = std::array::from_fn(|i| match reference {
+        let simple = self.simple_tires_on();
+        let mut av: [f32; 4] = std::array::from_fn(|i| match reference && !simple {
             true => self.tires[i].display_av(self.params[i].radius, self.corners[i].compression > 0.0),
             false => self.tires[i].av,
         });
         let grounded = self.loaded;
-        let wheel_contacts = match reference {
+        let wheel_contacts = match reference || simple {
             true => self.corners.map(|corner| corner.compression > 0.0),
             false => grounded,
         };
         self.powertrain.set_positive_torque_scale(self.force_scales.positive_drive_torque);
-        let drive_torque = self.powertrain.tick_with_loaded_wheels(
+        let drive_torque = self.powertrain.tick_with_catch_up(
             &mut TickInput {
                 dt,
                 gas: self.controls.gas,
@@ -251,12 +252,13 @@ impl Vehicle {
                 clutch_pedal: self.controls.clutch,
             },
             self.wheels_on_ground,
+            self.force_scales.nos_catch_up,
         );
         let writes = self.powertrain.wheel_writes();
-        // A rolling or simple chassis keeps its tires' own wheel speeds.
-        let own_wheel_speeds = self.rolling_chassis.is_some() || self.simple_tires_on();
+        // The simple tire exposes its actual angular velocity to both differential reads and writes.
+        // A rolling traffic chassis owns its wheel speeds independently.
         for (i, t) in self.tires.iter_mut().enumerate() {
-            if !own_wheel_speeds && (!reference || writes[i]) {
+            if self.rolling_chassis.is_none() && (writes[i] || (!reference && !simple)) {
                 t.av = av[i];
             }
         }

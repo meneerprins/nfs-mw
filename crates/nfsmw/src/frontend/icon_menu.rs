@@ -13,7 +13,7 @@ use super::ids::{self, screen};
 use super::logic::{Args, Category, Command, Cx, Footer, Pick, ScreenLogic};
 use crate::ui::UiAssets;
 use crate::ui::theme::MenuList;
-use blackbox_feng::ids::{BUTTON_PRESSED, PAD_BACK, PAD_LEFT, PAD_RIGHT, PAD_START};
+use blackbox_feng::ids::{BUTTON_PRESSED, PAD_BACK, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_START, PAD_UP};
 
 /// Which icon menu a package is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,7 +175,8 @@ impl ScreenLogic for IconMenu {
         message: u32,
         cue: Option<i32>,
     ) -> Option<i32> {
-        if super::sound_rules::horizontal(message) && !self.scrolled {
+        let needs_move = super::sound_rules::horizontal(message) || matches!(message, PAD_UP | PAD_DOWN);
+        if needs_move && !self.scrolled {
             return None;
         }
         cue
@@ -339,6 +340,9 @@ mod tests {
         let package = blackbox_feng::PackageId(0);
         let mut menu = IconMenu::new(Kind::Main, Args::default());
         assert_eq!(menu.sound_trigger(&runtime, package, 0x4812_2792, Some(2)), None);
+        for up_or_down in [PAD_UP, PAD_DOWN] {
+            assert_eq!(menu.sound_trigger(&runtime, package, up_or_down, Some(0)), None, "nothing moves");
+        }
         menu.scrolled = true;
         assert_eq!(menu.sound_trigger(&runtime, package, 0x4812_2792, Some(2)), Some(2));
     }

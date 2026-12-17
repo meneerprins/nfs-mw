@@ -2,8 +2,7 @@
 //! skill. Specs: `docs/specs/ai-racers.md`, `docs/specs/ai-racers-route.md`, `docs/specs/ai-driver-speed-skill.md`.
 
 use blackbox_driver::{
-    CarLimits, NitrousLimits, NitrousTimer, NitrousView, SpeedGovernor, StuckDetector, potential_acceleration,
-    potential_speed, ramp,
+    CarLimits, NitrousLimits, NitrousTimer, NitrousView, SpeedGovernor, StuckDetector, potential_speed, ramp,
 };
 use blackbox_roads::{
     PathState, PathType, RandomSource, RoadNav, RoadNetwork, SegmentIndex, trail_curvature, update_occluded_position,
@@ -17,7 +16,10 @@ use super::racer_route::follow_route;
 use super::traffic::CarState;
 
 #[cfg(test)]
+mod grid_effects_tests;
+#[cfg(test)]
 mod installed_tests;
+mod look;
 mod off_path;
 #[cfg(test)]
 mod opening_roll_tests;
@@ -38,19 +40,17 @@ fn look_ahead(speed_limit: f32) -> f32 {
     30.0 + 70.0 * ramp(speed_limit, 0.0, 100.0)
 }
 
-/// The limits of a racer after matching it to the player's car. `bias` is the character's `MinimumAIPerformance`: 0
-/// takes the weaker of the two cars, 1 keeps the racer's own numbers, in between mixes them
-/// (`docs/specs/ai-racers.md` section 2).
-pub fn matched_limits(own: &Performance, ai: &AiVehicle, player: &Performance, bias: f32) -> CarLimits {
-    let bias = bias.clamp(0.0, 1.0);
-    let mix = |own: f32, theirs: f32| {
-        let weaker = own.min(theirs);
-        weaker + (own - weaker) * bias
-    };
+/// Blend only the part of the racer's advantage allowed by the corresponding character rating.
+fn matched(own: f32, player: f32, weight: f32) -> f32 {
+    let weaker = own.min(player);
+    weaker + (own - weaker) * weight
+}
+
+fn matched_limits(own: &Performance, ai: &AiVehicle, player: &Performance, bias: [f32; 3]) -> CarLimits {
     CarLimits {
-        top_speed: mix(own.top_speed, player.top_speed),
-        start_grip: mix(own.start_grip, player.start_grip),
-        end_grip: mix(own.end_grip, player.end_grip),
+        top_speed: matched(own.top_speed, player.top_speed, bias[0]),
+        start_grip: matched(own.start_grip, player.start_grip, bias[1]),
+        end_grip: matched(own.end_grip, player.end_grip, bias[1]),
         top_speed_multiplier: ai.top_speed_multiplier,
         acceleration_multiplier: ai.acceleration_multiplier,
     }
@@ -63,14 +63,18 @@ pub struct RacerState {
     pub id: usize,
     performance: Performance,
     player: Performance,
+    acceleration_bias: f32,
     limits: CarLimits,
     governor: SpeedGovernor,
     think_delta: f32,
     pub stuck: StuckDetector,
+    pub(super) reset: crate::scenes::world::drive::reset_trail::ResetState,
     /// The next gate, in physics space; `None` after the finish (the racer cruises on).
     goal: Option<Vec3>,
     repath: f32,
     path_state: Option<PathState>,
+    /// Race starts prime the route once, before the speed-dependent steering updates.
+    grid_aim: bool,
     /// The base skill of the character (0 to 1) and the catch-up offset added to it.
     pub base_skill: f32,
     pub glue: f32,
@@ -78,6 +82,8 @@ pub struct RacerState {
     pub held: bool,
     /// Native drag style excludes the non-drag racer steering-drag rule.
     pub drag: bool,
+    /// Enabled trigger positions for a speed-trap event. Other races use an empty slice.
+    pub speed_traps: Box<[Vec3]>,
     /// Where the racer was told to cruise to after finishing: a speed (m/s).
     cruise: f32,
     /// The avoidance radius the racer advertises to the other cars: its last road look-ahead.
@@ -85,6 +91,8 @@ pub struct RacerState {
     /// The road the racer follows through the gates, with the shortcuts it rolled for (`race/shortcuts.rs`); `None`
     /// before the race gives it one, or without a road network.
     pub route: Option<std::sync::Arc<blackbox_roads::Route>>,
+    /// Legal branches of a fork, shared by the grid for off-path recovery.
+    pub alternatives: std::sync::Arc<[(usize, blackbox_roads::LegPath)]>,
     /// The leg of the route the racer is on (`race/route.rs`, `leg_of`); `None` after the finish.
     leg: Option<usize>,
     /// The last search put the navigator on the route (`racer_route.rs`).
@@ -124,6 +132,16 @@ impl RacerState {
         self.last_speed = Some(speed);
     }
 
+    /// Keep race ownership and gate progress, but discard commands from the overturned car.
+    pub(super) fn after_reset(&mut self) {
+        self.stuck.reset();
+        self.governor = SpeedGovernor::begin(0.0);
+        self.nitrous_on = false;
+        self.last_speed = None;
+        self.repath = 0.0;
+        self.path_state = None;
+    }
+
     pub(super) fn set_think_delta(&mut self, dt: f32) {
         self.think_delta = dt;
     }
@@ -138,7 +156,7 @@ impl RacerState {
         performance: Performance,
         ai: AiVehicle,
         player: Performance,
-        bias: f32,
+        bias: [f32; 3],
         base_skill: f32,
         speed: f32,
     ) -> Self {
@@ -148,22 +166,27 @@ impl RacerState {
             nitrous_on: false,
             last_speed: None,
             id,
+            acceleration_bias: bias[2],
             limits: matched_limits(&performance, &ai, &player, bias),
             performance,
             player,
             governor: SpeedGovernor::begin(speed),
             think_delta: THINK_PERIOD,
             stuck: StuckDetector::default(),
+            reset: Default::default(),
             goal: None,
             repath: 0.0,
             path_state: None,
+            grid_aim: id != 0,
             base_skill: base_skill.clamp(0.0, 1.0),
             glue: 0.0,
             held: true,
             drag: false,
+            speed_traps: Box::default(),
             cruise: 25.0,
             avoid_radius: blackbox_roads::DEFAULT_AVOID_RADIUS,
             route: None,
+            alternatives: Default::default(),
             leg: None,
             on_route: false,
             human: None,
@@ -198,10 +221,14 @@ impl RacerState {
     }
 
     fn action_acceleration(&self, speed: f32, slope_forward_y: f32, burning: bool) -> f32 {
-        let table = self.performance.acceleration_at(speed).min(self.player.acceleration_at(speed));
+        let table = matched(
+            self.performance.acceleration_at(speed),
+            self.player.acceleration_at(speed),
+            self.acceleration_bias,
+        );
         let scale = CATCH_UP_ACCELERATION.lookup(self.cheat());
         let nos = burning.then_some(self.nitrous.boost);
-        potential_acceleration(table * scale, &self.limits, self.skill(), nos, slope_forward_y)
+        self.limits.race_acceleration(table * scale, self.skill(), nos, slope_forward_y, self.drag)
     }
 
     /// Gives the racer the nitrous it may use.
@@ -224,11 +251,13 @@ impl RacerState {
     }
 
     /// The leg of its route the racer is on now. A new leg searches again at once.
-    pub fn set_leg(&mut self, leg: Option<usize>) {
-        if leg != self.leg {
+    pub fn set_leg(&mut self, leg: Option<usize>) -> bool {
+        let changed = leg != self.leg;
+        if changed {
             self.repath = 0.0;
         }
         self.leg = leg;
+        changed
     }
 
     /// The speed of the racer's stand-in after `dt` seconds at `current` m/s, when the think asks for `wanted`
@@ -249,7 +278,16 @@ impl RacerState {
         tank: TankView,
     ) -> RacerThink {
         let (net, index, rng) = (ctx.net, ctx.index, &mut *ctx.rng);
+        // The vehicle's cached signed speed predates body advance. The pedal controller
+        // samples the advanced body later in this same physics step.
+        let speed = car.body.velocity.length().copysign(car.forward_speed);
         let Some(goal) = self.goal else {
+            // The grid exists during the intro, before gate assignment. Keep the navigator
+            // at its grid position until the race has a route to prime.
+            if self.grid_aim && self.held {
+                let speed = self.governor.stage(speed, self.skill());
+                return RacerThink { target: nav.position, speed };
+            }
             return self.cruise_think(ctx, nav, car, traffic);
         };
         self.repath -= self.think_delta;
@@ -260,12 +298,16 @@ impl RacerState {
         }
         let look = look_ahead(self.governor.speed_limit);
         self.avoid_radius = look;
-        let gap = nav.position.distance(car.body.position);
         let toward = to_goal.try_normalize().unwrap_or(Vec3::ZERO);
-        if gap < look {
-            nav.advance_with_lookahead(net, look - gap, toward, look, rng);
+        let heading = Vec3::new(car.body.forward.x, 0.0, car.body.forward.y);
+        if std::mem::take(&mut self.grid_aim) {
+            nav.advance(net, if self.drag { 30.0 } else { 60.0 }, heading, rng);
+        }
+        let offset = nav.position - car.body.position;
+        if let Some(distance) = look::advance(offset, nav.forward, look) {
+            nav.advance_with_lookahead(net, distance, toward, look, rng);
         } else if !self.on_route
-            && gap > 2.5 * look
+            && offset.length() > 2.5 * look
             && nav.init_at_point(
                 net,
                 index,
@@ -287,34 +329,43 @@ impl RacerState {
                 fresh.segment
             );
             *nav = fresh;
+            if let (Some(route), Some(leg)) = (&self.route, self.leg)
+                && let Some(recovered) =
+                    super::racer_route::recover_branch(net, route, leg, &self.alternatives, nav.segment)
+            {
+                self.route = Some(recovered.into());
+            }
             self.repath_to(net, index, nav, car, goal);
             self.repath = REPATH_PERIOD;
-            let gap = nav.position.distance(car.body.position);
-            nav.advance_with_lookahead(net, (look - gap).max(0.0), toward, look, rng);
+            nav.advance(net, look_ahead(car.forward_speed), heading, rng);
         }
         // Staging on the grid: a walking-pace request at the plain road point (`ai-driver-speed-skill.md` section 1).
         let burning = tank.held && tank.tank > 0.0;
-        let acceleration = self.last_speed.map_or(0.0, |last| (car.forward_speed - last) / self.think_delta.max(1e-3));
-        self.last_speed = Some(car.forward_speed);
+        let acceleration = self.last_speed.map_or(0.0, |last| (speed - last) / self.think_delta.max(1e-3));
+        self.last_speed = Some(speed);
         if self.held {
             self.nitrous_on = false;
             self.nitrous_timer.seconds = (self.nitrous_timer.seconds - self.think_delta).min(0.0);
-            let speed = self.governor.stage(car.forward_speed, self.skill());
+            let speed = self.governor.stage(speed, self.skill());
             return RacerThink { target: nav.position, speed };
         }
         let occlusion = nav.trail().and_then(|trail| {
             update_occluded_position(trail, &car.body, nav.position, nav.forward, traffic, false, nav.half_width)
         });
         let curvature = match (&occlusion, nav.trail()) {
-            (Some(o), Some(trail)) => {
-                trail_curvature(trail.cookies(), o.current_index, car.body.position, o, nav.position, car.forward_speed)
-            }
+            (Some(o), Some(trail)) => trail_curvature(
+                trail.cookies(),
+                o.current_index,
+                car.body.position,
+                o,
+                nav.position,
+                o.speed_along_aim(&car.body),
+            ),
             _ => nav.curvature,
         };
-        let speed = car.forward_speed;
         let skill = self.skill();
-        let potential = potential_speed(&self.limits, curvature, skill, None);
-        let reference = speed.abs().max(self.governor.speed_limit);
+        let potential = potential_speed(&self.limits, if self.drag { 0.0 } else { curvature }, skill, None);
+        let reference = speed.max(self.governor.speed_limit);
         let accel = self.action_acceleration(reference, tank.slope_forward_y, burning);
         let wanted = self.governor.update(speed, potential, accel, skill, self.think_delta);
         let view = NitrousView {
@@ -326,7 +377,9 @@ impl RacerState {
             skill,
             burning,
             tank: tank.tank,
-            barred: occlusion.as_ref().is_some_and(|o| o.occluded()),
+            barred: self.id == 0,
+            occluded: occlusion.as_ref().is_some_and(|o| o.occluded()),
+            trap_distance: look::nearest_trap(&self.speed_traps, car.body.position, heading, tank.slope_forward_y),
         };
         self.nitrous_on = self.nitrous_timer.decide(&self.nitrous, &view, self.think_delta);
         let target = occlusion.map_or(nav.position, |o| o.position);

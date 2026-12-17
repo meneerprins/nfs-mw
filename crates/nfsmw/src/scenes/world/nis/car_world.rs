@@ -200,7 +200,11 @@ impl WorldScene {
         if let Some(channels) = crash_channels {
             self.step_opening_crash(&channels, &mut spots, &mut travels, dt);
         }
-        for ((target, spot), travel) in spots.into_iter().zip(travels) {
+        if let Some(player) = self.players.lead_mut() {
+            player.effects.age(dt);
+        }
+        for (slot, ((target, spot), travel)) in spots.into_iter().zip(travels).enumerate() {
+            self.nis_tyre_smoke(slot, target, spot, travel, dt);
             self.set_nis_car(target, Some(spot), dt, travel);
         }
         // The race simulation is frozen during a scene. Its world emitters still run on scene time.

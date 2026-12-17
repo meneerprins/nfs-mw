@@ -5,6 +5,8 @@ use glam::Vec3;
 pub struct AudioView {
     pub rain_intensity: f32,
     pub weather_streaming: bool,
+    /// The player body whose contacts this frame carries.
+    pub(crate) car_identity: Option<u64>,
     pub car_position: Vec3,
     pub car_forward: Vec3,
     pub camera_position: Vec3,
@@ -13,6 +15,7 @@ pub struct AudioView {
     pub view_value: i32,
     pub environment: super::environment::EnvironmentContext,
     pub speedbreaker: bool,
+    pub(crate) stream_mix: Option<super::stream_levels::Shared>,
     pub(crate) speedbreaker_mix: Option<super::speedbreaker::Mode>,
 }
 
@@ -21,6 +24,7 @@ impl Default for AudioView {
         Self {
             rain_intensity: 0.0,
             weather_streaming: false,
+            car_identity: None,
             car_position: Vec3::ZERO,
             car_forward: Vec3::X,
             camera_position: Vec3::new(-5.6, 0.0, 0.0),
@@ -30,11 +34,26 @@ impl Default for AudioView {
             environment: Default::default(),
             speedbreaker: false,
             speedbreaker_mix: None,
+            stream_mix: None,
         }
     }
 }
 
+impl super::Audio {
+    /// Share the latest completed envelopes with every voice, including new ones.
+    pub(super) fn mix_view(&self, mut view: AudioView) -> AudioView {
+        view.speedbreaker_mix = self.speedbreaker.snapshot();
+        view.stream_mix = self.stream_levels.snapshot();
+        view
+    }
+}
+
 impl AudioView {
+    pub(super) fn publish_mix(&self, mixer: &mut blackbox_mixmap::Mixer) {
+        super::speedbreaker::publish(mixer, self);
+        super::stream_levels::publish(mixer, self.stream_mix);
+    }
+
     pub fn distances(self, point: Vec3) -> [i32; 4] {
         let car = point - self.car_position;
         let camera = point - self.camera_position;

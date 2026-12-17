@@ -2,7 +2,7 @@
 //! moment stream like every moment (`scenery-effect-audio.md`).
 use super::super::moment_stream::Owner;
 use super::super::radio::feeder::FileSource;
-use super::super::{Audio, Group, pcm, trace::Record, volume};
+use super::super::{Audio, Group, pcm, stream_levels, trace::Record, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
 use ea_audio::speech::SpeechIndex;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
@@ -146,7 +146,7 @@ impl Audio {
         };
         if let (Some(recording), Some((rank, _))) = (&moment.recordings[slot], admitted) {
             let gain = self.breaker_moment_gain(recording);
-            match self.play(Group::Sfx, recording.sound.clone().volume(volume::decibels(gain))) {
+            match self.play(Group::World, recording.sound.clone().volume(volume::decibels(gain))) {
                 Ok(voice) => {
                     moment.voice = Some(voice);
                     self.moment_started(Owner::Breaker, key, rank, None);
@@ -172,7 +172,7 @@ impl Audio {
             .as_ref()
             .and_then(|mixer| mixer.volume(OBJECT, recording.volume_slot))
             .unwrap_or(recording.gain);
-        (((gain.clamp(0.0, 1.0) * 32767.0) as u32) >> 8).min(127) as f32 / 127.0
+        stream_levels::moment_gain(gain)
     }
 
     fn load_breaker_moment(&mut self, interactive: bool) -> Result<Recording, String> {
@@ -193,7 +193,7 @@ impl Audio {
         feed_position(&mut mixer, self.speedbreaker.view);
         mixer.process(1.0 / 60.0);
         let gain = mixer.volume(OBJECT, definition.volume_slot).ok_or("moment volume output missing")?;
-        Ok(Recording { sound: pcm::sound(&decoded), gain, volume_slot: definition.volume_slot, bank, take })
+        Ok(Recording { sound: pcm::stream(&decoded), gain, volume_slot: definition.volume_slot, bank, take })
     }
 }
 

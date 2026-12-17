@@ -2,7 +2,7 @@
 //! streams around every car, but a racer can still outrun it. While its surroundings are not loaded the car is not
 //! simulated; it is moved along its navigator's path towards its drive target at the speed it would drive at, so it
 //! keeps to its route and crosses the gates on the way. Once its surroundings are loaded again it is put on the ground
-//! where it is and drives on. A switch either way waits [`SWITCH_AFTER`] seconds, so a car on the edge does not flip.
+//! where it is and drives on. A missing collision section must never park a moving racer.
 
 use blackbox_roads::RandomSource;
 use glam::Vec3;
@@ -12,49 +12,55 @@ use crate::scenes::world::ai::racer::RACER_THINK_STEPS;
 use crate::scenes::world::drive::WorldGround;
 use crate::scenes::world::road::Spawn;
 
-/// Seconds a racer stays off (or back on) the loaded world before it switches to (or from) its stand-in.
-pub const SWITCH_AFTER: f32 = 0.25;
-
 /// Whether a car is on its stand-in, and what it carries between steps.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct StandIn {
     pub active: bool,
-    /// Seconds the car has wanted the other state.
-    pending: f32,
     /// The stand-in's speed, m/s.
     pub speed: f32,
 }
 
 impl StandIn {
-    /// Advances the switch by `dt` with the car's surroundings loaded (`on_world`) or not. True when the car should
-    /// switch now: on to the stand-in when it is off the world, off it when it is back.
-    pub fn wants_switch(&mut self, on_world: bool, dt: f32) -> bool {
-        if on_world != self.active {
-            self.pending = 0.0;
-            return false;
-        }
-        self.pending += dt;
-        if self.pending < SWITCH_AFTER {
-            return false;
-        }
-        self.pending = 0.0;
-        true
+    fn needs_change(self, on_world: bool) -> bool {
+        self.active == on_world
     }
 }
 
 impl AiCar {
-    /// Whether the racer moves by its stand-in this step. A racer whose surroundings went or came back for long enough
-    /// switches: on, keeping its speed; off, put on the ground where it is, unless there is no ground there yet.
-    pub(in crate::scenes::world::ai) fn update_stand_in(&mut self, on_world: bool, ground: &WorldGround<'_>) -> bool {
+    /// Carry speed across an unloaded edge. A resident section alone is not
+    /// enough to leave the stand-in: the wheels must find the road again.
+    pub(in crate::scenes::world::ai) fn update_stand_in(
+        &mut self,
+        ready: bool,
+        ground: &WorldGround<'_>,
+        terrain: Option<crate::scenes::world::residency::RaceTerrain<'_>>,
+    ) -> bool {
         let eligible = matches!(&self.role, Role::Racer(racer) if racer.human.is_none() && !racer.held);
         if !eligible || self.is_wrecked() {
             return self.stand_in.active;
         }
-        if !self.stand_in.wants_switch(on_world, self.step_delta) {
+        // Extra traffic and shadow packs stay loaded beyond the ordinary
+        // map. Check the actual road, not every tile touching this grid cell.
+        let on_world = ready
+            && terrain.is_none_or(|tiles| {
+                let at = self.physics_position();
+                crate::scenes::world::drive::drivable_ground_below(
+                    ground.collision,
+                    at.x,
+                    at.z,
+                    at.y + 2.0,
+                    at.y - 16.0,
+                )
+                .is_none_or(|hit| tiles.includes(hit.section))
+            });
+        if !self.stand_in.needs_change(on_world) {
             return self.stand_in.active;
         }
         if !self.stand_in.active {
-            self.stand_in = StandIn { active: true, pending: 0.0, speed: self.speed().abs() };
+            if let Role::Racer(racer) = &mut self.role {
+                racer.reset = Default::default();
+            }
+            self.stand_in = StandIn { active: true, speed: self.speed().abs() };
             log::debug!("race: {} is off the loaded world, on its stand-in", self.name);
             return true;
         }
@@ -109,18 +115,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_switch_waits_a_quarter_second_each_way() {
-        let mut stand_in = StandIn::default();
-        assert!(!stand_in.wants_switch(true, 0.1), "on the world and simulated: nothing to do");
-        assert!(!stand_in.wants_switch(false, 0.1));
-        assert!(!stand_in.wants_switch(false, 0.1));
-        assert!(!stand_in.wants_switch(true, 0.1), "back in time: the wait starts again");
-        assert!(!stand_in.wants_switch(false, 0.2));
-        assert!(stand_in.wants_switch(false, 0.1), "off the world for 0.3 s");
-        stand_in.active = true;
-        assert!(!stand_in.wants_switch(false, 1.0), "on the stand-in and off the world: nothing to do");
-        assert!(!stand_in.wants_switch(true, 0.2));
-        assert!(stand_in.wants_switch(true, 0.1));
+    fn missing_collision_does_not_leave_a_racer_stationary_while_waiting() {
+        let driving = StandIn::default();
+        assert!(!driving.needs_change(true));
+        assert!(driving.needs_change(false));
+        let moving = StandIn { active: true, speed: 60.0 };
+        assert!(!moving.needs_change(false));
+        assert!(moving.needs_change(true));
+        let (position, _) = stand_in_move(Vec3::ZERO, Vec3::Z * 40.0, moving.speed / 60.0);
+        assert_eq!(position, Vec3::Z);
     }
 
     #[test]

@@ -124,11 +124,16 @@ impl Layout {
         let find = |hashes: &[u32]| -> Vec<usize> {
             hashes.iter().filter_map(|h| rt.find(package, *h)).map(|o| o.index).collect()
         };
+        let mut tachometer = find(&[TACHOMETER[0], DRAG_TACHOMETER[0]]);
+        if rt.find(package, DRAG_TACHOMETER[0]).is_some() {
+            // These are siblings of the countdown, outside the group containing the dial.
+            tachometer.extend(find(&[super::drag::LIGHT, super::drag::HOT_LIGHT, super::gauges::PERFECT_SHIFT]));
+        }
         Self {
             package,
             parent,
             speedometer: find(&SPEEDOMETER),
-            tachometer: find(&[TACHOMETER[0], DRAG_TACHOMETER[0]]),
+            tachometer,
             speedbreaker: find(&[
                 fe_hash_upper(super::speedbreaker::GROUP),
                 fe_hash_upper(super::speedbreaker::ICON),
@@ -273,6 +278,13 @@ impl Layout {
         }
         for (index, shown) in shown.into_iter().enumerate() {
             rt.set_hidden(ObjectRef { package: self.package, index }, !shown);
+        }
+    }
+
+    /// A radar or leave script can otherwise show the old board after a race starts.
+    pub fn hide_chase_board(&self, rt: &mut Runtime) {
+        for &index in self.pursuit.iter().chain(&self.pursuit_cops).chain(&self.cooldown).chain(&self.milestones) {
+            rt.set_hidden(ObjectRef { package: self.package, index }, true);
         }
     }
 

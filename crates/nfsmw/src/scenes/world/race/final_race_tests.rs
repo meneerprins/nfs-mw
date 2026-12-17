@@ -40,6 +40,73 @@ fn run_with_win_at_origin() -> FinalRun {
     FinalRun::new(markers(win, None, None), world_heading(0.0), None, place())
 }
 
+#[test]
+#[ignore = "needs installed career races, cars, roads and world collision"]
+fn installed_finale_audio_posts_one_fly_in_as_the_chase_starts() {
+    use crate::app::test_backend::NullBackend;
+    use crate::career::{Career, CareerData, CareerHandle};
+    use crate::input::ActionState;
+    use crate::scenes::world::drive::STEP;
+    use crate::scenes::world::race::RaceOptions;
+    use crate::scenes::world::{DriveOptions, Options};
+    use crate::viewer::Scene;
+
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+    let options = Options {
+        at: Some([2151.0, 1399.0]),
+        height: 40.0,
+        heading: 45.0,
+        pitch: -20.0,
+        fog_distance: 1500.0,
+        wait_for_load: true,
+        drive: Some(DriveOptions { car: "911TURBO".into(), script: None }),
+    };
+    let mut scene = WorldScene::open(&dir, options).unwrap();
+    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+    scene.init(&mut renderer).unwrap();
+    let input = ActionState::default();
+    assert!((0..20_000).any(|_| {
+        scene.update(&mut renderer, &input, STEP);
+        scene.ready()
+    }));
+    // A replay has the same opening sound and pursuit, but the original award has been collected.
+    let handle = CareerHandle::default();
+    let mut career = Career::new("Replay", CareerData::cached(&dir).unwrap(), &Default::default()).unwrap();
+    career.settings.stage = 1;
+    career.settings.flags.insert(Flags::E3_CAR_GIVEN);
+    let selected = career.settings.car_handle;
+    handle.set(career);
+    scene.set_career(handle.clone(), None);
+    scene.prepare_career_car(&mut renderer, FINAL_RACE_EVENT).unwrap();
+    let mut advance = |scene: &mut WorldScene| scene.update(&mut renderer, &input, STEP);
+    scene.start_race(FINAL_RACE_EVENT, RaceOptions { career: true, ..Default::default() }).unwrap();
+    let cue = blackbox_attrib::vlt_hash("fly_in_camera");
+    let posts = |scene: &mut WorldScene| {
+        scene.take_world_effect_audio().into_iter().filter(|sound| sound.moment == Some(cue)).collect::<Vec<_>>()
+    };
+    assert!(posts(&mut scene).is_empty(), "still loading");
+    for _ in 0..20_000 {
+        advance(&mut scene);
+        let sounds = posts(&mut scene);
+        let challenge = scene.race.as_ref().and_then(|race| race.challenge.as_ref()).expect("final pursuit");
+        if !challenge.began {
+            assert!(sounds.is_empty(), "waiting for the car");
+            continue;
+        }
+        assert!(scene.last_car.eq_ignore_ascii_case("911TURBO"), "{}", scene.last_car);
+        assert_eq!(handle.with(|c| c.settings.car_handle), Some(selected));
+        assert_eq!(sounds.len(), 1, "the challenge camera's entrance");
+        assert_eq!(sounds[0].position, Vec3::ZERO);
+        for _ in 0..30 {
+            advance(&mut scene);
+            assert!(posts(&mut scene).is_empty(), "does not repeat while driving");
+        }
+        scene.close(&mut renderer);
+        return;
+    }
+    panic!("the final chase never started");
+}
+
 /// Records the effects in the order they are played.
 #[derive(Default)]
 struct Recorder {
@@ -152,8 +219,8 @@ fn a_slow_crossing_is_not_the_win() {
 
 #[test]
 fn the_special_car_is_given_once() {
-    let mut run = FinalRun::new(markers(None, None, None), Vec3::Z, Some("e3_demo_bmw"), place());
-    assert_eq!(run.take_car().map(|(car, _)| car), Some("e3_demo_bmw"));
+    let mut run = FinalRun::new(markers(None, None, None), Vec3::Z, Some(SPECIAL_CAR), place());
+    assert_eq!(run.take_car().map(|(car, _)| car), Some(SPECIAL_CAR));
     assert_eq!(run.take_car(), None);
 }
 

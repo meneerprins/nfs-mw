@@ -23,6 +23,15 @@ pub enum Footer {
     BackAccept,
     /// The one Continue button during the career rival introduction.
     RivalBioContinue,
+    /// The current rival is available from the reputation overview.
+    RivalReady,
+    /// The defeated rival's read-only result.
+    RivalResult,
+    /// Pick one of the reward cards, then continue.
+    RewardCards {
+        vertical: bool,
+        complete: bool,
+    },
     RacePhoto {
         race: bool,
     },
@@ -42,6 +51,7 @@ pub enum Footer {
     CareerCarSelect {
         accept: Option<u32>,
         marker: bool,
+        sell: bool,
         back: bool,
     },
     /// Back, `9 0 Zoom` and the arrows `View Car`: the Showcase.

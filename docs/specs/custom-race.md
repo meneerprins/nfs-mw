@@ -128,11 +128,12 @@ did not before. The console `race start <race> heat=0..3` sets the level. The sp
 **A race of sixteen [ours].** A race holds at most `MAX_RACERS` (16) racers, the player included, so 15 opponents at most. The
 ordinary custom grid varies the player's physical slot while keeping racer ID zero as the human. Scripted career starts and
 authored forced positions keep their placement. See [race-play-path-parity.md](race-play-path-parity.md) for evidence limits.
-The grid (`race/grid.rs` `grid_slot`) keeps two columns 3.5 m apart and a row 7.5 m behind the last, so 16 racers take eight rows
+A single player with up to six opponents uses the [road grid](ai-racers-route.md#3-the-grid) for the slots
+the intro does not cover. The extended grid and fallback keep two columns 3.5 m apart and a row 7.5 m behind
+the last, so 16 racers take eight rows
 and reach 52.5 m behind the start line; every slot is behind the line and no two overlap (a unit test). A racer whose slot has no
 road under it is left off the grid and logged (`race: X could not be put on the grid`). The names come from the install's
-`RACERNAME` pool (150 names), so 15 names never repeat. The cars of a racer whose character names none come from the stock pool
-(`stock_car`), and characters repeat when the race has more opponents than the race lists. The HUD board keeps four rows: the three
+`RACERNAME` pool (150 names), so 15 names never repeat. Generic opponents use [player-matched cars](career-racer-matching.md) where available, and characters repeat when the race has more opponents than the race lists. The HUD board keeps four rows: the three
 best and the player's own when the player is placed lower (`hud/leaders.rs`). The results standings keep ten rows: the best nine and the
 player's when the player is placed lower (`frontend/post_race/pages.rs`). The traffic budget does not count the racers (`ai/policy.rs`),
 so the traffic of a race is the traffic setting's, whatever the number of racers.
@@ -211,3 +212,13 @@ Quick Play clear the flag again, as the original sets one player for them **[dec
   answer (a drag race asks nobody and uses the transmission setting). Player 2's Accept starts the race (`Command::StartSplitRace`).
   The custom race's own picked car is untouched.
 
+
+### Reverse events and recorded unlocks
+
+Use the event's actual identifier for lookups, including a reverse suffix. The owner
+of a free race is the bin listing its collection key in WorldRaces. BossRaces does
+the same for a duel. The first number of the name is only a fallback for loose
+collections without a bin. Use the owner for sorting and lock text. In a loaded
+profile honour the quick-race flag 0x04 for that precise event. A career-only 0x08
+does not by itself open a custom event. Preserve initial unlocks and progress-based
+availability for saves without a complete score table, including the last completed bin.

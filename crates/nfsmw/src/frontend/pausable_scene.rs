@@ -329,8 +329,8 @@ impl Scene for Pausable {
         self.inner.start_911_call(secs);
     }
 
-    fn note_police_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>) {
-        self.inner.note_police_speech(phase);
+    fn note_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>, phone_call: bool) {
+        self.inner.note_speech(phase, phone_call);
     }
 
     fn pursuit_ended(&self) -> blackbox_pursuit::EndReason {

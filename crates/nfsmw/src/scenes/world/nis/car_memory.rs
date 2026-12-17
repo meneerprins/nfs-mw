@@ -36,6 +36,13 @@ pub struct CarMemory {
 }
 
 impl CarMemory {
+    /// The velocity on the active shot, before roll records the new position. A cut cannot skid.
+    pub fn velocity(&self, target: Target, position: Vec3, dt: f32) -> Option<Vec3> {
+        let last = self.rolling.iter().find(|r| r.target == target)?;
+        let delta = position - last.at;
+        (dt > 0.0 && delta.length() <= CUT_JUMP).then(|| delta / dt)
+    }
+
     /// Adds only the authored burnout travel to driven wheels, keeping it across frames.
     pub fn burnout(&mut self, target: Target, travel: f32, radii: [f32; 4], driven: [bool; 4]) -> Option<[f32; 4]> {
         let rolling = self.rolling.iter_mut().find(|r| r.target == target)?;

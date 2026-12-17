@@ -5,7 +5,7 @@ use blackbox_feng::fe_hash_upper;
 
 use crate::frontend::logic::Cx;
 
-pub(super) fn bind(cx: &mut Cx, bin: u8) {
+pub(in crate::frontend::career_screens) fn bind(cx: &mut Cx, bin: u8) {
     for (name, suffix) in [(0xC1F6_2308, ""), (0xF5A2_A087, "_GRAF"), (0x2CBE_1DD0, "_BG")] {
         let Some(image) = cx.object(name) else { continue };
         let texture = fe_hash_upper(&format!("RIVAL_{bin:02}{suffix}"));

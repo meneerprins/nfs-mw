@@ -244,6 +244,13 @@ pub(super) fn money_of(amount: u64) -> String {
     grouped(i64::from(u32::try_from(amount).unwrap_or(u32::MAX)))
 }
 
+/// The trade-in question takes a preformatted half-price string.
+pub(super) fn sale_question(price: u32) -> Option<crate::ui::Text> {
+    let template = crate::i18n::game(0xb4a4_0135)?;
+    let amount = money_of(u64::from(nfsmw_career::economy::sale_proceeds(price)));
+    Some(crate::ui::Text::Literal(blackbox_text::printf::fill(&template, &[&amount])))
+}
+
 /// Draws the header, the marker counts and the heat meter of a car.
 pub(super) fn draw_car(
     cx: &mut Cx,

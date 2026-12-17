@@ -29,15 +29,28 @@ pub struct InteractPopup {
     alpha: f32,
     /// Seconds left of a flashed prompt; while it runs, `set_target` does not change the card.
     hold: f32,
+    /// The prompt last asked for, flashes aside.
+    offered: Option<Prompt>,
+    /// The car came to a place since [`Self::take_entered`].
+    entered: bool,
 }
 
 impl InteractPopup {
     /// The prompt the car's position asks for (`None` when there is none). Ignored while a flashed prompt holds.
     pub fn set_target(&mut self, prompt: Option<Prompt>) {
+        if prompt != self.offered {
+            self.entered = prompt.is_some();
+            self.offered.clone_from(&prompt);
+        }
         if self.hold > 0.0 {
             return;
         }
         self.target = prompt;
+    }
+
+    /// Whether a place's prompt was newly offered since the last call: its cue plays once per entry.
+    pub fn take_entered(&mut self) -> bool {
+        std::mem::take(&mut self.entered)
     }
 
     /// Show `prompt` for `secs` seconds whatever the car is doing (the placeholder after an enter).

@@ -166,3 +166,178 @@ fn career_playtest_first_camera_jump_plays_the_pursuit_tutorial_before_loading()
     assert!(CareerHandle::shared().is_prelude(), "loading waits for the tutorial");
     CareerHandle::shared().clear();
 }
+
+#[test]
+#[ignore = "requires installed rival and marker packages"]
+fn installed_rival_arrival_continues_to_rewards_then_the_next_bio() {
+    use crate::frontend::ids::screen::SAFEHOUSE_MARKERS;
+    use blackbox_feng::{NodeKind, fe_hash_upper};
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rig = prologue_rig().expect("installed career");
+    rig.fe.save = false;
+    rig.fe.profiles = None;
+    rig.fe
+        .career
+        .with(|career| {
+            career.blacklist.enter_bin(15);
+            let def = career.blacklist.bin(15).unwrap().def.clone();
+            for race in &def.races {
+                career.blacklist.race_finished(race, true, &mut career.settings.flags);
+            }
+            for i in 0..def.challenges_needed {
+                career.blacklist.challenge_passed(15, &i.to_string());
+            }
+            career.blacklist.bounty_changed(def.bounty_needed);
+            for race in &def.rival_events {
+                career.blacklist.race_finished(race, true, &mut career.settings.flags);
+            }
+            career.blacklist.enter_bin(14);
+            career.blacklist.apply_to_settings(&mut career.settings);
+            career.rival_beaten = Some(15);
+            career.autosave.option_on = false;
+            let events = career.blacklist.bin(15).unwrap().def.rival_events.clone();
+            let race =
+                career.data.gameplay.races.iter().find(|r| crate::career::race_event_id(r) == events[1]).unwrap();
+            let rewards: Vec<_> = race.story.rewards.iter().map(|r| crate::career::reward_of(r, 15)).collect();
+            crate::career::grant_rewards(career, &rewards, true);
+            assert_eq!(career.popups.entries().len(), 6);
+        })
+        .unwrap();
+    rig.with(|fe, host, env| fe.start_arrival(host, env));
+    assert_eq!(rig.fe.screens.top(), Some(SAFE_HOUSE_RIVAL_CHALLENGE));
+    assert_eq!(rig.fe.career.with(|c| c.rival_beaten), Some(None));
+    let press = |rig: &mut Rig, button| {
+        rig.with(|fe, host, env| {
+            for mask in std::iter::repeat_n(0, 100).chain([button]).chain(std::iter::repeat_n(0, 40)) {
+                let commands = fe.screens.update(1.0 / 60.0, mask, env);
+                fe.apply(commands, host, env);
+            }
+        })
+    };
+    rig.with(|fe, _, env| {
+        for _ in 0..100 {
+            fe.screens.update(1.0 / 60.0, 0, env);
+        }
+    });
+    assert_continue_prompts(&rig);
+    let challenge = rig.fe.screens.trees().pop().unwrap();
+    let drawn = || challenge.draw_order.iter().map(|&i| &challenge.nodes[i]).filter(|n| n.visible);
+    assert_eq!(
+        drawn().filter(|n| n.name_hash == 0xd14c_2dee && n.world_colour[3] > 0).count(),
+        2,
+        "completed race strikes"
+    );
+    for title in ["Campus Way", "Highlands"] {
+        assert!(
+            drawn().any(|n| n.text.as_deref() == Some(title)),
+            "missing {title}: {:?}",
+            drawn().filter_map(|n| n.text.as_deref()).collect::<Vec<_>>()
+        );
+    }
+    press(&mut rig, pad::ACCEPT);
+    assert!(rig.fe.screens.top().is_some_and(|name| name.eq_ignore_ascii_case(SAFEHOUSE_MARKERS)));
+    assert_continue_prompts(&rig);
+    let cards = rig.fe.screens.trees().pop().unwrap();
+    assert!(
+        cards
+            .nodes
+            .iter()
+            .any(|n| n.visible && n.name_hash == 0x38de_ac6b && n.text.as_ref().is_some_and(|s| s.contains('2')))
+    );
+    let presented =
+        rig.fe.screens.presented_trees(&Default::default(), crate::input::InputDevice::Keyboard).pop().unwrap();
+    let visible = || presented.draw_order.iter().map(|&i| &presented.nodes[i]).filter(|n| n.visible);
+    assert!(!visible().any(|n| {
+        n.text.as_ref().is_some_and(|s| s.contains("DEFAULT STRING") || s.ends_with(": X") || s.contains("Kamikaze"))
+    }));
+    assert!(!visible().any(|n| n.guid == 0x10ba94));
+    assert!(visible().any(|n| matches!(n.kind,NodeKind::Image{texture,..} if texture==fe_hash_upper("RIVAL_15_BG"))));
+    for (i, tex) in
+        [0xbdaa_5794, 0xbdaa_5794, 0xbdaa_5794, 0xe69d_4f7c, 0x7327_2ed2, 0xc61c_8d3a].into_iter().enumerate()
+    {
+        assert!(
+            visible().any(|n| n.name_hash == 0xcda0_a66b + i as u32
+                && matches!(n.kind,NodeKind::Image{texture,..} if texture==tex)),
+            "marker {i}"
+        );
+    }
+    let first = cards.nodes.iter().find(|n| n.name_hash == 0x47df_0e1d).unwrap();
+    assert!(first.visible, "first reward card {first:?}");
+    assert!(
+        cards.draw_order.iter().any(|&i| cards.nodes[i].parent == Some(first.index)),
+        "first reward image should be drawn"
+    );
+    let next = rig.with(|_, _, env| {
+        use crate::frontend::logic::{ListScreen, screen_list_look_of};
+        match screen_list_look_of(ListScreen::Markers, env.settings.ui_style, false) {
+            true => pad::DOWN,
+            false => pad::RIGHT,
+        }
+    });
+    let previous = if next == pad::RIGHT { pad::LEFT } else { pad::UP };
+    for (direction, slot) in [
+        (next, 1),
+        (next, 2),
+        (next, 3),
+        (next, 4),
+        (next, 5),
+        (next, 5),
+        (previous, 4),
+        (previous, 3),
+        (previous, 2),
+        (previous, 1),
+        (previous, 0),
+        (previous, 0),
+    ] {
+        rig.with(|fe, _, env| {
+            for mask in std::iter::repeat_n(direction, 96).chain(std::iter::repeat_n(0, 3)) {
+                let commands = fe.screens.update(1.0 / 120.0, mask, env);
+                assert!(commands.is_empty());
+                let tree = fe.screens.trees().pop().unwrap();
+                let node = |hash| tree.nodes.iter().find(|n| n.name_hash == hash && n.visible).unwrap();
+                let icon = node(0xcda0_a66b + slot);
+                let brackets = node(0xe72f_0412);
+                assert!(
+                    (brackets.position.x - icon.position.x).abs() < 1.0,
+                    "slot {slot}: brackets {:?} icon {:?}",
+                    brackets.position,
+                    icon.position
+                );
+                assert_eq!(icon.world_colour[3], 255);
+                for i in 0..6 {
+                    assert_eq!(node(0xcda0_a66b + i).world_colour[3] == 255, i == slot);
+                }
+            }
+        });
+    }
+    for button in [pad::ACCEPT, next, pad::ACCEPT, pad::ACCEPT] {
+        press(&mut rig, button);
+    }
+    assert!(rig.fe.screens.top().is_some_and(|name| name.eq_ignore_ascii_case(SAFE_HOUSE_RIVAL_BIO)));
+    assert_eq!(career_stage(), 14);
+
+    rig.with(|fe, _, env| {
+        for _ in 0..660 {
+            fe.screens.update(1.0 / 60.0, 0, env);
+        }
+    });
+    press(&mut rig, pad::ACCEPT);
+    assert!(matches!(rig.fe.stage, Stage::Movie { then: AfterMovie::Command(_) }));
+    assert!(rig.fe.career.with(|c| c.popups.entries().is_empty()).unwrap());
+    CareerHandle::shared().clear();
+}
+
+fn assert_continue_prompts(rig: &Rig) {
+    use crate::input::{Bindings, InputDevice};
+    use crate::ui::input_icons::{ATLAS, Glyph};
+    use blackbox_feng::NodeKind;
+    for device in [InputDevice::Keyboard, InputDevice::Xbox, InputDevice::Keyboard] {
+        let tree = rig.fe.screens.presented_trees(&Bindings::default(), device).pop().unwrap();
+        let drawn = || tree.draw_order.iter().map(|&i| &tree.nodes[i]).filter(|n| n.visible);
+        assert!(drawn().any(|n| n.guid == 0 && n.text.is_some()), "bound footer missing on {:?}", rig.fe.screens.top());
+        assert_eq!(
+            drawn().any(|n| matches!(n.kind, NodeKind::Image {texture: ATLAS, uv, ..} if uv == Glyph::A.uv())),
+            device == InputDevice::Xbox
+        );
+    }
+}

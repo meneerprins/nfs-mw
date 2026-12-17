@@ -261,7 +261,9 @@ impl WorldScene {
             }
         };
         let event_view = camera.position;
-        let (collision, props) = self.residency.world_parts();
+        let local_race =
+            self.race.is_some() && !self.rules.lockstep_streaming && self.players.guests().next().is_none();
+        let (collision, props, terrain) = self.residency.physics_parts(local_race);
         let surfaces = &self.physics.surfaces;
         props.begin_native(dt);
         self.explosions.request(props.take_blasts().into_iter().map(|point| space::to_render(point.to_array())));
@@ -289,7 +291,7 @@ impl WorldScene {
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.set_damage_view(glam::Vec3::from_array(space::to_physics(event_view)));
             traffic.note_primary_target(primary.0);
-            traffic.begin_step_with_delta(dt, focus, collision, props, surfaces);
+            traffic.begin_step_with_delta(dt, focus, collision, props, surfaces, terrain);
         }
         props.resolve_native_pairs();
         // The car the police follow takes the traffic's player contacts (the lead outside co-op); the others collide
@@ -395,6 +397,14 @@ impl WorldScene {
         let helicopter = self.traffic.as_ref().and_then(|t| t.helicopter_motion());
         let helicopter = helicopter.map(|(at, _, _)| Vec3::from_array(space::to_physics(at)));
         self.heli_wash.step(dt, helicopter, self.residency.collision());
+        let staging = self
+            .race
+            .as_ref()
+            .and_then(|s| s.engine.as_ref())
+            .is_some_and(|e| matches!(e.phase(), blackbox_race::Phase::Countdown { .. }));
+        if staging && let (Some(traffic), Some(drive)) = (&self.traffic, self.players.lead_mut()) {
+            traffic.grid_smoke(self.residency.collision(), &mut drive.effects, dt);
+        }
         self.finish_flares.step(dt);
         self.ambient_fx.step(dt);
         self.record_original_camera_with_delta(dt);

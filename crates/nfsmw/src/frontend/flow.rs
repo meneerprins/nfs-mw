@@ -226,6 +226,11 @@ pub struct Frontend {
 }
 
 impl Frontend {
+    /// The pause stack holds gameplay audio. Other menu overlays have their own sound rules.
+    pub(crate) fn holds_game_audio(&self) -> bool {
+        self.stage == Stage::Paused && self.screens.has_pause_menu()
+    }
+
     pub(crate) fn photo_audio_state(&self) -> Option<bool> {
         self.screens.photo_audio_state()
     }

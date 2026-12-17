@@ -163,7 +163,7 @@ fn career_batch13_owned_car_footer_has_only_supported_bound_actions() {
     }
     h.commands.clear();
     h.press(pad::BUTTON0 << 5);
-    assert_eq!(h.screens.top(), Some(screen::CAR_SELECT), "career select does not sell cars");
+    assert_eq!(h.screens.top(), Some(screen::CAR_SELECT), "the prologue has no sale action");
     h.press(pad::BUTTON0 << 4);
     assert_eq!(h.screens.top(), Some(screen::DIALOG), "the marker opens its confirmation");
     assert!(
@@ -182,4 +182,115 @@ fn career_batch13_owned_car_footer_has_only_supported_bound_actions() {
             .any(|command| matches!(command, Command::CareerCar(CarSelectAction::UseStrikeMarker { handle: 7 })))
     );
     CareerHandle::shared().clear();
+}
+
+#[test]
+#[ignore = "requires installed car selection, language and dialog packages"]
+fn installed_safehouse_sale_confirms_the_shown_car_and_refreshes_the_list() {
+    use super::super::car_lot::{self, CarLotAction};
+    let _guard = crate::career::SHARED_CAREER_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut career, cars) = fixture();
+    nfsmw_career::blacklist::enter_first_bin(
+        &mut career.settings,
+        &mut career.blacklist,
+        &mut career.milestones,
+        &mut career.traps,
+    );
+    let proceeds = cost_of(&career, 8) / 2;
+    let cash = career.cash();
+    let bounty = career.stable.total_bounty();
+    let shared = CareerHandle::shared();
+    shared.set(career);
+    shared.begin_play();
+    let mut h = Harness::installed();
+    open(&mut h);
+    h.press(pad::RIGHT);
+    assert_car(&h, &cars[1], 8);
+    use crate::frontend::plugin_keys::pad_mask;
+    use crate::input::{ActionState, Snapshot, Source};
+    use crate::ui::input_icons::{ATLAS, Glyph};
+    use bevy_input::{gamepad::GamepadButton, keyboard::KeyCode};
+
+    let mut bindings = Bindings::default();
+    let sell = crate::i18n::game_or_error(blackbox_text::label_hash("CS_SELL_CAR"));
+    let check = |bindings: &Bindings, key: &str, glyph: Glyph| {
+        for device in [InputDevice::Keyboard, InputDevice::Xbox, InputDevice::Keyboard] {
+            let tree = h.screens.presented_trees(bindings, device).pop().unwrap();
+            let shown = || tree.draw_order.iter().map(|&i| &tree.nodes[i]).filter(|node| node.visible);
+            assert_eq!(shown().filter(|n| n.text.as_deref() == Some(&sell)).count(), 1);
+            let icon = |glyph: Glyph| {
+                shown().any(|n| matches!(n.kind, NodeKind::Image {texture: ATLAS, uv, ..} if uv == glyph.uv()))
+            };
+            assert_eq!(icon(glyph), device == InputDevice::Xbox);
+            assert_eq!(icon(Glyph::X), device == InputDevice::Xbox, "strike marker is separate");
+            assert_eq!(shown().any(|n| n.guid == 0 && n.text.as_deref() == Some(key)), device == InputDevice::Keyboard);
+        }
+    };
+    check(&bindings, "1", Glyph::Y);
+    let mask = |bindings: &Bindings, source: Source| {
+        let mut snapshot = Snapshot::default();
+        match source {
+            Source::Key(key) => {
+                snapshot.keys.insert(key);
+            }
+            Source::PadButton(button) => {
+                snapshot.pad_buttons.insert(button);
+            }
+            _ => panic!("expected key or button"),
+        }
+        let mut actions = ActionState::default();
+        actions.update(bindings, &snapshot, false);
+        pad_mask(&actions)
+    };
+    let keyboard = mask(&bindings, Source::Key(KeyCode::Digit1));
+    let controller = mask(&bindings, Source::PadButton(GamepadButton::North));
+    assert_eq!(keyboard, controller);
+    bindings.rebind_key(Action::MenuButton1, KeyCode::KeyK);
+    for b in &mut bindings.0 {
+        if b.action == Action::MenuButton1 && b.source == Source::PadButton(GamepadButton::North) {
+            b.source = Source::PadButton(GamepadButton::LeftThumb);
+        }
+    }
+    check(&bindings, "K", Glyph::Ls);
+    assert_eq!(mask(&bindings, Source::Key(KeyCode::KeyK)), keyboard);
+    assert_eq!(mask(&bindings, Source::PadButton(GamepadButton::LeftThumb)), controller);
+    assert_eq!(mask(&bindings, Source::Key(KeyCode::Digit1)) & (pad::BUTTON0 << 5), 0);
+    h.press(controller);
+    assert_eq!(h.screens.top(), Some(screen::DIALOG));
+    let amount = grouped(i64::from(proceeds));
+    assert!(h.tree().nodes.iter().any(|node| node.text.as_deref().is_some_and(|s| s.contains(&amount))));
+    h.press(pad::BACK);
+    assert_car(&h, &cars[1], 8);
+    assert!(!h.commands.iter().any(|cmd| matches!(cmd, Command::CarLot(_))));
+    h.press(keyboard);
+    h.run(0, 100);
+    h.press(pad::LEFT);
+    h.press(pad::ACCEPT);
+    h.run(0, 100);
+    let sales: Vec<_> = h
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            Command::CarLot(action) => Some(*action),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sales, [CarLotAction::Sell { handle: 8 }]);
+    shared
+        .with(|career| {
+            car_lot::apply(career, &sales[0]).unwrap();
+            assert_eq!(career.cash(), cash + proceeds);
+            assert_eq!(career.stable.total_bounty(), bounty);
+            let saved = career.profile_bytes();
+            let back = Career::from_profile_bytes(&career.alias, &saved, career.data.clone()).unwrap();
+            assert!(back.stable.car_by_handle(8).is_none());
+            assert_eq!(back.cash(), cash + proceeds);
+            assert_eq!(back.settings.car_handle, 7);
+        })
+        .unwrap();
+    h.run(0, 2);
+    assert_car(&h, &cars[0], 7);
+    h.press(pad::RIGHT);
+    assert_car(&h, &cars[2], 9);
+    shared.clear();
 }

@@ -135,3 +135,68 @@ fn speed_camera_photo_continue_requests_the_checkpoint_once() {
     h.press(pad::ACCEPT);
     assert_eq!(h.commands.iter().filter(|command| **command == Command::AcceptTrapPhoto).count(), 1);
 }
+
+#[test]
+#[ignore = "requires installed finish picture textures, groups and language"]
+fn installed_race_presentation_drag_frames_keep_their_own_caption_and_prize() {
+    use crate::viewer::{PhotoKind, PhotoReport, RaceReport, photo_picture};
+    for (boss, cash, time_hash, cash_hash) in [
+        (false, 4500, 0xAB6A_AFDD, 0x3D17_73DD),
+        (false, 0, 0xAB6A_AFDD, 0x3D17_73DD),
+        (true, 0, 0x37BE_A03B, 0x9F4D_F5BB),
+    ] {
+        let kind = PhotoKind::Drag;
+        let photo = PhotoReport {
+            kind,
+            picture: photo_picture(Some("PHOTOFINISH_DRAG"), kind, boss),
+            time: 22.929,
+            speed: 65.0,
+            cash,
+            ..PhotoReport::sample()
+        };
+        let mut h = Harness::open(screen::PHOTO, Args::default()).unwrap();
+        h.settings.speed_units = crate::settings::SpeedUnits::Metric;
+        let mut env = Env { settings: &mut h.settings, changed: &mut h.changed, caps: test_caps::native(), mods: None };
+        let logic = crate::frontend::photo::PhotoLogic::for_race(photo, RaceReport::sample());
+        h.screens.open_with(screen::PHOTO, Box::new(logic), true, &mut env);
+        h.wait(4.0);
+        let tree = h.screens.trees().pop().unwrap();
+        let node = |hash| tree.nodes.iter().find(|n| n.name_hash == hash).unwrap();
+        let visible = |hash| node(hash).visible && node(hash).world_colour[3] != 0;
+        assert!(visible(time_hash));
+        assert!(!visible(if boss { 0xAB6A_AFDD } else { 0x37BE_A03B }));
+        let line = node(time_hash).text.as_deref().unwrap();
+        eprintln!("finish picture {:?} label {line:?} prize {:?}", photo.picture, node(cash_hash).text);
+        assert!(line.contains("22.92") && line.contains("234") && !line.contains("sec."), "{line}");
+        assert_eq!(visible(cash_hash), cash > 0);
+        if cash > 0 {
+            assert!(node(cash_hash).text.as_ref().unwrap().contains("4,500"));
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires installed race photo and standings packages"]
+fn installed_race_presentation_keeps_photos_and_shadows_below_the_letters() {
+    use crate::input::{Bindings, InputDevice};
+    let bindings = Bindings::default();
+    let mut h = Harness::open(screen::PHOTO, Args::default()).unwrap();
+    h.wait(4.0);
+    for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+        let photo = h.screens.presented_trees(&bindings, device).pop().unwrap();
+        let pos = |hash| photo.draw_order.iter().position(|&i| photo.nodes[i].name_hash == hash).unwrap();
+        for caption in [0xECAC_25A7, 0xAB6A_AFDD, 0x3D17_73DD] {
+            assert!(pos(0x286A_9CD4) < pos(caption), "{device:?} backdrop masks {caption:x}");
+        }
+    }
+    let mut h = Harness::open(screen::POST_RACE_RESULTS, Args::default()).unwrap();
+    h.wait(3.0);
+    let results = h.screens.presented_trees(&bindings, InputDevice::Xbox).pop().unwrap();
+    let pos = |guid| results.draw_order.iter().position(|&i| results.nodes[i].guid == guid).unwrap();
+    let caption = pos(0x000E_6910);
+    let shadow = pos(0x000F_A5B3);
+    let node = |i: usize| &results.nodes[results.draw_order[i]];
+    assert_eq!(node(caption).text, node(shadow).text);
+    assert!(node(caption).world_colour[0] > node(shadow).world_colour[0]);
+    assert!(shadow < caption, "the offset must not cover the page name");
+}

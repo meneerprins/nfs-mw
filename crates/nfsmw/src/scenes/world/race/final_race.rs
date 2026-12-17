@@ -22,7 +22,7 @@ use crate::scenes::world::{WorldScene, space};
 mod tests;
 
 /// The car the special setup gives the player: the E3 demo BMW, a stable car (`story-flow.md` section 2.2, F-14).
-const SPECIAL_CAR: &str = "e3_demo_bmw";
+const SPECIAL_CAR: &str = crate::career::FINAL_PRESET;
 /// Kilometres per hour in one metre per second.
 const KMH_PER_MPS: f32 = 3.6;
 /// The win counts a crossing of the win trigger's plane within this distance of its centre, metres. The spec gives the
@@ -122,7 +122,7 @@ pub(super) fn is_final_race(race: &Race) -> bool {
 
 impl WorldScene {
     /// The final race's run for `race`, from the install's markers. The car is the special one while the career has not
-    /// given it (settings bit 20, `story-flow.md` section 2.2; the bit is not set here).
+    /// given it (settings bit 20, `story-flow.md` section 2.2).
     pub(super) fn final_run_for(&self, race: &Race, place: Place) -> Result<FinalRun, String> {
         let data = self.gameplay.as_ref().ok_or("the race data could not be read from the install")?;
         let markers = data.final_race.clone().ok_or("the install has no markers for the final race")?;
@@ -136,17 +136,22 @@ impl WorldScene {
 
     /// Swaps the race's special car in, then puts it on the grid where the race set it. A car that cannot be loaded leaves
     /// the player's own car in place, and the race goes on with it.
-    pub(super) fn give_final_car(&mut self, renderer: &mut dyn blackbox_gfx::RenderBackend, car: &str, place: Place) {
-        let (name, model) = match crate::scenes::world::car_loader::load_named_car(&self.dir, car) {
-            Ok(loaded) => loaded,
+    pub(super) fn give_final_car(
+        &mut self,
+        renderer: &mut dyn blackbox_gfx::RenderBackend,
+        car: &str,
+        place: Place,
+        career: bool,
+    ) {
+        let levels = match self.drive_story_preset(renderer, car) {
+            Ok(levels) => levels,
             Err(why) => {
-                log::warn!("final race: the special car {car} is not given: {why:#}");
+                log::warn!("final race: cannot start the special car {car}: {why:#}");
                 return;
             }
         };
-        if let Err(why) = self.start_driving(renderer, name, model, None) {
-            log::warn!("final race: the special car {car} does not start: {why:#}");
-            return;
+        if career && self.career.handle.with(|c| crate::career::award_final_car(c, levels)) == Some(None) {
+            log::warn!("final race: the career garage could not take {car}");
         }
         if let Some(drive) = self.players.lead_mut() {
             drive.place_exactly(place.spawn, place.speed);
@@ -269,5 +274,7 @@ impl FinalEffects for WorldFinal<'_> {
 
     fn total_racer(&mut self) {
         log::info!("final race: the racer is totalled");
+        let place = self.world.players.lead().map(|drive| drive.position());
+        self.world.post_moment("totalled", place);
     }
 }

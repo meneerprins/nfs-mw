@@ -108,6 +108,8 @@ impl CarSim {
         let (a, b) = (self.vehicle.body_mut(), other.vehicle.body_mut());
         let body = BodyContact::from_geometry(contact, material_a.friction_with(&material_b));
         let response = resolve_bodies(a, b, &body, &hit_a, &hit_b, Separation::Mass)?;
+        self.memo.drag_crash |= !response.immobile[0] && damage_a.totals_drag_car(a);
+        other.memo.drag_crash |= !response.immobile[1] && damage_b.totals_drag_car(b);
         pair.delta_v = response.impulse_delta_v;
         self.pending_sound_contacts
             .push(crate::audio::CarContact { delta_v: response.notification_delta_v[0], ..sound });

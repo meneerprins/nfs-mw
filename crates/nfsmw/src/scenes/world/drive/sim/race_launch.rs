@@ -5,6 +5,39 @@ use blackbox_vehicle::LaunchConfig;
 use super::CarSim;
 
 impl CarSim {
+    pub(in crate::scenes::world::drive) fn render_engine_sample(&self) -> [f32; 3] {
+        let power = self.vehicle.powertrain();
+        [power.rpm_display(), power.throttle(), power.induction.boost]
+    }
+
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn drag_diagnostics(&self) -> String {
+        let p = self.vehicle.powertrain();
+        format!(
+            "rpm={} shift={:?} drag={:?} bonus={} heat={} optimal={} ratios={:?}",
+            p.rpm_display(),
+            p.shift_points().up,
+            p.drag_shifts(),
+            p.shift_boost(),
+            p.drag_heat(),
+            self.vehicle.spec().transmission.optimal_shift,
+            self.vehicle.spec().transmission.gear_ratio
+        )
+    }
+
+    pub(in crate::scenes::world) fn drag_shifts(&self) -> Option<(bool, u32)> {
+        self.vehicle.powertrain().drag_shifts()
+    }
+
+    /// The drag outcome holds both brakes while the body continues to coast through the shot.
+    pub(in crate::scenes::world) fn disable_for_drag_loss(&mut self, disabled: bool) {
+        self.vehicle.disabled = disabled;
+    }
+
+    pub(in crate::scenes::world) fn drag_blown(&self) -> bool {
+        self.vehicle.powertrain().drag_blown()
+    }
+
     /// Begins the authored roll from the car's staged, road-aligned pose.
     pub(in crate::scenes::world) fn roll_from_grid(&mut self, speed: f32) {
         let position = self.vehicle.position();
@@ -18,6 +51,7 @@ impl CarSim {
 
     /// Called after a human car is placed, including restarts and resets. AI stays unconfigured.
     pub(in crate::scenes::world::drive) fn configure_player_launch(&mut self, cancel_on_shift: bool) {
+        self.vehicle.set_drag_shifts(cancel_on_shift);
         self.vehicle.set_launch_config(Some(LaunchConfig {
             band_fraction: 0.25,
             redline_margin: 500.0,

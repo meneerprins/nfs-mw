@@ -52,7 +52,7 @@ impl Vehicle {
             slip_angle: self.body_slip,
             tuning: self.tunings.brakes,
         };
-        let nos_boost = self.powertrain.nos.boost;
+        let drive_boost = self.powertrain.nos.boost * self.powertrain.shift_boost();
         let h = self.tunings.handling;
         // A controls model's brake demand replaces the pedal split of a wheel (the balance slider is not applied on top of it).
         let demand = self.hook_memory.brake_demand;
@@ -78,7 +78,7 @@ impl Vehicle {
                 }
                 t.traction_boost *= self.yaw_control * (1.0 - self.drift.value) * (boost - 1.0) + 1.0;
             }
-            t.traction_boost *= nos_boost;
+            t.traction_boost *= drive_boost;
             if blown {
                 t.traction_boost *= crate::tires::BLOWN_TRACTION;
             }

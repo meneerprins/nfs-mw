@@ -47,3 +47,10 @@ host's inactive-mode policy; force methods independently ignore Frozen bodies.
 
 See [provenance](../provenance/shared-vehicle-phases.md). Arithmetic boundary
 replay and phase-order tests do not prove a complete original-game trajectory.
+
+### Computer-driven race opponents
+
+The race action chooses its speed target before the body moves. The opponent's pedal and steering
+feedback then reads the advanced body, before wheel forces are calculated. The terrain query and
+body contacts still use the common phases. See the [speed samples](ai-driver-speed-skill.md)
+and [control measurements](../provenance/ai-driver-control.md).

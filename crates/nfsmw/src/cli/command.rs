@@ -244,6 +244,9 @@ pub enum Command {
         /// With --drive: a scripted driver, e.g. "3:throttle=1;2:throttle=1,steer=0.4;1:brake=1".
         #[arg(long, value_name = "SCRIPT", hide = true, requires = "drive")]
         drive_script: Option<String>,
+        /// Skip the race intro so a scripted screenshot can start its countdown on the grid.
+        #[arg(long, hide = true, requires = "race")]
+        skip_cinematics: bool,
         #[command(flatten)]
         race_run: RaceRunArgs,
         #[command(flatten)]

@@ -11,6 +11,7 @@ mod clock;
 mod engine_switch;
 mod extra_options;
 mod grid;
+mod grid_motion;
 mod sabotage;
 pub(super) use car_detail::{DetailView, DrawOptions};
 mod bike_view;
@@ -41,7 +42,7 @@ mod presentation_tests;
 mod release;
 mod remote;
 mod render;
-mod reset_trail;
+pub(super) mod reset_trail;
 pub(crate) mod rider;
 mod rider_cam;
 mod rig;
@@ -165,7 +166,7 @@ pub struct Drive {
     /// Drag launches cancel their bonus when shifting; ordinary race launches pause its timer.
     launch_cancel_on_shift: bool,
     /// A physics-space point the car steers at by itself, ignoring the player's steering (the drag assist, `grid.rs`).
-    assist_aim: Option<glam::Vec3>,
+    assist_aim: Option<grid::SteeringAssist>,
     /// The speed the next placement gives the car, m/s (a rolling start); taken by the placement.
     pending_speed: f32,
     previous: CarPose,
@@ -173,6 +174,7 @@ pub struct Drive {
     /// The pose a NIS scene gives the car while it plays (`nis_pose.rs`); `None` draws the physics pose.
     nis_pose: Option<CarPose>,
     nis_body_tilt: glam::Quat,
+    grid_motion: Option<grid_motion::GridMotion>,
     /// The head lights a NIS scene sets (`ENISLights`), `None` for the player's own switch.
     nis_headlights: Option<bool>,
     /// Network prediction plus its smoothed correction; `None` draws the physics pose (`predict.rs`).
@@ -249,7 +251,7 @@ impl Drive {
             dark,
             time: self.lamp_time,
         };
-        let frame = self.render_pose().transform() * Mat4::from_quat(self.nis_body_tilt);
+        let frame = self.render_pose().transform() * Mat4::from_quat(self.body_tilt());
         (self.rig.lights().clone(), self.rig.flares().clone(), frame, state)
     }
 

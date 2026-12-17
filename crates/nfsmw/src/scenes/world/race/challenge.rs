@@ -208,6 +208,7 @@ impl WorldScene {
         }
         self.view = crate::scenes::world::View::Chase;
         let previous_traffic = self.traffic_manual;
+        self.flush_race_traffic();
         crate::scenes::world::ai::configure_pursuit_context(
             self,
             super::police_context::context_of(race, options.career),
@@ -232,6 +233,7 @@ impl WorldScene {
             heat_chase: None,
             previous_traffic,
             glue: Vec::new(),
+            adaptive_decided: false,
             catch_up: false,
             player_top_speed_rating: 1.0,
             demo_clock: 0.0,
@@ -282,7 +284,7 @@ impl WorldScene {
         if let Some(run) = challenge.final_run.as_mut()
             && let Some((car, place)) = run.take_car()
         {
-            self.give_final_car(renderer, car, place);
+            self.give_final_car(renderer, car, place, session.options.career);
         }
         if !challenge.began {
             let standing = self.players.lead().is_some_and(|d| d.has_sim() && d.waiting_for_road().is_none());
@@ -290,12 +292,17 @@ impl WorldScene {
                 return true;
             }
             challenge.began = true;
-            match crate::scenes::world::ai::start_event_pursuit(self, renderer, challenge.heat) {
+            let opening = session.origin.race.params.challenge_cops.as_ref();
+            match crate::scenes::world::ai::start_challenge_pursuit(self, renderer, challenge.heat, opening) {
                 Ok(line) => log::info!("race: {line}"),
                 Err(why) => {
                     log::warn!("race {}: the chase did not start: {why}", session.name);
                     return false;
                 }
+            }
+            if challenge.final_run.is_some() {
+                // The finale's empty intro hands the sound to the challenge camera at the start of the chase.
+                self.post_moment("fly_in_camera", None);
             }
             return true;
         }
@@ -349,7 +356,7 @@ impl WorldScene {
     /// The challenge is over: the career hears of a win, the chase is let go and the result shows.
     pub(super) fn finish_challenge(&mut self, session: &mut RaceSession, won: bool, secs: f32) {
         let place: u32 = if won { 1 } else { 2 };
-        session.result = Some(RaceResult { place, racers: 2, time: won.then_some(secs) });
+        session.result = Some(RaceResult { drag_loss: None, place, racers: 2, time: won.then_some(secs) });
         session.stage = Stage::Results { left: 3.0 };
         self.note_race_outcome(session);
         session.banner = Banner::default();

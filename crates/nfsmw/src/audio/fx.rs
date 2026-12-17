@@ -160,6 +160,6 @@ impl Audio {
         };
         let volume = ((sound.volumes[play.level] * 32768.0).round() as i32).clamp(0, 32767);
         car.impacts.collision(self, stitch, sound, *event, car.mixer.as_ref(), volume);
-        self.play_impact_sweetener(sound, event.magnitude, event.position, *view);
+        self.play_impact_sweetener(sound, event, *view);
     }
 }

@@ -23,9 +23,8 @@ pub(super) fn start_transition(audio: &mut Audio) {
         vec![crate::audio::WorldEffectAudio {
             effect: 0,
             zone: nfsmw_data::sound::CollisionZone::default(),
-            // At the listener (`race-presentation-followup.md`): the moment is not positioned, and its level
-            // follows the distance to its point.
-            position: view.camera_position,
+            // No place: the moment follows the player's car (`race-presentation-followup.md`).
+            position: glam::Vec3::ZERO,
             magnitude: 1.0,
             moment: Some(blackbox_attrib::vlt_hash("game_camera")),
         }],

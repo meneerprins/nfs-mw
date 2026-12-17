@@ -13,6 +13,7 @@ use glam::Vec3;
 use std::collections::HashMap;
 
 mod catalog;
+mod exhaust;
 mod fixtures;
 pub(super) mod lantern;
 mod light_bars;
@@ -149,7 +150,7 @@ impl WorldScene {
         lights.append(bars);
         let remaining = selection::remaining_slots(options.local_light_limit, lights.len());
         lights.extend(tail.drain(..).take(remaining));
-        renderer.set_local_lights(lights.as_slice());
+        // Submit once the frame has its actual player exhaust volumes (effects/world.rs).
         self.local_scratch = scratch;
     }
 

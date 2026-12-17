@@ -285,3 +285,31 @@ fn a_mark_carries_the_variant_and_heading_of_the_games_icon() {
     assert_eq!(variants, [expected[0], expected[1], expected[2], (MarkKind::Racer, 0), (MarkKind::Racer, 1)]);
     assert_eq!((marks[3].heading, marks[4].heading), (Some([0.0, 1.0]), None));
 }
+
+#[test]
+fn cameras_pin_to_the_rim_and_a_scoring_camera_replaces_the_gate() {
+    use super::icons::object;
+    use crate::hud::{RACE_CAMERA, RACE_POOL, RACE_SPEEDTRAP, SPEED_CAMERA};
+
+    let blip = |style| MapBlip { style, position: [50.0, 60.0], active: true, heading: None };
+    let mut hud = HudState { blips: vec![blip(SPEED_CAMERA), blip(RACE_SPEEDTRAP)], ..HudState::default() };
+    let free = marks(&hud);
+    assert_eq!(free.len(), 1);
+    assert!(free[0].kind.pinned());
+    assert_eq!(object(free[0].kind, free[0].variant).as_deref(), Some("SPEED_TRAP_CAM_0"));
+    hud.race_info = Some(RaceInfo {
+        kind: nfsmw_data::gameplay::RaceType::SpeedTrap,
+        next_gate: Some([50.0, 60.0, 1.0]),
+        gate: Some(1),
+        gates: 3,
+        remaining_m: None,
+        rival_gap: None,
+    });
+    hud.blips = (0..10).map(|_| blip(RACE_CAMERA)).collect();
+    let scoring = marks(&hud);
+    assert_eq!(scoring.len(), RACE_POOL);
+    for marker in scoring {
+        assert!(marker.kind.pinned());
+        assert_eq!(object(marker.kind, marker.variant).as_deref(), Some("SPEED_TRAP_RACE_CAM_0"));
+    }
+}

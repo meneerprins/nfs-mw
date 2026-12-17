@@ -2,7 +2,7 @@
 //! cuts holes in it for other cars and a visibility sweep that turns it into a steering target.
 //! Spec: `docs/specs/ai-road-nav-trail.md`.
 //!
-//! All the maths is planar: a 2D vector `(x, y)` is the `(x, z)` of physics space, as in the original.
+//! The corridor is planar, while closest approach is spatial. A 2D vector `(x, y)` is the `(x, z)` of physics space, as in the original.
 
 mod curvature;
 mod neighbours;

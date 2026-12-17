@@ -228,6 +228,21 @@ mod speed {
     }
 
     #[test]
+    fn straight_road_cap_is_finite_with_flat_or_declining_grip() {
+        for slope in [0.0, -0.01] {
+            assert_eq!(speed_limit_for(0.0, 1.0, slope, 80.0), 80.0);
+        }
+    }
+
+    #[test]
+    fn drag_preserves_more_low_skill_acceleration() {
+        let car = limits();
+        assert!((car.race_acceleration(10.0, 0.0, None, 0.0, true) - 8.2).abs() < 1e-5);
+        assert_eq!(car.race_acceleration(10.0, 0.0, None, 0.0, false), 6.5);
+        assert_eq!(car.race_acceleration(10.0, 1.0, None, 0.0, true), 10.0);
+    }
+
+    #[test]
     fn skilled_drivers_corner_faster() {
         let l = limits();
         let slow = potential_speed(&l, 0.02, 0.0, None);

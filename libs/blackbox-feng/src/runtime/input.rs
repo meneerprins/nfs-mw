@@ -65,6 +65,7 @@ fn released_message(bit: usize) -> u32 {
 /// The controller state the engine keeps between frames.
 #[derive(Clone, Debug, Default)]
 pub struct PadState {
+    controller: bool,
     now: u32,
     last: u32,
     /// Ticks each bit has been held.
@@ -117,6 +118,18 @@ impl PadState {
 }
 
 impl Runtime {
+    /// Choose the slower controller repeat cadence without changing the animation clock.
+    pub fn set_controller_repeat(&mut self, controller: bool) {
+        self.pad.controller = controller;
+    }
+
+    /// Keep the package's input messages, but leave the target and repeat policy to the host.
+    pub fn set_manual_navigation(&mut self, package: PackageId, manual: bool) {
+        if let Some(p) = self.running_mut(package) {
+            p.manual_navigation = manual;
+        }
+    }
+
     /// Sets the pad state for the next [`Runtime::update`]: a mask of [`pad`] bits.
     pub fn set_pad_mask(&mut self, mask: u32) {
         self.pad_next = mask;
@@ -288,8 +301,15 @@ impl Runtime {
             if !both_down {
                 continue;
             }
-            let repeat = if self.pad.fast & (1 << case) != 0 { FAST_REPEAT } else { FIRST_REPEAT };
-            let repeating = held_for >= repeat && !just_pressed;
+            let fast = self.pad.fast & (1 << case) != 0;
+            let repeat = match (self.pad.controller, fast) {
+                (true, false) => (self.ticks_per_second * 0.5).round().max(1.0) as u32,
+                (true, true) => (self.ticks_per_second * 0.2).round().max(1.0) as u32,
+                (false, false) => FIRST_REPEAT,
+                (false, true) => FAST_REPEAT,
+            };
+            let repeating =
+                held_for >= repeat && !just_pressed && !self.running(package).is_some_and(|p| p.manual_navigation);
             if !just_pressed && !repeating {
                 continue;
             }
@@ -321,7 +341,8 @@ impl Runtime {
             let no_nav = answer.is_some_and(|r| r.responses.iter().any(|x| x.kind == ResponseKind::Button(0x104)));
             (o.map_or(0, |o| o.flags), answer.map(|_| no_nav))
         };
-        let navigates = flags_of_button & flags::DONT_NAVIGATE == 0;
+        let navigates =
+            flags_of_button & flags::DONT_NAVIGATE == 0 && !self.running(package).is_some_and(|p| p.manual_navigation);
         let direction = case_direction(case);
         let new_button = match answers {
             Some(no_nav) => {

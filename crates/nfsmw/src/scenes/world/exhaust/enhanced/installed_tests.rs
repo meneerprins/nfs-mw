@@ -16,12 +16,14 @@ fn save(name: &str, image: &RgbaImage) {
     std::fs::create_dir_all(&dir).unwrap();
     let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();
     let mut encoder = png::Encoder::new(file, image.width, image.height);
+    encoder.set_compression(png::Compression::Fast);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header().unwrap().write_image_data(&image.rgba).unwrap();
 }
 
 fn capture(renderer: &mut Renderer, frame: &FrameParams, instances: &[Instance], layer: &EffectLayer) -> RgbaImage {
+    local_lights::Scratch::default().submit(renderer, &layer.flames);
     renderer.set_effects(layer);
     renderer.render(frame, instances).unwrap();
     renderer.read_output().unwrap().unwrap()
@@ -46,9 +48,10 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
         }
         None => (GameDir::open(&game).unwrap(), None, None),
     };
-    let size = match settings.is_some() {
-        true => (1920, 1080),
-        false => (1280, 720),
+    let size = match (std::env::var_os("NFSMW_EXHAUST_4K").is_some(), settings.is_some()) {
+        (true, _) => (3840, 2160),
+        (_, true) => (1920, 1080),
+        (_, false) => (1280, 720),
     };
     let aspect = size.0 as f32 / size.1 as f32;
     let api = match std::env::var("WGPU_BACKEND").as_deref() {
@@ -91,15 +94,25 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
         scene.set_rain(settings.always_rain, settings.rain_amount.amplitude());
     }
     scene.init(&mut renderer).unwrap();
-    let package = scene.garage.cars.iter().find(|c| c.folder == "BMWM3GTR").unwrap().performance.maximum();
-    scene
-        .apply_garage_selection(
-            &mut renderer,
-            Selection { car: "BMWM3GTR".into(), performance: package, ..Default::default() },
-        )
-        .unwrap();
+    let folder = std::env::var("NFSMW_EXHAUST_CAR").unwrap_or_else(|_| "BMWM3GTR".into());
+    let package = scene.garage.cars.iter().find(|c| c.folder == folder).unwrap().performance.maximum();
+    let mut selection = Selection { car: folder, performance: package, ..Default::default() };
+    if let Ok(kit) = std::env::var("NFSMW_EXHAUST_KIT") {
+        use nfsmw_data::car::customization::{Catalog, Category};
+        let catalog = Catalog::load(&dir, &selection.car).unwrap();
+        let body = Category::Body as usize;
+        let mut kits: Vec<_> = catalog.choices[body].iter().filter(|c| Some(c.hash) != catalog.stock[body]).collect();
+        kits.sort_by_key(|c| &c.label);
+        let choice = kits[kit.parse::<usize>().unwrap()];
+        eprintln!("{} body kit {}", selection.car, choice.label);
+        selection.parts.parts[body] = Some(choice.hash);
+    }
+    scene.apply_garage_selection(&mut renderer, selection).unwrap();
     scene.set_exhaust_flames(true);
     scene.tuning.enhanced_exhaust = true;
+    if std::env::var_os("NFSMW_EXHAUST_DEFAULTS").is_some() {
+        scene.tuning.exhaust_style = Default::default();
+    }
     if settings.is_none() {
         scene.tuning.motion_blur.enabled = false;
     }
@@ -157,6 +170,10 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
     scene.apply_garage_selection(&mut renderer, customized).unwrap();
     scene.upload_effects(&mut renderer);
 
+    if std::env::var_os("NFSMW_EXHAUST_WET").is_some() {
+        scene.wet_road.override_amount = Some(1.0);
+        scene.prepare_frame(&mut renderer, aspect);
+    }
     let (base, instances) = scene.frame(aspect);
     let instances = instances.to_vec();
     let pose = scene.players.lead().unwrap().pose();
@@ -170,11 +187,15 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
             let drive = scene.players.lead_mut().unwrap();
             drive.flames.set_enhanced(enhanced);
             let mut layer = EffectLayer::default();
-            drive.flames.geometry(eye, (target - eye).normalize(), &mut layer);
+            drive.flames.geometry_in_world(eye, (target - eye).normalize(), scene.residency.collision(), &mut layer);
             assert!(match enhanced {
                 true => !layer.flames.is_empty(),
                 false => !layer.textured.is_empty(),
             });
+            if enhanced {
+                let jets = layer.flames.iter().filter(|v| v.appearance.billow.is_none()).count();
+                eprintln!("{name} active jets: {jets}");
+            }
             let image = capture(&mut renderer, &frame, &instances, &layer);
             let changed = image
                 .rgba
@@ -202,20 +223,39 @@ fn installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames(
     if sequence {
         let drive = scene.players.lead_mut().unwrap();
         drive.flames.set_enhanced(true);
-        let car = exhaust::CarState {
+        let mut car = exhaust::CarState {
             to_world: pose.transform(),
             velocity: pose.transform().transform_vector3(Vec3::X * 60.0),
             gear: 3,
             throttle: 1.0,
+            exhaust_load: 1.0,
             nitrous: true,
         };
+        let dt = 1.0 / 60.0;
         for index in 0..120 {
-            drive.flames.step(1.0 / 60.0, &car);
+            car.nitrous = (15..78).contains(&index);
+            car.exhaust_load = f32::from(!(48..54).contains(&index));
+            car.gear = 3 + i32::from(index >= 48) + i32::from(index >= 94);
+            car.to_world = glam::Mat4::from_translation(car.velocity * (index as f32 * dt)) * pose.transform();
+            drive.flames.step(dt, &car);
+            drive.flames.advance_visual(dt, car.to_world);
+            drive.flames.set_render_pose(pose.transform());
             let mut layer = EffectLayer::default();
-            drive.flames.geometry(eye, (target - eye).normalize(), &mut layer);
+            drive.flames.geometry_in_world(eye, (target - eye).normalize(), scene.residency.collision(), &mut layer);
+            if !layer.streaks.is_empty() {
+                eprintln!("frame {index}: {} ember streaks", layer.streaks.len() / 6);
+            }
             let image = capture(&mut renderer, &frame, &instances, &layer);
             save(&format!("flow-{index:03}"), &image);
+            if index == 97 && !layer.streaks.is_empty() {
+                layer.streaks.clear();
+                layer.glows.clear();
+                let plain = capture(&mut renderer, &frame, &instances, &layer);
+                save("without-embers", &plain);
+            }
         }
+    }
+    if std::env::var_os("NFSMW_EXHAUST_DRIVE_SEQUENCE").is_some() {
         for index in 0..60 {
             scene.update(&mut renderer, &burning, 1.0 / 60.0);
             let (frame, instances) = scene.frame(aspect);

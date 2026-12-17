@@ -157,7 +157,8 @@ pub fn opponents_of(
                     false => character.min_performance,
                 },
                 car,
-                start: character.force_start,
+                // Extended fields repeat a character, but its marker belongs to one physical slot.
+                start: character.force_start.filter(|_| i < pool.len()),
             })
         })
         .collect()
@@ -174,14 +175,17 @@ pub fn stock_car(pool: &[String], race_key: u32, racer: usize) -> Option<&String
 }
 
 /// The catch-up offset as the driver applies it: a positive glue is scaled by `Table[0.33, 0.66, 1.0](base_skill)`, a
-/// negative one by `Table[1.0, 1.0, 0.66](base_skill)`, and both are halved in a speed-trap race
+/// negative one by `Table[1.0, 1.0, 0.66](base_skill)`, with a flat half scale replacing the tables in a speed-trap race
 /// (`docs/specs/ai-driver-speed-skill.md` section 8.2).
 pub fn scale_glue(glue: f32, base_skill: f32, speed_trap: bool) -> f32 {
+    if speed_trap {
+        return glue * 0.5;
+    }
     let table = if glue >= 0.0 { [0.33, 0.66, 1.0] } else { [1.0, 1.0, 0.66] };
     let at = base_skill.clamp(0.0, 1.0) * 2.0;
     let low = (at.floor() as usize).min(1);
     let scale = table[low] + (table[low + 1] - table[low]) * (at - low as f32);
-    glue * scale * if speed_trap { 0.5 } else { 1.0 }
+    glue * scale
 }
 
 /// Whether the race type is one this world can run today.

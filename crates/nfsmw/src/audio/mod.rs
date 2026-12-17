@@ -47,6 +47,7 @@ mod mixer;
 mod moment_stream;
 pub mod nis;
 pub mod oneshot;
+mod pause;
 mod pcm;
 mod plugin;
 mod preload;
@@ -58,6 +59,7 @@ mod scene_sound;
 mod silent;
 mod siren;
 mod speech;
+mod stream_levels;
 mod streams;
 mod thunder;
 mod trace;
@@ -95,6 +97,9 @@ struct Output {
     sfx: TrackHandle,
     world: TrackHandle,
     music: TrackHandle,
+    /// The songs and the pursuit music, inside `music`, each at its authored level (`stream_levels.rs`).
+    songs: TrackHandle,
+    pursuit_music: TrackHandle,
     music_filter: filter::CutoffHandle,
     engine: TrackHandle,
     /// The HUD's cues (`Group::Hud`).
@@ -117,9 +122,11 @@ pub struct Audio {
     /// The one moment stream the moment recordings share.
     moments: moment_stream::Stream,
     nis: nis::NisAudio,
+    stream_levels: stream_levels::Slot,
     dir: GameDir,
     volumes: Volumes,
     world_muted: bool,
+    race_paused: bool,
     movie_active: bool,
     /// The bytes of the banks read so far, by path under `SOUND/`.
     banks: HashMap<String, Arc<Vec<u8>>>,
@@ -235,9 +242,11 @@ impl Audio {
             thunder: thunder::Slot::default(),
             moments: moment_stream::Stream::default(),
             nis: nis::NisAudio::default(),
+            stream_levels: stream_levels::Slot::default(),
             dir,
             volumes,
             world_muted: false,
+            race_paused: false,
             movie_active: false,
             banks: HashMap::new(),
             module_banks: HashMap::new(),

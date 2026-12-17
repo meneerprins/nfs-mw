@@ -434,3 +434,14 @@ fn the_pursuit_ramp_without_a_tune_never_thins() {
     let d = dispatcher(vec![]);
     assert_eq!(d.keep_probability(), 1.0);
 }
+
+#[test]
+fn a_shared_number_belongs_to_the_event_its_sentence_is_for() {
+    let spin = || event(98, |e| e.name = "anytimeevents_collworld_spin".into());
+    let world = || event(98, |e| e.name = "anytimeevents_collisionworld".into());
+    for events in [vec![spin(), world()], vec![world(), spin()]] {
+        let d = dispatcher(events);
+        assert_eq!(d.event(98).unwrap().name, "anytimeevents_collisionworld");
+        assert_eq!(d.find("anytimeevents_collworld_spin").unwrap().id, 98, "its name still finds the number");
+    }
+}

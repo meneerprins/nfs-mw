@@ -23,3 +23,16 @@
 - **Implementation:** 2026-11-06, from the spec: `settings/game_moments.rs`, the Gameplay rows, `scenes/world/moment_cams*`.
 - **Checked:** unit tests of the rules, the jump prediction, both cameras and the director; an installed test plays the
   pursuit shot beside the gas station's cops. Not compared with a running original.
+
+## Drag wreck follow-up
+
+Rechecked the PC target test (0x479F20), the two-second car request (0x479D80), selection and update
+(0x479900, 0x479DE0) and the tracking mover (0x47DE30). The ordinary jump-camera option does not gate
+the destroyed car request. In two observed losses, the simulation multiplier stayed at 0.20 for the shot
+and then rose from 0.25, reaching about 0.61 at three real seconds. The car remained in motion. Only the
+local wreck path uses this camera here. No new camera or animation assets are required.
+
+A 4K run with a scripted player and traffic on a drag strip showed the empty free-roam gauges during
+the tracking shot. The original captured taxi impacts have no driving instruments in this interval.
+The director requested hiding correctly, but the world returned no state and the viewer supplied
+idle instruments. Explicit hidden telemetry is an integration rule for the remake.

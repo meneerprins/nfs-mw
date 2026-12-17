@@ -243,6 +243,15 @@ fn a_positive_glue_is_scaled_down_for_a_weak_driver_and_a_negative_one_for_a_str
 }
 
 #[test]
+fn speed_trap_scaling_replaces_both_skill_tables() {
+    for base in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        assert_eq!(scale_glue(-0.75, base, true), -0.375);
+        assert_eq!(scale_glue(0.5, base, true), 0.25);
+        assert_eq!(scale_glue(0.0, base, true), 0.0);
+    }
+}
+
+#[test]
 fn only_the_types_the_world_can_run_are_runnable() {
     assert!(runnable(Some(RaceType::Drag)));
     assert!(!runnable(Some(RaceType::CashGrab)));
@@ -317,4 +326,16 @@ fn every_install_course_can_be_finished_by_walking_through_its_gates() {
     }
     eprintln!("{ran} courses finished, {skipped} races without a course");
     assert!(ran > 200, "{ran}");
+}
+
+#[test]
+fn repeating_a_character_does_not_stack_extra_cars_on_its_start_marker() {
+    let mut d = data();
+    let marker = Placement { position: Vec3::Z * 109.0, heading_deg: 3.0 };
+    d.characters[0].force_start = Some(marker);
+    let options = RaceOptions { opponents: Some(6), ..Default::default() };
+    let opponents = opponents_of(&d, &race(vec![20]), &options, &|_| None);
+    assert_eq!(opponents.len(), 6);
+    assert_eq!(opponents[0].start, Some(marker));
+    assert!(opponents[1..].iter().all(|other| other.start.is_none()));
 }

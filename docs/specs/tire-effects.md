@@ -72,3 +72,15 @@ existing scripts and actual install collision; interactive checks verify depth,
 HUD separation, smoke expiry in free camera and reversible toggles. Resource
 geometry is rebuilt into reused CPU/GPU buffers, with no per-particle mesh or
 texture allocations.
+
+## Race grid and intro actors
+
+NIS cars move on scene time with the race physics stopped. Use the channel's burnout
+speed at the driven treads and the car's speed for locked treads. A cut is not motion.
+Use the normal tyre smoke slip ramp, the posed tread bottoms including suspension travel,
+and the surface orientation of the car. Advance the particle clock once per scene step.
+During the countdown the player already has full tyre physics. Add the staged rivals'
+loaded tyre contacts to the same smoke layer without drawing skid marks for them.
+Their wheel accumulators are independent. Retain the shared bound on particles and
+honour dry weather, smoke enable, quality and tint. After GO let the puffs decay.
+The smoke response to scripted slip uses the remake's existing ramp and emitter.

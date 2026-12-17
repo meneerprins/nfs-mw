@@ -8,7 +8,7 @@
 //! Accept opens it; key 2 (`PAD_BUTTON4`) opens the rival challenge when the button is on; Back leaves for the safe
 //! house menu. The rules are pure functions below, tested in `reputation_overview_tests.rs`.
 
-use blackbox_feng::ids::{PAD_BACK, PAD_BUTTON0, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
+use blackbox_feng::ids::{PAD_BACK, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP};
 use blackbox_feng::runtime::pad;
 use blackbox_feng::{ObjectRef, fe_hash_upper};
 use blackbox_text::label_hash;
@@ -62,8 +62,6 @@ const PORTRAIT_DOWN: u32 = 0xAF9D_73F2;
 /// Labels: the ticker's "Bounty:" and "Cash:".
 const LABEL_BOUNTY: u32 = 0xCE6B_99B1;
 const LABEL_CASH: u32 = 0x073B_79E0;
-/// The key 2 button: opens the rival challenge.
-const CHALLENGE_KEY: u32 = PAD_BUTTON0 + 4;
 
 /// The page opened at `bin` (the screens it opened come back here).
 pub fn open(cx: &mut Cx, bin: u8, from: Args) {
@@ -328,8 +326,12 @@ impl ScreenLogic for Overview {
     fn tick(&mut self, cx: &mut Cx, dt: f32) {
         self.vertical = cx.screen_list_look(ListScreen::Blacklist);
         // Back starts a package fade that clears the root's hidden bit. Keep a locked challenge hidden through exit.
-        if !self.challenge_available {
-            cx.hide(BUTTON_GROUP, true);
+        cx.hide(BUTTON_GROUP, !self.challenge_available);
+        if self.challenge_available {
+            // The authored pulse fades the label almost to black. Keep the action readable.
+            if let Some(label) = cx.guid(0x000f_6582) {
+                cx.rt.set_alpha(label, 255);
+            }
         }
         if !self.vertical {
             self.row.tick(cx, dt);
@@ -337,6 +339,9 @@ impl ScreenLogic for Overview {
     }
 
     fn footer(&self) -> Footer {
+        if self.challenge_available {
+            return Footer::RivalReady;
+        }
         if self.vertical {
             return Footer::Standard;
         }
@@ -362,7 +367,7 @@ impl ScreenLogic for Overview {
             .into_iter()
             .map(|(entry, enabled)| match entry {
                 Entry::Sheet(sheet) => MenuEntry::plain(text(sheet.label()), enabled),
-                Entry::Challenge => MenuEntry::plain(text(label_hash("RIVAL_CHALLENGE_ACTIVATED")), enabled),
+                Entry::Challenge => MenuEntry::plain(text(0x3bf2_cf8c), enabled),
             })
             .collect();
         let template = text(label_hash("TITLE_BLACKLIST_NUMBER"));
@@ -393,6 +398,9 @@ impl ScreenLogic for Overview {
 
     // The page has no focused button to answer an accept, so the pad press is the accept.
     fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
+        if bits & (pad::BUTTON0 << 4) != 0 && self.challenge_available {
+            return cx.press_sound(|cx| self.challenge(cx));
+        }
         if bits & pad::ACCEPT == 0 {
             return;
         }
@@ -474,7 +482,6 @@ impl ScreenLogic for Overview {
             PAD_DOWN => self.step_rival(cx, false),
             PAD_LEFT => self.step_sheet(cx, false),
             PAD_RIGHT => self.step_sheet(cx, true),
-            CHALLENGE_KEY => self.challenge(cx),
             EXIT_STARTED => self.row.leave(),
             PAD_BACK => self.back(cx),
             _ => {}

@@ -17,9 +17,13 @@ mod messages;
 #[cfg(test)]
 mod movie_gate_tests;
 mod photo;
+mod radar;
 #[cfg(test)]
 mod tests;
 pub use photo::{request_photo_finish, request_photo_transition};
+pub use radar::request_radar_click;
+#[cfg(test)]
+pub(crate) use radar::take as take_radar_click;
 
 use blackbox_feng::PackageId;
 use blackbox_feng::runtime::Outgoing;
@@ -81,6 +85,11 @@ pub fn request(message: u32) {
     if let Some(id) = trigger(message) {
         request_trigger(id);
     }
+}
+
+/// The engage HUD uses the same common cue for a zone entrance and an incoming message batch.
+pub(crate) fn request_engage() {
+    request_trigger(19);
 }
 
 /// Requests a trigger directly, for a sound the original's screen code plays by id (the original's routine: ids below 23 are
@@ -206,6 +215,10 @@ struct Running {
 #[derive(Default)]
 pub(super) struct MenuPlayer {
     active: Vec<Running>,
+    /// The radar detector's held click (`menu/radar.rs`).
+    radar: Option<radar::Click>,
+    detector_mix: Option<blackbox_mixmap::Mixer>,
+    radar_unavailable: bool,
     unavailable: HashSet<i32>,
     seed: u32,
 }
@@ -343,7 +356,11 @@ impl MenuPlayer {
         for id in take_hud() {
             self.start_in(audio, id, Group::Hud);
         }
+        if let Some(range) = radar::take() {
+            self.start_radar(audio, range);
+        }
         self.update(audio, dt);
+        self.update_radar(audio, dt);
     }
 }
 

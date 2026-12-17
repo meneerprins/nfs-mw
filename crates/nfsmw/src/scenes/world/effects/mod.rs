@@ -172,6 +172,23 @@ impl TireEffects {
         }
     }
 
+    pub(in crate::scenes::world) fn can_emit_smoke(&self) -> bool {
+        self.enabled[0] && !self.wet
+    }
+
+    /// The normal physics step or scene clock ages all puffs once, regardless of actor count.
+    pub(in crate::scenes::world) fn actor_smoke(
+        &mut self,
+        slot: usize,
+        contacts: [Option<Contact>; 4],
+        velocity: Vec3,
+        dt: f32,
+    ) {
+        if self.can_emit_smoke() && dt.is_finite() && dt > 0.0 && velocity.is_finite() {
+            self.smoke.emit_car(slot, contacts, velocity, dt);
+        }
+    }
+
     pub fn retain_sections(&mut self, loaded: impl Fn(u32) -> bool) {
         self.marks.retain_sections(loaded);
     }

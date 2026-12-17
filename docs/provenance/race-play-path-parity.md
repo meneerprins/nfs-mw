@@ -95,8 +95,8 @@ at (1634.50, 382.94), (1634.92, 380.12), (1635.14, 377.51) and (1634.18, 385.92)
 An unattended observation of the running original, supplied with the task, put
 the player and the three opponents at those points at the green light and had a
 car at the forced-start marker only before the cars were placed. The other
-standing-start intros end in rows about 3 m behind the start; the Blacklist boss
-intros and the rolling D-Day intro do not end in a grid. No executable code was
+standing-start intros end in rows about 3 m behind the start; the dedicated Blacklist character
+introductions and the rolling D-Day intro were not used for a standing grid. No executable code was
 read for this change.
 
 ## Opponent launch of `16.1.1` (2026-11-18)
@@ -139,3 +139,62 @@ lifted the lines near the gate. The other racers left that road only when the
 corner threw them wide and the off-path check put them on the course road. The
 barrier spec already has race routes avoid closed segments. No executable code
 was read and nothing about the original's routing is claimed.
+
+## Road slots outside the intro
+
+Read the PC race initialisation, road cursor initialisation and advancement, the save and restore of car
+poses at the end of the intro, and the marker override branch. The first four standing-start slots can be
+covered by the intro. In three six-opponent custom sprint recordings across two courses, the last three
+cars retained the road cursor layout. Checked against the first body samples at green. Walking the lane
+at the original marker offset reproduced each of the nine horizontal positions within 0.1 m. Snapping
+to the nearest lane centre introduced errors over one metre. The recorded player was in the front group
+in each run. These observations cannot establish the distribution of player slots.
+
+The PC selection function reads the requested character at its slot index. A demand for extra opponents
+does not wrap that index in the caller. The remake repeats characters to support its larger fields.
+An installed-data audit found that repeating a forced position placed three cars at the same spot in a
+six-opponent prologue layout. A separate custom sprint on a boss course left the player and three AI
+cars at the end of its alternate quick intro. The career scene has different staging.
+
+On the unmodified installed road and collision files, four generated layouts placed a rear car over a
+gap or just below the ground. Checking the opposite lateral offset on the same road, and using the late
+height test for an undershoot, are local safeguards. The original's response to a missing ground hit
+has not been observed on these courses.
+
+## Career rival handoff
+
+A PC 1.3 career recording with the large-address-aware patch
+(`bde12bdd158b7f861078ad4527f5a656f34c6068e4a2120f28044f92f0fa158c`)
+logged the intro requests and each car's pose at the master timer start.
+All five rival races at rank one used the standard two- or four-channel
+intro scenes. The second and third drag attempts repeated the first grid.
+The first player and rival ended side by side, including in the rear row
+of the four-channel scene. This agrees with the position save and restore
+steps of [the intro script](../specs/career-scripts-events.md) and the
+placement rule in [the route spec](../specs/ai-racers-route.md).
+The character introductions on other ranks are a separate family.
+No movement samples or other installed assets are embedded here.
+
+### Automatic recovery of a race car
+
+The PC component inventory includes ResetCar on the opponents as well as the human. The retail task at
+`006B07C0` updates the tilt timer, checks the zone and records a valid point or tests for an automatic reset.
+`006948B0` tests the missing wheel and the two projections against 0.5. `006A4580` requires a trail and
+tests elapsed time strictly above four seconds. The terrain-only branch is separate. `006A44F0` checks
+the latest point against four square metres and `006B08C0` takes the oldest entry. The automatic call
+bypasses the manual refusal while protected. See [the reset rules](../specs/vehicle-reset.md).
+
+In an installed custom race replay a physically simulated opponent hit a roadside object, stayed on its
+side with a world-up projection below 0.3 and continued to command reverse and first. The ordinary stuck
+controller can change gears without righting a car. The terrain snap, path refresh and control reset are
+host adaptations. The original encounter and the replay can have different impacts.
+
+### The BMW at the final pursuit
+
+The PC v1.3 special setup at `00605830` checks the epic pursuit attribute and career flag 20. It passes
+the BMW preset identity to the rival-car award operation and selects the returned career handle. The award
+operation at `005A41E0` sets that flag for this preset, reads the preset ride and makes a career record
+with the preset's equipment. This explains why a completed-career replay can keep a different car. That
+recording is evidence for replay only. The first handoff is established by the PC code and installed tables.
+The host defers setting the flag until the car can be loaded and added. It stores a reference to the installed
+preset for part expansion like the other career rewards.

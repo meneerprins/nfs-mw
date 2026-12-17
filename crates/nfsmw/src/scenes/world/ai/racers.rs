@@ -38,8 +38,8 @@ pub struct RacerSpawn {
     /// The player's car, for matching: its performance and its nitrous.
     pub player: Performance,
     pub player_nitrous: blackbox_driver::NitrousHardware,
-    /// `MinimumAIPerformance`.
-    pub bias: f32,
+    /// Match weights for top speed, grip and acceleration respectively.
+    pub bias: [f32; 3],
     pub base_skill: f32,
     /// The start speed, m/s (a rolling start).
     pub speed: f32,
@@ -97,7 +97,8 @@ impl TrafficWorld {
 
     /// Takes every racer out of the world.
     pub fn clear_racers(&mut self) {
-        self.cars.retain(|car| !car.is_racer());
+        self.cars.retain(|car| !car.is_racer() && !car.is_drag_traffic());
+        self.drag_traffic = Default::default();
     }
 
     /// Puts a racer on the grid. `false` when its model is not loaded or the ground or road is missing there.
@@ -119,7 +120,7 @@ impl TrafficWorld {
         let own = measured::ai_performance_of_spec(&model.physics.spec, model.physics.tire_integration);
         let nos = &model.physics.spec.nos;
         let own_nitrous = blackbox_driver::NitrousHardware { capacity: nos.nos_capacity, boost: nos.torque_boost };
-        let nitrous = blackbox_driver::NitrousLimits::matched(own_nitrous, &[spec.player_nitrous], spec.bias, false);
+        let nitrous = blackbox_driver::NitrousLimits::matched(own_nitrous, &[spec.player_nitrous], spec.bias[2], false);
         log::info!(
             "race: racer {} nitrous own {:.2} s x{:.2}, player {:.2} s x{:.2}: usable {:.3} boost {:.3} bottle {:.2}",
             spec.id,
@@ -174,6 +175,11 @@ impl TrafficWorld {
     /// The HUD state of the racer `id`'s car (split screen's second player).
     pub fn racer_hud(&self, id: usize) -> Option<crate::hud::HudState> {
         self.cars.iter().find(|car| car.racer_id() == Some(id)).map(AiCar::hud_state)
+    }
+
+    /// Physical and emulated racers provide their current body for the gate overlap test.
+    pub fn race_bodies(&self) -> impl Iterator<Item = (usize, &blackbox_vehicle::rigid_body::RigidBody, f32)> + '_ {
+        self.cars.iter().filter_map(|car| car.racer_id().map(|id| (id, car.race_body(), car.race_speed())))
     }
 
     /// The racers: index, place in physics space and speed.

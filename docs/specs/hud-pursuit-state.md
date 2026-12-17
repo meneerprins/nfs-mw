@@ -60,8 +60,11 @@ cycle starts when a target appears. When its elapsed time exceeds
 reset reveal to 0.3. Do not retain overshoot or replace this with a fixed
 units-per-second ramp: the original reveal ramp depends on HUD update rate.
 With no target, both masks reveal zero and the timer is unset; the stored
-reveal amount is retained until the next update/cycle. The detector click and
-speed-camera target selection remain unimplemented.
+reveal amount is retained until the next update/cycle. The detector
+clicks once at each restart of the timer, so it clicks faster as the target
+comes nearer (every 0.15 to 1.5 seconds), and not when the target first
+appears **[binary]**. The sound is in [frontend-audio](frontend-audio.md#cues-the-hud-plays).
+Speed-camera target selection remains unimplemented.
 
 ## Radar placement
 
@@ -83,7 +86,7 @@ their authored exit/hide scripts. Retain the mirror backing when the mirror is
 enabled. Free roam and actual cooldown restore the appropriate layout. An
 absent target hides the direction arrow and resets both LED mask widths to zero.
 An active pursuit suppresses the target even if a stale target arrives in the
-HUD feed. Detector sound and full view eligibility remain separate open issues.
+HUD feed. Full view eligibility remains a separate open issue.
 
 ## Signed busted/evade meter
 
@@ -133,3 +136,15 @@ cannot overwrite a newly calculated width or fixed edge for one frame.
 - Settled active meter/cooldown descendants present nonzero-area triangles;
   the outgoing group's descendants present no nonzero-area triangles after
   the authored scale-collapse transition.
+
+## Race and pursuit displays
+
+Select the board from the kind of event and play mode. An ordinary race
+uses its position, race clock and standings, even if a chase begins or the
+police lose sight of the player. Keep the pursuit timer, bounty row,
+cooldown meter, backup timer and milestone panel off that screen.
+This includes the opening career sprint with scripted police. In free roam
+and in a dedicated pursuit event the chase owns that space. The countdown,
+police radar, heat, separate arrest meter and pursuit simulation are independent.
+A race ending or restarting must not leave the previous board visible under
+the radar's parent group. See the [context evidence](../provenance/ai-pursuit-context.md).

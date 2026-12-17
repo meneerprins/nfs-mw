@@ -62,20 +62,21 @@ impl TrafficWorld {
         if !dt.is_finite() || dt <= 0.0 {
             return;
         }
-        self.begin_step_with_delta(dt, focus, collision, props, surfaces);
+        self.begin_step_with_delta(dt, focus, collision, props, surfaces, None);
         self.finish_bodies(collision, props, surfaces);
         self.resolve_articulations();
         self.complete_step(collision, props, surfaces);
     }
 
     /// Think once and integrate all bodies before the world resolves shared pairs.
-    pub fn begin_step_with_delta(
+    pub(in crate::scenes::world) fn begin_step_with_delta(
         &mut self,
         dt: f32,
         focus: Focus,
         collision: &CollisionWorld,
         props: &mut PropWorld,
         surfaces: &SurfaceTable,
+        terrain: Option<super::super::residency::RaceTerrain<'_>>,
     ) {
         if !dt.is_finite() || dt <= 0.0 {
             return;
@@ -182,7 +183,7 @@ impl TrafficWorld {
             let ready = collision.resident_near(car.physics_position().to_array(), 30.0) != Some(false);
             car.set_sight_active(ready);
             // A racer off the loaded world does not wait for it: its stand-in drives on (`car/stand_in.rs`).
-            if car.update_stand_in(ready, &WorldGround { collision, surfaces }) {
+            if car.update_stand_in(ready, &WorldGround { collision, surfaces }, terrain) {
                 car.stand_in_step(&mut ctx, collision);
                 starts.push(None);
                 continue;
@@ -256,7 +257,7 @@ impl TrafficWorld {
         }
         let finishing = self.warmup_left > 0.0 && self.warmup_left <= self.step_delta;
         self.warmup_left = (self.warmup_left - self.step_delta).max(0.0);
-        self.update_pursuit(self.step_delta, focus, collision, surfaces);
+        self.tick_pursuit(self.step_delta, focus, collision, surfaces);
         self.apply_breakers_to_helicopter();
         self.log_timer += self.step_delta;
         if self.log_timer >= 5.0 && log::log_enabled!(log::Level::Debug) {

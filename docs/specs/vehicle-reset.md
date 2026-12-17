@@ -69,3 +69,16 @@ roof stayed there, and a jump was seen.
 
 Tests: `drive::reset_trail` (the trail, the flip timer and the blink), `drive_input::reset_snap_tests`, and
 `drive::placement::tests::installed_player_reset_collision_grace_requires_a_successful_replacement`.
+
+## Physical race opponents
+
+Computer-driven racers record the same four grounded positions as the lead car. A reset requires a missing wheel contact,
+an up axis below 0.5 against both world up and the supporting surface normal, and more than four uninterrupted simulation
+seconds in that condition. The surface test applies to the lead car too, so a car banking with a steep road can stay on
+course. The rider exception still applies. Ordinary loss of speed and airborne time alone cannot cause a reset.
+
+A successful reset puts an opponent at rest on its oldest valid spot, grants collision grace, clears its reverse request
+and asks for a fresh path towards the same gate. Preserve progress, equipment and race identity. Use the existing road
+surface search and face the direction most consistent with the recorded heading. Use the remembered point when a snap
+fails. This approximates the original lane and barrier checks. Never reuse the trail across an unloaded part of the world.
+The reference for these rules is in [the race path notes](../provenance/race-play-path-parity.md).

@@ -20,6 +20,11 @@ pub(in crate::scenes::world) struct StepStart {
 }
 
 impl StepStart {
+    /// Set a computer driver's pedals and steering once body advance has updated its speed.
+    pub(in crate::scenes::world) fn set_driver_controls(&mut self, input: &DriveInput) {
+        self.input = input.to_vehicle();
+    }
+
     /// Whether the step has a collision world, so the body's terrain caches prepare the wheels' ground.
     pub(super) fn prepared(&self) -> bool {
         self.terrain.is_some()
@@ -79,6 +84,7 @@ impl CarSim {
         self.step_delta = dt;
         self.pull_bike();
         self.pending_body_impact = Impact::default();
+        self.memo.drag_crash = false;
         self.reset_collision.advance(dt);
         // Taken before explosions: they can wake a sleeping body. Body begin refreshes this captured query.
         let terrain = has_world.then(|| self.terrain_query());
@@ -132,6 +138,7 @@ impl CarSim {
                 impact.impulse = impact.impulse.max(objects.impulse);
                 impact.contacts.extend(objects.contacts);
                 impact.damage.splice(0..0, objects.damage);
+                impact.drag_crash |= objects.drag_crash;
                 impact.sounds.extend(objects.sounds);
                 impact.effects.extend(objects.effects);
                 impact

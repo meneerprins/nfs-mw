@@ -156,6 +156,8 @@ by its name hash. [package] = the object exists in the package; [exe] = the form
 | Style | Pool (objects, in order) | Evidence |
 |---|---|---|
 | race start, per type: sprint, drag, circuit, knockout, tollbooth, speedtrap | `MMICON_SPRINT_0..7`, `MMICON_DRAG_0..7`, `MMICON_CIRCUIT_0..7`, `MMICON_KNOCKOUT_0..7`, `MMICON_TOLLBOOTH_0..7`, `MMICON_SPEEDTRAP_0..7` | [package] 8 each; [exe] `MMICON_SPRINT_%d` at `008a0280` |
+| speed camera in free roam | `SPEED_TRAP_CAM_0..7` | [package, PC] type 13, active career targets |
+| scoring camera in a race | `SPEED_TRAP_RACE_CAM_0..7` | [package, PC] type 14, unscored targets |
 | auto shop | `SHOP_0..7` (texture `Minimap_Icon_Chop_Shop.tga`) | [package] 8 objects, one per shop zone. No `SHOP_%d` format string in `speed.exe` (Ghidra finds only `EN_Chopshop_*` and `customshop`), so the name is the hash match only |
 | safe house | `SAFEHOUSEINDICATOR_0..3` (texture `Safehouse_Icon.tga`) | [package] 4 objects; [exe] `SAFEHOUSEINDICATOR_%d` at `008a01ec` |
 
@@ -192,8 +194,12 @@ active. They hide while a race runs and, in the career, for a race the Blacklist
 
 **Race blips in a race (in place).** While a race runs the world adds the player's next gate as a `checkpoint` blip
 (`MMICON_CHECKPOINT`, active), one `racer` blip per opponent still running (`MMICON_AIRACER_0..7`, with the car's
-heading; an opponent that is not simulated has none), and, in a speed-trap race, a `race_speedtrap` blip at each trap
-sphere (`scenes/world/race/blips.rs`). `MMICON_ROADBLOCK_%d` is **not** an object of `HUD_SingleRace.fng`: the
+heading when simulated). A speed-trap race replaces the gate with `race_camera` blips for the
+player's remaining traps (`scenes/world/race/blips.rs`). The two camera pools share the usual
+rim and distance fade, and take the nearest eight targets in the road plane. The `race_speedtrap`
+pool belongs to event entrances. It stays zone gated.
+
+`MMICON_ROADBLOCK_%d` is **not** an object of `HUD_SingleRace.fng`: the
 executable builds it in the world map's code (`0x00531350`) and `WorldMapMain.fng` has `MMICON_ROADBLOCK_0` and `_1`
 (`docs/provenance/race-mode.md` section 5), so the in-game minimap has no roadblock icon. The world map draws it: the traffic reports each standing roadblock as a `roadblock` blip (`MapBlip` style `ROADBLOCK`, cleared with the chase's spikes), `WorldMapMain.fng`'s five `MMICON_ROADBLOCK_%d` objects are its pool, and a third tab, `Pursuit`, lists them, tinted `0xffffed00` **[exe]** (`FUN_00530df0`). The cops are not on that tab: their world map pool is not mapped **[unconfirmed]**. An interior's icon does not turn, and its index is not tied to its zone
 (`docs/formats/gameplay-races.md` section 7), so blips take the pool's objects in order.

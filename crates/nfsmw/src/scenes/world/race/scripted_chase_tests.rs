@@ -261,3 +261,65 @@ fn the_two_d_day_races_run_their_own_scripts() {
     assert_eq!(script_of("16.1.0"), Some(OPENING_SCRIPT), "the opening race's call ends it");
     assert_eq!(script_of("16.2.2"), None);
 }
+
+/// The world's sounds without a recording's bank of their own: the chase's engine failure reaches the moment stream once
+/// and without a place, and driving into a shop plays the entry cue once (`docs/specs/frontend-audio.md`).
+#[test]
+#[ignore = "needs installed cars, roads and world collision (set NFSMW_GAME_DIR)"]
+fn installed_world_sends_the_engine_failure_and_the_entry_cue() {
+    use crate::app::test_backend::NullBackend;
+    use crate::audio::menu::take as take_cues;
+    use crate::input::ActionState;
+    use crate::scenes::world::drive::STEP;
+    use crate::scenes::world::entry_zones::{EntryZones, Zone as EntryZone, ZoneKind};
+    use crate::scenes::world::{DriveOptions, Options};
+    use crate::viewer::Scene;
+    let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
+    let options = Options {
+        at: Some([2151.0, 1399.0]),
+        height: 40.0,
+        heading: 45.0,
+        pitch: -20.0,
+        fog_distance: 1500.0,
+        wait_for_load: true,
+        drive: Some(DriveOptions { car: "CARRERAGT".into(), script: None }),
+    };
+    let mut scene = WorldScene::open(&dir, options).unwrap();
+    let mut renderer = NullBackend::new(crate::settings::test_caps::native());
+    scene.init(&mut renderer).unwrap();
+    let input = ActionState::default();
+    let ready = (0..20_000).any(|_| {
+        scene.update(&mut renderer, &input, STEP);
+        scene.ready()
+    });
+    assert!(ready, "the installed world loads");
+    scene.entry.zones = EntryZones::default();
+    let mut frames = |scene: &mut WorldScene| {
+        take_cues();
+        (0..60).for_each(|_| scene.update(&mut renderer, &input, STEP));
+        take_cues()
+    };
+    frames(&mut scene);
+    scene.take_world_effect_audio();
+
+    scene.apply_chase_event(ChaseEvent::SabotageEngine { level: SABOTAGE_LEVEL });
+    let moments: Vec<_> = scene.take_world_effect_audio().iter().map(|sound| (sound.moment, sound.position)).collect();
+    assert_eq!(moments, [(Some(blackbox_attrib::vlt_hash("engine_breakdown")), Vec3::ZERO)]);
+    frames(&mut scene);
+    assert!(scene.take_world_effect_audio().iter().all(|sound| sound.moment.is_none()), "sent once");
+
+    let centre = scene.players.lead().expect("the player's car").position();
+    let shop = EntryZone {
+        kind: ZoneKind::SafeHouse,
+        race_type: None,
+        name: "test".into(),
+        centre,
+        radius: 30.0,
+        respawn: None,
+    };
+    scene.entry.zones = EntryZones { zones: vec![shop], ..EntryZones::default() };
+    assert_eq!(frames(&mut scene), [19], "one cue on the way in");
+    assert!(frames(&mut scene).is_empty(), "none while the car stays");
+    scene.entry.zones = EntryZones::default();
+    assert!(frames(&mut scene).is_empty(), "none on the way out");
+}

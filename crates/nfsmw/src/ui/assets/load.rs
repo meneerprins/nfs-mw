@@ -120,8 +120,9 @@ pub(super) fn rivals_and_tips(dir: &GameDir) -> Textures {
         })
         .collect();
     let mut textures = wanted_into(dir, RIVALS_FILE, true, |hash| rivals.contains(&hash));
-    // Only the tips' pictures are decoded: the pack holds 278 other textures.
-    let pictures: HashSet<u32> = tips::TIPS.iter().map(|key| fe_hash_upper(&tips::picture_name(key))).collect();
+    // The full-screen drag gauge uses the dynamic scale faces in the same pack as the tips.
+    let mut pictures: HashSet<u32> = tips::TIPS.iter().map(|key| fe_hash_upper(&tips::picture_name(key))).collect();
+    pictures.extend([7000, 8000, 9000, 10000].map(|rpm| fe_hash_upper(&format!("DRAG_RPM_{rpm}_LINES"))));
     merge(&mut textures, wanted_into(dir, TIPS_FILE, true, |hash| pictures.contains(&hash)));
     textures
 }

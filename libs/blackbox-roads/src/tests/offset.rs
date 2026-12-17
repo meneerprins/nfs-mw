@@ -95,3 +95,22 @@ fn selectable_offset_uses_the_heading_end_profile_on_a_taper() {
     assert!((correction - 0.75).abs() < 1e-4);
     assert!((nav.position.x - 4.0).abs() < 1e-4);
 }
+
+#[test]
+fn traffic_spawn_uses_the_destination_lane_offset_at_both_ends() {
+    let mut net = straight_road();
+    let mut end = net.profiles[0].clone();
+    end.zones[3].offset = 3.5;
+    end.zones[4].kind = crate::zone::SHOULDER;
+    net.profiles.push(end);
+    net.nodes[1].profile = 1;
+    let mut nav = RoadNav::traffic();
+    nav.place(&net, 0, 1, 4, 0.25);
+    assert_eq!(RoadNav::spawn_lanes(&net, 0, 1), [3]);
+    assert!(nav.can_traffic_spawn(&net, &mut SplitMix(1)));
+    assert_eq!(nav.lane, 3);
+    assert!((nav.position.x - 3.5).abs() < 1e-4);
+    assert!((nav.lane_line().start().x - 3.5).abs() < 1e-4);
+    assert!((nav.lane_line().end().x - 3.5).abs() < 1e-4);
+    assert_eq!(RoadNav::spawn_lanes(&net, 0, 0).len(), 2);
+}

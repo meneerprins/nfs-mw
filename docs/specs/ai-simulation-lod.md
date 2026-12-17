@@ -135,12 +135,26 @@ When the car returns to the world (or is disabled while the mode is on), [decomp
 
 ### 3.4 `IsOffWorld`
 
-Its body is not in the sources. Every use is consistent with "the car is outside the part of the world that is
-loaded (no collision data under it)": the stand-in reads the ground height only when the car is *not* off world;
-traffic that is off world is despawned; cops that are off world are removed; and off world is what flips racers
-into the stand-in **[unconfirmed]**. It is not a camera-distance test. How far from the player the world is loaded
-is a streaming matter ([visible-sections.md](visible-sections.md)). A rewrite should define it as "no collision
-section loaded at the car's position".
+The PC reads a per-vehicle flag **[exe]**. Its simulation task updates the flag
+from contact information or, on the alternate path, a collision height query.
+Lack of a valid surface puts the racer off world. **[PC live]** In a two-lap
+custom circuit the simulation mode changed one or two 60 Hz ticks after the
+flag changed. A distant field can switch in and out repeatedly, even on an
+otherwise uninterrupted lap.
+
+**[ours]** Use local collision residency as the availability signal. In solo races,
+also check that the road underneath is part of the current zone's normal loading
+set. The rewrite can keep additional off-camera packs for shadows and traffic.
+Their presence must not keep a distant opponent in full simulation. Probe the
+supporting drivable face near the car, keeping bridges separate. A missing hit
+over a jump or a pack outside the map's zone table does not override normal
+collision readiness. Dynamic maps and network sessions keep their own residency
+rules. While the
+car cannot use full physics, immediately carry its speed into the stand-in.
+Waiting for the edge to settle left the body frozen for up to 0.25 s at a time.
+When coverage returns, require an actual supporting collision face before
+giving the car back to the full simulation. The residency check is not an
+exact reproduction of the PC contact tests.
 
 ## 4. Update rates
 
@@ -271,16 +285,15 @@ on the road with the speed it had. Cops and traffic are dropped instead of being
 - Count traffic world-test rate: set a hidden counter in the world query; a traffic car at 1 m/s should test
   every 4th tick, at 10 m/s every 2nd.
 - Park a racer with the handbrake: confirm the chassis damps to rest at the thresholds of section 6.
-- Spawn tests: fill the 10-car budget and verify no new traffic until a car drops out.
+- Spawn tests should include the racers in the normal 20-vehicle pool. See [race traffic](traffic-race-population.md).
 
 ## 10. Open questions
 
-1. `IsOffWorld` and `SetPhysicsMode` bodies (empty `PVehicle.cpp`); whether emulated mode freezes the rigid body.
+1. The PC off-world transitions are known. Check how the body and its contact history resume after each transition.
 2. Which behaviour class and which task order the spawn code assigns (`PhysicsObject.cpp`, `Behavior.cpp` empty).
 3. The speed of the camera distance factor `mCameras[0].w` (set 1 when a view exists).
-4. Whether any shipped content ever spawns racers or traffic far enough to use the stand-in for long; the data
-   suggests the stand-in matters mostly in race events whose route leaves the streamed area.
-5. The relation between the 10-car traffic cap and `Sim::MaxVehicles` 30 (header comment doubts the value).
+4. How the duration of off-world intervals changes with the two versions' different streaming footprints.
+5. How the vehicle budget changes with different police populations and other special vehicle types.
 
 ## 11. Rust implementation notes
 

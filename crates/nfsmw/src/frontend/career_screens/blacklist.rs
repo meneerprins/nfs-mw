@@ -16,6 +16,7 @@
 
 use blackbox_feng::fe_hash_upper;
 use blackbox_feng::ids::{PAD_ACCEPT, PAD_BACK, PAD_LEFT, PAD_RIGHT};
+use blackbox_feng::runtime::pad;
 use blackbox_text::label_hash;
 use nfsmw_career::blacklist::{BinRecord, BinState, Blacklist, Counters, rival_gate_open};
 use nfsmw_career::settings::{FIRST_RIVAL_STAGE, Flags};
@@ -24,7 +25,7 @@ use super::{RIVAL_CONTENT_START, RIVAL_LIST_READY, RIVAL_OPENED_CAREER, RIVAL_OP
 use crate::career::CareerHandle;
 use crate::frontend::disabled;
 use crate::frontend::ids::screen;
-use crate::frontend::logic::{Args, Command, Cx, ListScreen, Pick, ScreenLogic};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ListScreen, Pick, ScreenLogic};
 use crate::i18n::fmt::grouped;
 use crate::ui::theme::{DEFAULT_ASPECT, MenuEntry, MenuList, MenuStyle, MenuValue, RivalInfo, RivalStatus};
 use crate::ui::{Text, UiAssets};
@@ -33,8 +34,10 @@ use crate::ui::{Text, UiAssets};
 mod bio;
 use bio::BioLogic;
 
+#[path = "blacklist_legs.rs"]
+mod legs;
 #[path = "blacklist_media.rs"]
-mod media;
+pub(super) mod media;
 
 /// Objects of `SafeHouseRivalChallenge.fng` by name hash. The title group holds the rank ("blacklist %d"), the name group
 /// the rival's name, the bounty group the bounty needed, and the defeated group the stamp of a beaten rival.
@@ -64,8 +67,7 @@ pub enum RivalState {
     Beaten,
 }
 
-/// What the challenge screen shows for one rival. The races and challenges lines are not drawn yet (their objects are
-/// not identified in the package dump), so those fields are only read by the tests.
+/// The rival summary. The challenge legs come from the selected bin separately.
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RivalRow {
@@ -265,6 +267,8 @@ impl ChallengeLogic {
 
     fn fill(&self, cx: &mut Cx) {
         let Some(row) = self.selected_row() else { return };
+        media::bind(cx, row.bin);
+        legs::bind(cx, row.bin);
         if let Some(title) = rank_title(row.bin) {
             cx.text_group(CHALLENGE_TITLE, &title);
         }
@@ -272,12 +276,15 @@ impl ChallengeLogic {
         cx.text_group(CHALLENGE_BOUNTY, &grouped(i64::from(row.bounty_needed)));
         cx.hide(CHALLENGE_DEFEATED, row.state != RivalState::Beaten);
         if let Some(text) = cx.guid(CHALLENGE_TEXT) {
-            let alpha = if row.button_active { 255 } else { disabled::TEXT_ALPHA };
+            let alpha = if row.button_active && !self.args.sequence { 255 } else { disabled::TEXT_ALPHA };
             cx.rt.set_alpha(text, alpha);
         }
     }
 
     fn step(&mut self, cx: &mut Cx, right: bool) {
+        if self.overview {
+            return;
+        }
         self.selected = step_bin(self.selected, right);
         self.fill(cx);
     }
@@ -285,10 +292,13 @@ impl ChallengeLogic {
     /// Accept on the challenge button starts the rival's boss race, when the button is on. Accept anywhere else is
     /// Continue, which leaves like Back.
     fn accept(&self, cx: &mut Cx) {
-        if self.vertical {
+        if self.args.sequence {
+            return self.back(cx);
+        }
+        if self.vertical && !self.overview {
             return self.view_rival(cx);
         }
-        if !is_focused(cx, CHALLENGE_HOLDER) {
+        if !self.overview && !is_focused(cx, CHALLENGE_HOLDER) {
             return self.back(cx);
         }
         let Some(command) = self.selected_row().and_then(challenge_command) else { return };
@@ -297,8 +307,16 @@ impl ChallengeLogic {
 }
 
 impl ScreenLogic for ChallengeLogic {
+    fn footer(&self) -> Footer {
+        match (self.args.sequence, self.overview) {
+            (true, _) => Footer::RivalResult,
+            (false, true) => Footer::BackAccept,
+            _ => Footer::Standard,
+        }
+    }
+
     fn start(&mut self, cx: &mut Cx) {
-        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        self.vertical = !self.args.sequence && !self.overview && cx.screen_list_look(ListScreen::Blacklist);
         post_opening(cx, &[RIVAL_OPENED_CAREER, RIVAL_LIST_READY, RIVAL_CONTENT_START]);
         if let Some(bin) = current_bin() {
             self.selected = start_bin(bin);
@@ -310,7 +328,7 @@ impl ScreenLogic for ChallengeLogic {
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
-        self.vertical = cx.screen_list_look(ListScreen::Blacklist);
+        self.vertical = !self.args.sequence && !self.overview && cx.screen_list_look(ListScreen::Blacklist);
     }
 
     fn vertical(&self) -> bool {
@@ -345,6 +363,12 @@ impl ScreenLogic for ChallengeLogic {
     }
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
+        if self.args.sequence {
+            if matches!(pick, Pick::Press(..)) {
+                self.back(cx);
+            }
+            return;
+        }
         let Some(picked) = career_rows().get(row).map(|row| row.bin) else { return };
         if self.selected != picked {
             self.selected = picked;
@@ -356,11 +380,18 @@ impl ScreenLogic for ChallengeLogic {
         }
     }
 
+    // The installed Continue holder can consume Accept without sending a PAD_ACCEPT message.
+    fn pad_pressed(&mut self, cx: &mut Cx, bits: u32) {
+        if bits & pad::ACCEPT != 0 {
+            cx.press_sound(|cx| self.accept(cx));
+        }
+    }
+
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
+            PAD_LEFT | PAD_RIGHT if self.args.sequence => {}
             PAD_LEFT => self.step(cx, false),
             PAD_RIGHT => self.step(cx, true),
-            PAD_ACCEPT => self.accept(cx),
             PAD_BACK => self.back(cx),
             _ => {}
         }

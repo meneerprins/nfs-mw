@@ -18,6 +18,7 @@ mod lighting;
 mod materials;
 mod named_lights;
 mod population;
+mod race_replay;
 mod release;
 mod road_reflection;
 mod scenarios;

@@ -9,6 +9,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use blackbox_feng::package::Package;
+use blackbox_feng::runtime::Outgoing;
 use blackbox_feng::{PackageId, Runtime};
 
 /// The card's package name.
@@ -27,6 +28,16 @@ static DRAWN: AtomicBool = AtomicBool::new(false);
 /// Whether the HUD draws the message card from the install's package; the world draws its text stand-in otherwise.
 pub fn message_card_drawn() -> bool {
     DRAWN.load(Ordering::Relaxed)
+}
+
+/// Plays the cues the HUD's packages posted since the last frame (the card's opening sound), and drops their other
+/// messages: no screen logic listens to them.
+pub(super) fn play_posts(runtime: &mut Runtime) {
+    for event in runtime.take_outgoing() {
+        if let Outgoing::Sound { message, authored: true, .. } = event {
+            crate::audio::menu::request(message);
+        }
+    }
 }
 
 /// The card's package, and its id in the runtime while it is up.
@@ -87,5 +98,25 @@ mod tests {
         assert_eq!((start + first.length + second.length) as f32, CARD_TICKS);
         let string = text.string.as_ref().map(|s| s.text.clone()).unwrap_or_default();
         assert_eq!(string, CARD_TEXT, "the package's own text");
+    }
+
+    /// The card's opening sound reaches the menu sounds once each time the card opens.
+    #[test]
+    #[ignore = "needs the game (set NFSMW_GAME_DIR)"]
+    fn the_installed_card_opens_with_its_cue() {
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("set NFSMW_GAME_DIR")).unwrap();
+        let catalog = crate::ui::Catalog::load(&dir, &crate::ui::SCREEN_FILES);
+        let mut card = MessageCard::new(catalog.find(CARD_PACKAGE).expect("SixDaysLater.fng").clone());
+        let mut runtime = Runtime::new();
+        crate::audio::menu::take();
+        for _ in 0..2 {
+            card.set_shown(&mut runtime, true);
+            for _ in 0..330 {
+                runtime.update(1.0 / 60.0);
+                play_posts(&mut runtime);
+            }
+            assert_eq!(crate::audio::menu::take(), [14]);
+            card.set_shown(&mut runtime, false);
+        }
     }
 }

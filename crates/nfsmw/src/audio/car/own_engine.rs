@@ -18,6 +18,7 @@ use kira::sound::static_sound::StaticSoundHandle;
 use kira::{PlaybackRate, Tween};
 use nfsmw_data::car::mods::{EngineLayer, EngineSound, LayerKind};
 
+use crate::audio::stream_levels::MONO_CENTRE;
 use crate::audio::volume::decibels;
 use crate::audio::{Audio, EngineHandle, EngineMix, EngineVoice, Group, pcm};
 
@@ -115,7 +116,7 @@ impl OwnEngine {
         for (voice, layer) in self.layers.iter_mut().zip(mixed) {
             match voice {
                 Voice::Loop(handle) => {
-                    handle.set_volume(decibels(layer.gain * volume), tween);
+                    handle.set_volume(decibels(layer.gain * volume * MONO_CENTRE), tween);
                     handle.set_playback_rate(PlaybackRate(f64::from(layer.rate)), tween);
                 }
                 Voice::Ginsu(handle) => {

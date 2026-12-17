@@ -19,6 +19,7 @@ mod cop_lights;
 mod cop_manager;
 mod damage_effects;
 mod data;
+mod drag_traffic;
 mod entities;
 mod extra_options;
 mod goal_aims;
@@ -27,6 +28,7 @@ mod hitch;
 mod inspect;
 #[cfg(test)]
 pub(in crate::scenes::world) mod installed_support;
+mod instances;
 mod lamps;
 mod manager;
 mod minimap;
@@ -49,6 +51,7 @@ mod population_stats;
 mod pursuit;
 mod pursuit_budget;
 mod pursuit_phase;
+mod race_roads;
 mod race_route;
 mod racer;
 mod racer_route;
@@ -94,7 +97,7 @@ use super::drive::CarRig;
 use car::AiCar;
 pub(super) use commands::{
     configure_pursuit_context, pursuit_command, roadblock_command, scripted_cops, signals_command, speeding_pursuit,
-    start_event_pursuit, traffic_command,
+    start_challenge_pursuit, start_event_pursuit, traffic_command,
 };
 pub use cop::CopCar;
 pub use lamps::LampMeshes;
@@ -152,6 +155,7 @@ pub struct TrafficWorld {
     event_density: u32,
     /// An event's authored traffic pattern; otherwise the neighbourhood selects it.
     event_pattern: Option<String>,
+    drag_traffic: drag_traffic::Plan,
     models: Vec<TrafficModel>,
     cop_models: Vec<CopModel>,
     /// The worker that reads the car models the traffic asks for, made by its first request (`model_loader.rs`).
@@ -181,6 +185,9 @@ pub struct TrafficWorld {
     /// The patterns of the neighbourhoods, when the install has them, and their type timers.
     patterns: Option<Patterns>,
     timers: TypeTimers,
+    instances: instances::Instances,
+    /// The roads ambient traffic keeps to while a race runs (`race_roads.rs`).
+    race_roads: Option<race_roads::RaceRoads>,
     trims: trims::Families,
     /// The patrol cop cars and how fast they cruise.
     patrol: Option<PatrolPlan>,
@@ -283,6 +290,7 @@ impl TrafficWorld {
             lights_on: false,
             event_density: 100,
             event_pattern: None,
+            drag_traffic: Default::default(),
             network,
             index,
             track_barriers: Vec::new(),
@@ -307,6 +315,8 @@ impl TrafficWorld {
             cop_share: 0,
             patterns: None,
             timers: TypeTimers::default(),
+            instances: Default::default(),
+            race_roads: None,
             trims: Default::default(),
             patrol: None,
             requests: Vec::new(),
@@ -467,6 +477,7 @@ impl TrafficWorld {
 
     /// Removes every car (the models stay loaded).
     pub fn clear_cars(&mut self) {
+        self.flush_traffic();
         self.cars.clear();
         self.pursuit = None;
     }

@@ -26,6 +26,7 @@ mod cop_blip;
 #[cfg(test)]
 mod cop_blip_tests;
 mod cost_to_state;
+mod drag;
 mod elements;
 mod event_tiles;
 mod frame_cache;
@@ -107,8 +108,8 @@ mod withdrawn;
 pub use blip_style::{MapBlip, TICK_SECONDS};
 pub use blip_styles::{
     AUTO_SHOP, AUTO_SHOP_TINT, CAR_LOT, CAR_LOT_TINT, CHECKPOINT, COP, GPS, HELICOPTER, HELICOPTER_CONE, HIDING_SPOT,
-    PURSUIT_BREAKER, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_SPEEDTRAP, RACE_SPRINT, RACE_TOLLBOOTH, RACER,
-    ROADBLOCK, SAFE_HOUSE, SAFE_HOUSE_TINT,
+    PURSUIT_BREAKER, RACE_CAMERA, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_POOL, RACE_RIVAL, RACE_SPEEDTRAP,
+    RACE_SPRINT, RACE_TOLLBOOTH, RACER, ROADBLOCK, SAFE_HOUSE, SAFE_HOUSE_TINT, SPEED_CAMERA,
 };
 pub use busted_line::ChaseSummary;
 pub use busted_overlay::OVERLAY_PACKAGE;
@@ -135,9 +136,7 @@ pub use notify::{Category as NoticeCategory, ChipKind, NoticeId};
 pub use plugin::HudPlugin;
 pub use pursuit::PursuitHud;
 pub use pursuit_end::{PursuitEndCard, SHOW_SECS as PURSUIT_END_SECS, show as show_pursuit_end};
-#[cfg(test)]
-pub use race::MessageKind;
-pub use race::{Count, Message, RaceHud};
+pub use race::{Count, Message, MessageKind, RaceHud};
 pub use race_card::{RaceCard, ResultCard, show as show_race_card};
 pub use radio::{Card, RadioHud};
 pub use state::{

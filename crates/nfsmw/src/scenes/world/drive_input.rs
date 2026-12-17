@@ -26,13 +26,15 @@ impl RoadWait {
     }
 
     /// Counts one more update; the time waited so far in seconds, and whether the wait is over. A session counts ticks,
-    /// single player the wall clock.
-    fn tick(&mut self, by_ticks: bool) -> (f32, bool) {
+    /// single player the wall clock. Initial career loads also need time to process streamed tiles:
+    /// one slow upload can otherwise exhaust the clock and abandon the car for the free camera.
+    fn tick(&mut self, by_ticks: bool, initial_career: bool) -> (f32, bool) {
         self.ticks = self.ticks.saturating_add(1);
-        let seconds = self.since.elapsed().as_secs_f32();
+        let elapsed = self.since.elapsed();
+        let tick_limit = self.ticks > ROAD_WAIT_TICKS;
         match by_ticks {
-            true => (self.ticks as f32 / 60.0, self.ticks > ROAD_WAIT_TICKS),
-            false => (seconds, self.since.elapsed() > ROAD_WAIT),
+            true => (self.ticks as f32 / 60.0, tick_limit),
+            false => (elapsed.as_secs_f32(), elapsed > ROAD_WAIT && (!initial_career || tick_limit)),
         }
     }
 }
@@ -48,9 +50,39 @@ fn reset_snap_holds(spot: Vec3, crumb: Vec3) -> bool {
     (spot.x - crumb.x).hypot(spot.y - crumb.y) <= RESET_SNAP_REACH && (spot.z - crumb.z).abs() < RESET_SNAP_RISE
 }
 
+/// Try a nearby surface at the right level, then the actual recorded place.
+pub(super) fn reset_spots(collision: &blackbox_collision::CollisionWorld, raw: Spawn) -> impl Iterator<Item = Spawn> {
+    let top = raw.position.z + RESET_ABOVE;
+    let near = [raw.position.x, raw.position.y];
+    let snapped = road::find(near, |x, y| road::probe(collision, x, y, top))
+        .filter(|spot| reset_snap_holds(spot.position, raw.position));
+    snapped.into_iter().chain([raw])
+}
+
+/// A placement farther than this (metres) is a move to another place. A reset along the car's own trail stays below it
+/// [ours: the original knows the kind of move].
+const WORLD_MOVE: f32 = 150.0;
+
+fn is_world_move(from: Vec3, to: Vec3) -> bool {
+    (to.x - from.x).hypot(to.y - from.y) > WORLD_MOVE
+}
+
 impl WorldScene {
-    /// Put a waiting car on the road once the area around it has loaded; the physics runs in `update_simulation`.
+    /// Put a waiting car on the road once the area around it has loaded; the physics runs in `update_simulation`. A car that
+    /// comes back in another place leaves its old traffic behind (`docs/specs/traffic-race-population.md` section 2).
     pub(super) fn prepare_drive(&mut self) {
+        let stood = self.players.lead().filter(|drive| drive.has_sim()).map(|drive| drive.position());
+        self.place_waiting_drive();
+        let (Some(from), Some(drive)) = (stood, self.players.lead()) else { return };
+        if self.race.is_some() || !is_world_move(from, drive.position()) {
+            return;
+        }
+        if let Some(traffic) = self.traffic.as_mut() {
+            traffic.leave_area();
+        }
+    }
+
+    fn place_waiting_drive(&mut self) {
         self.reset_onto_race_route();
         let (Some(drive), physics) = (self.players.lead_mut(), &self.physics) else { return };
         drive.set_markers(self.markers_on);
@@ -58,9 +90,10 @@ impl WorldScene {
             self.waiting_since = None;
             return;
         };
-        let (waited, timed_out) =
-            self.waiting_since.get_or_insert_with(RoadWait::new).tick(self.rules.lockstep_streaming);
         let loaded = self.residency.complete();
+        let initial_career = !loaded && !request.strict && !drive.has_sim() && self.career.handle.is_active();
+        let (waited, timed_out) =
+            self.waiting_since.get_or_insert_with(RoadWait::new).tick(self.rules.lockstep_streaming, initial_career);
         if !loaded && !timed_out {
             return;
         }
@@ -70,6 +103,10 @@ impl WorldScene {
         if request.strict
             && let Some(spawn) = request.exact
         {
+            let spawn = match self.race.as_mut() {
+                Some(race) if loaded => race.loaded_grid(spawn, collision),
+                _ => spawn,
+            };
             match drive.place_strict(spawn, collision, surfaces) {
                 Strict::Waiting => {}
                 Strict::Placed => {
@@ -96,11 +133,8 @@ impl WorldScene {
         // A reset goes back along the car's own path: onto the road at its trail's oldest place when that is close and on
         // the same level, else onto that place itself (`docs/specs/vehicle-reset.md`).
         if let Some(crumb) = drive.pending_reset() {
-            let top = crumb.position.z + RESET_ABOVE;
-            let snapped = road::find(request.near, |x, y| road::probe(collision, x, y, top))
-                .filter(|spot| reset_snap_holds(spot.position, crumb.position));
             let raw = Spawn { position: crumb.position, heading: crumb.heading };
-            match snapped.into_iter().chain([raw]).find(|&spot| drive.spawn(spot, collision, surfaces)) {
+            match reset_spots(collision, raw).find(|&spot| drive.spawn(spot, collision, surfaces)) {
                 Some(spawn) => log_placed(&drive.car_name, spawn),
                 None => {
                     log::warn!("the reset found no ground at the car's trail; the car stays where it is");
@@ -221,6 +255,27 @@ fn log_placed(car: &str, spawn: Spawn) {
 #[cfg(test)]
 mod reset_snap_tests {
     use super::*;
+
+    #[test]
+    fn only_a_placement_in_another_place_is_a_world_move() {
+        let at = Vec3::new(100.0, 200.0, 5.0);
+        assert!(!is_world_move(at, at + Vec3::new(60.0, 40.0, 0.0)), "a reset on the car's own trail");
+        assert!(!is_world_move(at, at + Vec3::Z * 400.0), "the height is not used");
+        assert!(is_world_move(at, at + Vec3::new(0.0, 151.0, 0.0)));
+    }
+
+    #[test]
+    fn a_slow_first_upload_does_not_cancel_the_career_car() {
+        let mut wait = RoadWait::new();
+        wait.since -= ROAD_WAIT + std::time::Duration::from_secs(1);
+        assert!(!wait.tick(false, true).1);
+        assert!(wait.tick(false, false).1, "ordinary placement still has the wall-clock limit");
+        wait.ticks = ROAD_WAIT_TICKS;
+        assert!(wait.tick(false, true).1, "a missing road still has a bounded fallback");
+        let mut session = RoadWait::new();
+        session.ticks = ROAD_WAIT_TICKS;
+        assert!(session.tick(true, true).1, "lockstep ignores the wall clock");
+    }
 
     #[test]
     fn a_reset_takes_the_road_only_near_its_place_and_on_its_level() {

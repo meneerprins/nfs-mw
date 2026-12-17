@@ -36,3 +36,11 @@
   endpoints become the next segment's start; its destination offset comes from its far-node profile.
   Synthetic tests exercise turns and changed zone indices. Installed-data tests measure all legal
   plain-road exits. These check the reconstruction; they do not establish visual or runtime parity.
+
+### Closest road with direction weighting
+
+The PC closest-segment routine and the CC0 road network reference agree on how to score a directed
+search. The two outer edges are interpolated separately. Only the part of the lateral offset inside
+the road is removed before measuring three-dimensional distance. Direction scoring uses the chord.
+A career grid exposed the previous loss of longitudinal distance at a road end. Tests cover a
+collinear continuation, an asymmetric edge and stacked roads.

@@ -115,3 +115,7 @@ in the original and check it does not ask.
 - **Main-menu Quit [unverified]:** the main menu's Quit is a mouse-release message (`QUIT_CLICKED`), and the
   script language has no key token for it, so it can't be driven in play here. The decompile reading (section 6)
   is not confirmed by running the original.
+
+Only configured answers can gain focus. The host owns left and right selection for
+one-, two- and three-button questions. The package can animate the selected answer,
+but must not focus a hidden slot and reveal its sample text when a direction is held.

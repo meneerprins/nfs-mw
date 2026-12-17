@@ -87,3 +87,24 @@ fn an_empty_card_stays_hidden() {
     assert_eq!(popup.opacity(), 0.0);
     assert_eq!(popup.slide(), -SLIDE);
 }
+
+#[test]
+fn a_place_is_entered_once_until_the_car_comes_back() {
+    let mut popup = InteractPopup::default();
+    assert!(!popup.take_entered());
+    popup.set_target(Some(prompt("Auto shop")));
+    assert!(popup.take_entered());
+    popup.set_target(Some(prompt("Auto shop")));
+    assert!(!popup.take_entered(), "the car stays there");
+    popup.flash(prompt("Entering"), 1.0);
+    popup.set_target(Some(prompt("Auto shop")));
+    run(&mut popup, 1.5);
+    popup.set_target(Some(prompt("Auto shop")));
+    assert!(!popup.take_entered(), "a placeholder is no new place");
+    popup.set_target(Some(prompt("Safe house")));
+    assert!(popup.take_entered(), "straight into another place");
+    popup.set_target(None);
+    assert!(!popup.take_entered(), "leaving has no cue");
+    popup.set_target(Some(prompt("Safe house")));
+    assert!(popup.take_entered(), "back again");
+}

@@ -21,6 +21,8 @@ const LAST_RIVAL_BIN: u8 = 15;
 
 /// The phone's state between frames.
 pub(in crate::scenes::world) struct PhoneState {
+    /// The speech channel is currently occupied by a call.
+    pub(in crate::scenes::world) call_active: bool,
     /// Messages waiting for a free moment, oldest first.
     queue: PhoneQueue,
     /// `ECellCall` requests from the immediate ids, processed on the next frame.
@@ -32,7 +34,7 @@ pub(in crate::scenes::world) struct PhoneState {
 
 impl Default for PhoneState {
     fn default() -> Self {
-        PhoneState { queue: PhoneQueue::new(), calls: Vec::new(), seen: None }
+        PhoneState { queue: PhoneQueue::new(), calls: Vec::new(), seen: None, call_active: false }
     }
 }
 
@@ -93,6 +95,8 @@ pub(super) fn due_bin_messages(seen: Option<BinSnapshot>, now: BinSnapshot) -> V
 /// The world facts the flush test reads, gathered once a frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct PhoneFacts {
+    /// An active phone call postpones new messages.
+    pub call_active: bool,
     /// A chase is on (`TrafficWorld::is_pursuing`).
     pub pursuing: bool,
     /// The garage or another front-end overlay is up.
@@ -108,14 +112,13 @@ pub(super) struct PhoneFacts {
 /// Maps the world facts onto the five conditions of `career-phone.md` 3.5.
 ///
 /// The race test fails while a race is run. The zone card stands in for "not in a zone
-/// card", so it holds the flush back (`free_roam`). The speech queue is not reachable from the world yet, so it
-/// always reads idle.
+/// card", so it holds the flush back (`free_roam`).
 pub(super) fn flush_context(facts: &PhoneFacts) -> FlushContext {
     FlushContext {
         free_roam: !facts.card_up,
         race_idle: !facts.racing,
         overlay_allowed: !facts.overlay_blocked,
-        speech_idle: true,
+        speech_idle: !facts.call_active,
         player_car_ok: facts.car_ready && !facts.pursuing,
     }
 }
@@ -156,7 +159,9 @@ impl PhoneState {
 
     /// The per-frame flush. Does nothing while the queue is empty or the world does not allow it.
     pub fn flush(&mut self, inbox: &mut SmsInbox, ctx: &FlushContext) -> Option<FlushOutcome> {
-        self.queue.flush(inbox, ctx)
+        let batch = self.queue.flush(inbox, ctx)?;
+        crate::audio::menu::request_engage();
+        Some(batch)
     }
 
     /// The `ECellCall` requests waiting to be processed, oldest first. Empties the list.
@@ -211,6 +216,7 @@ impl WorldScene {
     /// The world facts the flush test reads this frame.
     fn phone_facts(&self) -> PhoneFacts {
         PhoneFacts {
+            call_active: self.career.phone.call_active,
             pursuing: self.traffic.as_ref().is_some_and(|traffic| traffic.is_pursuing()),
             overlay_blocked: self.garage_open,
             card_up: self.entry.popup.is_up(),

@@ -263,7 +263,6 @@ impl Police {
     /// A chase starts at `level`: the heat is at least the base and at least `level`, the infraction log empties and
     /// the helicopter's first join is set.
     pub fn begin(&mut self, level: u32) {
-        self.observation = Default::default();
         let config = extra_options::active().heat_bounds().map(|bounds| (bounds.min, bounds.max));
         // A development start's range reaches its level; the heat the car carries counts as one (the heat keys set it).
         let reach = level.max(self.carried_heat.floor().max(0.0) as u32);
@@ -273,6 +272,11 @@ impl Police {
         heat.raise_to(self.carried_heat);
         heat.raise_to(level as f32);
         self.heat = Some(heat);
+        self.reset_chase();
+    }
+
+    fn reset_chase(&mut self) {
+        self.observation = Default::default();
         self.infractions.clear();
         self.bust.reset();
         self.heli_wait = FIRST_JOIN;
@@ -459,6 +463,7 @@ mod original_camera;
 mod patrol;
 mod rep;
 pub use rep::Takedown;
+mod race_reset;
 mod roadblock;
 mod roam_911;
 mod roll;

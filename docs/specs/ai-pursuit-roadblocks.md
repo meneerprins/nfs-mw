@@ -24,8 +24,11 @@ Tags: [decomp] decompiled sources; [verified] read from the install. Metres and 
 
 ## 1. Request: when a roadblock is wanted
 
-`AIPursuit::RequestRoadBlock` is called by the cop manager every run for each pursuit. [decomp] The run's task is
-registered at 0.5 s, but on PC the manager reacts within a frame (see the observations below).
+`AIPursuit::RequestRoadBlock` is called by the cop manager every run for each pursuit without a pending latch.
+[decomp, PC binary] The task rate 0.5 means one run per two simulation ticks. The separate
+[pursuit task](ai-pursuit-reinforcement-lifecycle.md#dispatch-clocks) debits the delay every four ticks.
+Only an eligible request consumes the two random draws below. Retrying an existing latch can still draw
+for placement, including the layout and car models.
 
 ```
 refuse if busted, bailed, a roadblock already exists, or roadblock_timer >= 0
@@ -55,7 +58,7 @@ race 1 to 7: 0/0/0 except race 8 (35/0/50), race 9 (40/0/50), race 10 (50/0/50);
 
 **Observed on PC [runtime].** One recorded stock pursuit from heat 1 to 5 (about 870 s):
 
-- A latched request is retried on every frame, not every 0.5 s. All 23 requests were built: 20 on the first attempt or
+- A latched request is retried on every manager run. All 23 requests were built: 20 on the first attempt or
   within 0.3 s, three after 1.9 to 4.7 s of failing attempts. Those three account for nearly all of the roughly 670
   failed attempts, so a high failure count means per-frame retries, not lost requests.
 - Requests: none at heat 1, 2 at heat 2, 1 at heat 3, 9 at heat 4 and 11 at heat 5, one every 20 to 25 s on average

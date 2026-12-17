@@ -1,3 +1,5 @@
+mod drag;
+pub use drag::{DragReadout, DragShift};
 mod neutral_hold;
 mod reconfigure;
 #[cfg(test)]
@@ -84,6 +86,7 @@ pub struct Powertrain {
     pub(super) wheel_written: [bool; 4],
     /// The gearbox is held in neutral (`neutral_hold.rs`).
     neutral_hold: bool,
+    drag: Option<drag::DragState>,
 }
 
 impl Powertrain {
@@ -123,6 +126,7 @@ impl Powertrain {
             engine_braking: false,
             wheel_written: [false; 4],
             neutral_hold: false,
+            drag: None,
             engine,
             trans,
             induction_spec,
@@ -150,6 +154,7 @@ impl Powertrain {
 
     /// Resets to the spawn state: idle, clutch engaged, first gear, nothing spooled.
     pub fn reset(&mut self) {
+        self.drag = self.drag.map(|_| Default::default());
         self.shift_potential = ShiftPotential::None;
         self.omega = self.engine.idle_rad();
         self.omega_trans = 0.0;
@@ -212,21 +217,6 @@ impl Powertrain {
         self.rpm_display
     }
 
-    /// Drive torque handed to the chassis last step (N m at the wheels, gear ratio included).
-    pub fn drive_torque(&self) -> f32 {
-        self.drive_torque
-    }
-
-    /// Wheels explicitly changed by the last torque loop, rather than merely read for feedback.
-    pub fn wheel_writes(&self) -> [bool; 4] {
-        self.wheel_written
-    }
-
-    /// Peak engine torque (N m, with full induction boost) and its rpm.
-    pub fn peak_torque(&self) -> (f32, f32) {
-        (self.peak_torque_nm, self.peak_torque_rpm)
-    }
-
     pub fn shift_points(&self) -> &ShiftPoints {
         &self.shift_points
     }
@@ -276,9 +266,13 @@ impl Powertrain {
         if new_gear > self.trans.top_gear() || new_gear == self.gear {
             return false;
         }
+        if self.drag.is_some() && new_gear == GEAR_REVERSE {
+            return false;
+        }
         if self.neutral_hold && new_gear != GEAR_NEUTRAL {
             return false;
         }
+        self.record_drag_shift(new_gear);
         let delay = self.trans.shift_speed * self.trans.ratio(new_gear);
         self.shift_timer = if new_gear < self.gear { delay * 0.25 } else { delay };
         self.gear = new_gear;
@@ -363,19 +357,25 @@ impl Powertrain {
     /// Like `tick`, with the number of load-bearing wheels supplied independently
     /// of per-wheel contact. A compressed wheel on a steep surface may not carry load.
     pub fn tick_with_loaded_wheels(&mut self, i: &mut TickInput<'_>, loaded_wheels: usize) -> f32 {
+        self.tick_with_catch_up(i, loaded_wheels, 0.0)
+    }
+
+    pub(crate) fn tick_with_catch_up(&mut self, i: &mut TickInput<'_>, loaded_wheels: usize, catch_up: f32) -> f32 {
         let dt = i.dt;
-        self.throttle = if i.blown { 0.0 } else { i.gas.clamp(0.0, 1.0) };
+        let blown = i.blown || self.drag_blown();
+        self.throttle = if blown { 0.0 } else { i.gas.clamp(0.0, 1.0) };
 
         let speed_mph = i.speed * 2.23699;
-        self.nos.update(
+        self.nos.update_with_catch_up(
             &self.nos_spec,
+            catch_up,
             &NosInput {
                 dt,
                 held: i.nos_held,
                 gear: self.gear,
                 throttle: self.throttle,
                 speed_mph,
-                blown: i.blown,
+                blown,
                 tuning: i.nos_tuning,
                 can_recharge: i.can_recharge_nos,
             },
@@ -427,6 +427,7 @@ impl Powertrain {
         self.drive_torque = clamp_signed(self.scale_output(torque), 1.0e6);
         self.smooth_rpm(dt);
         self.refresh_shift_potential();
+        self.tick_drag(i);
         self.drive_torque
     }
 

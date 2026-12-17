@@ -10,12 +10,13 @@ use nfsmw_data::sound::SoundUpgrades;
 impl super::Drive {
     /// What the car sound needs of the drive; `None` while there is no car yet.
     pub fn car_sound(&mut self) -> Option<CarSoundState> {
-        if self.sim.is_none() {
+        let Some(sim) = &self.sim else {
             self.sound.clear();
             return None;
-        }
+        };
         let mut state =
             self.sound.state(self.sound_car.as_deref().unwrap_or(&self.car_name), &self.telemetry, self.performance);
+        state.view.car_identity = Some(sim.sound_identity());
         state.engine = self.engine_audio();
         Some(state)
     }

@@ -80,3 +80,12 @@ The round-two remake trace records Back on `SafeHouseReputationOverview.fng` and
 unmet requirements. The installed overview's Back response posts `0x97BDB465`, which starts a 300-tick fade
 on the hidden Challenge Rival group `0x55F6AA1A`. Starting a script in the remake runtime clears the object's
 hidden flag. The overview reapplies the career's gate after the package scripts advance.
+
+## Finish photo and results
+
+The installed photo backdrop is object 0x286A9CD4 at depth 100. The sprint and rival caption groups
+sit at depths 351 and 371. A rendered normal drag win showed worn patches from the photo crossing
+the heading and digits. Treat the frame as the backdrop within this package. In PostRace_Results,
+the pad page caption 0xE6910 and shadow 0xFA5B3 share a depth with offsets (-9, 0) and (-8, 1).
+A captured loss showed the darker offset over the face. The installed tree check exercises both
+device copies. These are local presentation fixes and do not change the package or its scripts.

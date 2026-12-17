@@ -116,7 +116,7 @@ pub(crate) fn native_my_car_handle(
     Ok(Some(records::read(&record, &CarTables::load(dir)?, folder, model)?))
 }
 
-/// Decode a captured career slot with the same native/extension policy as the driving shop.
+/// Resolve an owned car for its preview or the road. An unavailable mod cannot hide a valid native car.
 pub(crate) fn career_preview_selection(
     dir: &GameDir,
     model: &Model,
@@ -127,12 +127,16 @@ pub(crate) fn career_preview_selection(
     profiles: Option<&crate::career::ProfileDir>,
 ) -> Result<Selection> {
     let mut selection = records::read(record, &CarTables::load(dir)?, folder, model)?;
-    if let Some(profiles) = profiles
-        && let Some(mut saved) = persistence::extension(profiles, alias, handle, record, model)?
-    {
-        ensure!(saved.car == folder, "The saved garage extension belongs to a different car");
-        saved.inherit_native_color_parts(&selection);
-        selection = saved;
+    if let Some(profiles) = profiles {
+        match persistence::extension(profiles, alias, handle, record, model) {
+            Ok(Some(mut saved)) => {
+                ensure!(saved.car == folder, "The saved garage extension belongs to a different car");
+                saved.inherit_native_color_parts(&selection);
+                selection = saved;
+            }
+            Ok(None) => {}
+            Err(error) => log::warn!("garage extension unavailable for {folder}: {error:#}"),
+        }
     }
     Ok(selection)
 }

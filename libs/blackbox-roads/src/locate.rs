@@ -12,11 +12,6 @@ pub const SEARCH_RADIUS: f32 = 32.0;
 const DIRECTION_WEIGHT: f32 = 10.0;
 /// Initial best score.
 const WORST_SCORE: f32 = 20_000.0;
-/// Height difference a car may have from a road it is on (suspension, kerbs, ramps).
-const HEIGHT_SLACK: f32 = 3.0;
-/// Score per metre of height difference beyond [`HEIGHT_SLACK`], so a bridge never beats the road below.
-const HEIGHT_WEIGHT: f32 = 3.0;
-
 /// Which segments a search may consider.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SegmentFilter {
@@ -79,16 +74,15 @@ pub fn closest_segment(
         let on_road = curve.position(t);
         let mut score = on_road.distance(point);
         if direction_weight > 0.0 {
-            let forward = curve.tangent(t).try_normalize().unwrap_or(Vec3::Z);
-            let lateral = (point - on_road).dot(right_of(forward)).abs();
-            let half = half_width(net, s, t);
-            let along = heading.try_normalize().map(|h| h.dot(forward)).unwrap_or(1.0);
-            let alignment = match seg.is_one_way() {
-                true => 1.0 - along,
-                false => 1.0 - along.abs(),
-            };
-            score = (lateral - half).max(0.0) + direction_weight * DIRECTION_WEIGHT * alignment;
-            score += height_penalty(point.y - on_road.y);
+            let side = right_of(curve.tangent(t));
+            let (left, right) = edges(net, s, t);
+            let delta = point - on_road;
+            let inside = delta.dot(side).clamp(left.min(right), left.max(right));
+            let chord = (curve.end() - curve.start()).normalize_or_zero();
+            let along = heading.try_normalize().map(|h| h.dot(chord)).unwrap_or(1.0);
+            let alignment = if seg.is_one_way() { along } else { along.abs() };
+            // Only the width of the road is free. Keep elevation and the distance beyond either end.
+            score = (delta - side * inside).length() + direction_weight * DIRECTION_WEIGHT * (1.0 - alignment);
         }
         if score < best_score {
             best_score = score;
@@ -98,21 +92,15 @@ pub fn closest_segment(
     best.map(|(_, located)| located)
 }
 
-/// The score added for a road `dy` metres above or below the point.
-fn height_penalty(dy: f32) -> f32 {
-    HEIGHT_WEIGHT * (dy.abs() - HEIGHT_SLACK).max(0.0)
-}
-
-/// Half the width of the drivable cross section of segment `s` at `t`, to the outer edge of its
-/// outermost zones.
-fn half_width(net: &RoadNetwork, s: u16, t: f32) -> f32 {
-    let extent = |heading_end: bool| {
-        let profile = travel_profile(net, s, 1, heading_end);
-        let edge = |i: usize| profile.signed_offset(i).abs() + profile.zones[i].width * 0.5;
-        match profile.zones.is_empty() {
-            true => 0.0,
-            false => edge(0).max(edge(profile.zones.len() - 1)),
-        }
+/// The signed left and right edges can be different distances from the centre line.
+fn edges(net: &RoadNetwork, s: u16, t: f32) -> (f32, f32) {
+    let at = |end| {
+        let p = travel_profile(net, s, 1, end);
+        let Some((first, rest)) = p.zones.split_first() else { return (0.0, 0.0) };
+        let last = rest.len();
+        (p.signed_offset(0) - first.width * 0.5, p.signed_offset(last) + p.zones[last].width * 0.5)
     };
-    extent(false) * (1.0 - t) + extent(true) * t
+    let (a, b) = at(false);
+    let (c, d) = at(true);
+    (a + (c - a) * t, b + (d - b) * t)
 }

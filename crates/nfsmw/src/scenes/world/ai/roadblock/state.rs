@@ -66,8 +66,6 @@ pub struct Roadblocks {
     pub(super) list: Vec<Roadblock>,
     pub(super) next_id: u32,
     pub(super) dispatcher: Dispatcher,
-    /// Seconds since the manager's last run (one per two simulation ticks).
-    pub(super) clock: f32,
     pub(super) heavy: Option<HeavyRequest>,
     pub(super) stats: Stats,
     /// A roadblock car is within 60 m of the player and the player is not hidden: the cops see the player.
@@ -80,6 +78,11 @@ pub struct Roadblocks {
 }
 
 impl Roadblocks {
+    /// Elapsed time of a pursuit decision, separate from the manager's retries.
+    pub(in crate::scenes::world::ai) fn tick_lottery(&mut self, elapsed: f32) {
+        self.dispatcher.tick(elapsed);
+    }
+
     pub(in crate::scenes::world::ai) fn has_pending_support(&self) -> bool {
         self.heavy.is_some()
     }
@@ -103,7 +106,6 @@ impl Roadblocks {
     pub fn end_chase(&mut self) {
         self.dispatcher.reset();
         self.heavy = None;
-        self.clock = 0.0;
         self.sees_player = false;
     }
 

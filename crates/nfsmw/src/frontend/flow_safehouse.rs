@@ -41,6 +41,9 @@ impl Frontend {
         self.save_settings(env.changed);
         self.career.set_prelude(true);
         self.paused.set(false);
+        if super::flow_arrival::is_due(&self.career) {
+            return self.start_arrival(host, env);
+        }
         self.open_safe_house(host, env);
     }
 }

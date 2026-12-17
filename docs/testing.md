@@ -228,6 +228,7 @@ they are never saved, and without them nothing changes (`crates/nfsmw/src/parity
 
 | Option | Effect |
 |---|---|
+| `--skip-cinematics` | Skip the race intro on a scripted `view-world --drive --race` capture. A screenshot waits for its drive script with zero frame time, so an intro which needs real frame time can otherwise stall the capture. Also available in `play`. |
 | `--race <EVENT>` | Starts in this race, skipping the menus: a career event id (`16.1.1`) or a race name, as the console's `race start` takes it. The race is queued as a quick race is and starts when the car stands, through the same start path. It needs `--drive` |
 | `--race-opponents <N>`, `--race-laps <N>` | The opponents and the laps; left out, the event's own. `race start <race> opponents=N laps=N` in the console does the same |
 | `--race-difficulty <LEVEL>` | The quick-race difficulty: `easy`, `medium` or `hard` (the levels 33, 66 and 100 the quick race writes) or a `DifficultyLevel` of 0 to 100. Left out, the event's own `DifficultyLevel`: 100, hard, in 250 of the 255 races ([gameplay-races.md](formats/gameplay-races.md) section 3.3). It sets the opponents' skills and the catch-up's class; a `--race` run is a quick race |
@@ -304,9 +305,11 @@ A gate is tested once a tick, so a time is that of the tick the car crossed in.
   force (both 0). `nitrous` is true while the car's nitrous burns (always false for the player's car). `stand_in` is true while the racer moves on its off-world stand-in rather than by physics; its
   `controls` are then those of its last physics step.
 - The player's vehicle record is the car folder's own `pvehicle`: `--drive BMWM3GTR` races `bmwm3gtr`, and
-  `--drive BMWM3GTRE46` races `bmwm3gtre46`, the record the prologue's M3 GTR uses (`CAR:PRESET` adds a preset ride's
+  `--drive BMWM3GTRE46` races `bmwm3gtre46` (`CAR:PRESET` adds a preset ride's
   parts, as `BMWM3GTRE46:M3GTRCAREERSTART`). The two records differ in engine, gearing, tires, brakes, chassis and mass,
-  and only `bmwm3gtre46` has induction. The header's `world.player_car` is the folder the run drove.
+  and only `bmwm3gtre46` has induction. Queued career races also apply the forced preset's
+  vehicle link. For the starting BMW that selects `m3gtre46careerstart`, a distinct
+  engine and transmission. The header's `world.player_car` is the folder the run drove.
 
 ### Without a window and without sound
 

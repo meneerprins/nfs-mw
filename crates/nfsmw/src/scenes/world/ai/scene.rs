@@ -92,12 +92,20 @@ impl WorldScene {
         let guests = self.guest_traffic_views();
         let blocking_models = self.rules.blocking_models;
         let (density, pattern) = self.race.as_ref().map_or((100, None), |session| session.traffic_context());
+        let held = self.race.as_ref().is_some_and(|session| session.holds_traffic());
         let Some(traffic) = self.traffic.as_mut() else { return };
+        if self.race.is_none() {
+            traffic.set_race_roads(None, []);
+        }
         traffic.set_guests(guests);
         traffic.set_pursuit_options(self.traffic_setting.pursuit);
         traffic.configure(wanted, share);
         traffic.bar_cops(barred);
         traffic.set_policy(self.traffic_setting.policy);
+        let density = match held {
+            true => 0,
+            false => density,
+        };
         traffic.set_event_traffic(density, pattern);
         traffic.set_lights(self.traffic_setting.lights);
         // The models the manager asks for are read on the loader's worker. A warm-up run (`traffic warmup`) waits for

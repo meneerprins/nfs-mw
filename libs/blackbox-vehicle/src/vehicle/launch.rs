@@ -3,6 +3,16 @@ use crate::drivetrain::GEAR_FIRST;
 use crate::launch::{LaunchConfig, LaunchInput};
 
 impl Vehicle {
+    /// Enable player-only shift scoring while driving a drag event.
+    pub fn set_drag_shifts(&mut self, active: bool) {
+        self.powertrain.set_drag(active);
+    }
+
+    /// Suspending the timer leaves the stored heat intact.
+    pub fn pause_drag_heat(&mut self, paused: bool) {
+        self.powertrain.pause_drag_heat(paused);
+    }
+
     /// Activates caller-supplied race launch rules and clears previous launch state.
     pub fn set_launch_config(&mut self, config: Option<LaunchConfig>) {
         self.launch.configure(config);

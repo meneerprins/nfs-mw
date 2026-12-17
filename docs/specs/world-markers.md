@@ -80,6 +80,8 @@ scene (`Scene::ui`), not with FEng: the original card's package is not located y
 - **Animation.** Fades in over 0.2 s while it slides in from 24 points to the left, and fades out over 0.2 s when the
   car leaves the zone or another zone takes over (the old card goes out before the new one comes in)
   **[unconfirmed]**.
+- **Sound.** The cue of [frontend-audio](frontend-audio.md#cues-the-hud-plays) plays once when a place's prompt is
+  newly offered, and again when the car leaves and comes back. A flashed placeholder adds none.
 - **Where.** 24 points from the top left of the window, the same corner as the radio card; not placed by the HUD
   layout setting **[unconfirmed]**.
 - **Scope.** Only while the car drives in the chase view. In the fly view or with no car, the card is hidden.
@@ -125,10 +127,12 @@ A **race** zone is no stub any more: Interact starts the race (`entry.rs`, `ente
 in the career when the Blacklist has opened the race, and while a race runs every other card and zone is held. A race
 the Blacklist lists and has not opened shows no race icon, road disc, or entry prompt. In career, a roaming race
 needs an authored engage trigger and its exact stored event ID must be open in the Blacklist or side-event ladder.
-The three first ordinary entries are `15.1.1`, `15.2.1` and `15.3.1`. An open rival with an authored trigger can
-still be entered from the road. In the original the ordinary race-icon pools leave out rival events, which have their
-own stock icon type (`MINIMAP_ICON_EVENT_RIVAL`). The rewrite does not draw that icon yet, so an open rival shows
-with its race type's icon **[ours]**. The standalone free-roam marker path and the event launchers in the front end have
+The three first ordinary entries are `15.1.1`, `15.2.1` and `15.3.1`. A win removes that exact event from the
+map and the road, including while its bin stays locked. Unfinished events of entered bins remain.
+Use the trigger position on the map. A rival uses the single dedicated rival icon when unlocked.
+Replays from the Blacklist pages are independent of road entry. **[exe]** See
+[PC evidence](../provenance/career-blacklist.md#race-wins-and-road-entries).
+The standalone free-roam marker path and the event launchers in the front end have
 their own selection rules. No start icon shows during a race. The
 safe house and the auto shop keep their own handlers. During a race the rewrite also hides the garage, car lot and safe house
 icons, the free-roam speed-trap icons and every entry disc on the road (`hud.rs`, `effects/world.rs`) **[ours]**.

@@ -27,6 +27,9 @@ pub struct Frame {
 
 impl Frame {
     pub fn find(tree: &UiTree, name: &str, footer: Footer, assets: &crate::ui::UiAssets) -> Option<Self> {
+        if let Some(frame) = super::prompts::sheets::frame(tree, name) {
+            return Some(frame);
+        }
         if let Some(frame) = super::prompts::race::frame(tree, name) {
             return Some(frame);
         }
@@ -88,7 +91,9 @@ impl Frame {
             }
             "ingamereputationoverview.fng" | "ingamemilestones.fng" => (0xB3A6_9E89, 0x81B4_FAD0),
             "options.fng" | "ea_trax_jukebox.fng" | "challengeseries.fng" => (0x84BC_F2B5, 0x3D3B_C1AC),
-            "safehousereputationoverview.fng"
+            "safehouserivalchallenge.fng"
+            | "safehousemarkers.fng"
+            | "safehousereputationoverview.fng"
             | "safehouseracesheet.fng"
             | "safehousemilestones.fng"
             | "safehousebounty.fng" => (0x84BC_F2B5, 0x3D3B_C1AC),
