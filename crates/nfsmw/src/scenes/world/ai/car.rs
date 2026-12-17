@@ -390,7 +390,7 @@ impl AiCar {
                     ctx.net,
                     &mut self.nav,
                     &state,
-                    traffic::others(ctx.bodies, ctx.me, ctx.player),
+                    traffic::neighbours(ctx.bodies, ctx.radii, ctx.me, ctx.player),
                     self.blocked,
                     ctx.rng,
                     &self.cruise,

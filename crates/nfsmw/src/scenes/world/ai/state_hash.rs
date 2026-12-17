@@ -15,6 +15,9 @@ impl TrafficWorld {
         hash.f32(self.signal_time);
         hash.f32(self.spawn_timer);
         hash.f32(self.sight_clock);
+        self.instances.hash_into(hash);
+        self.drag_traffic.hash_into(hash);
+        hash.bool(self.race_roads.is_some());
         hash.bool(self.world_moment);
         hash.u32(self.event_density);
         hash.bool(self.event_pattern.is_some());
@@ -24,6 +27,8 @@ impl TrafficWorld {
         }
         hash.f32(self.hit_timer);
         hash.bool(self.seen_by_cops);
+        hash.bool(self.cops.dispatch_due());
+        self.cops.requests.hash_into(hash);
         hash.bool(self.pursuit.is_some());
         self.target_road.hash_into(hash);
         if let Some(pursuit) = &self.pursuit {

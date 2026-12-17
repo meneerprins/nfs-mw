@@ -1,0 +1,103 @@
+//! Driving feedback must use the body from this step, between action updates.
+use super::*;
+use crate::scenes::world::ai::racer::RacerState;
+use blackbox_driver::{ControllerKind, DriveFlags, DriveRequest, Driver};
+use blackbox_vehicle::performance::{Performance, TABLE_SIZE};
+
+fn history(driver: &Driver) -> Vec<u32> {
+    let mut words = Vec::new();
+    driver.visit_state(&mut |value| words.push(value));
+    words
+}
+
+#[test]
+fn the_racer_controller_reads_the_advanced_body() {
+    let (mut car, net, collision, surfaces) = fixture(false, 20.0);
+    let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
+    let mut racer = RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 20.0);
+    racer.held = false;
+    car.role = Role::Racer(Box::new(racer));
+    car.driver = Driver::new(ControllerKind::Pid, false);
+    car.sim.configure_racer();
+    let index = SegmentIndex::build(&net);
+    let mut props = PropWorld::default();
+    let mut rng = SplitMix(1);
+    let mut changed = false;
+    for _ in 0..5 {
+        // Keep the action's goal fixed. Only feedback is under test here.
+        car.steps = 1;
+        car.target = car.body().position + Vec3::new(1.0, 0.0, 32.0);
+        car.speed = 20.1;
+        let bodies = [(car.body(), false)];
+        let mut ctx = Ctx {
+            net: &net,
+            index: &index,
+            rng: &mut rng,
+            bodies: &bodies,
+            radii: &[],
+            me: 0,
+            player: None,
+            aims: &[],
+            slotted: &[],
+            lights: None,
+        };
+        let request = DriveRequest { target: car.target, speed: car.speed, flags: DriveFlags::FULL };
+        let clock = car.elapsed;
+        let mut before = car.driver.clone();
+        let mut expected = car.driver.clone();
+        let prior = car.sim.driver_view();
+        before.step(&prior, &request, STEP, clock);
+        let start = car.begin_step(&mut ctx, &mut props, &collision).unwrap();
+        let now = car.sim.driver_view();
+        expected.step(&now, &request, STEP, clock);
+        assert_eq!(history(&car.driver), history(&expected));
+        changed |= (now.forward_speed - prior.forward_speed).abs() > 1e-4 && history(&before) != history(&expected);
+        car.finish_body(&start, &collision, &mut props, &surfaces);
+        car.sim.integration().run(
+            &start.car,
+            &WorldGround { collision: &collision, surfaces: &surfaces },
+            Some(&collision),
+        );
+        car.finish_step(&start, &collision, &mut props, &surfaces);
+    }
+    assert!(changed, "the fixture must distinguish the two readings");
+}
+
+#[test]
+fn an_overturned_opponent_returns_to_its_oldest_road_point_after_four_seconds() {
+    use crate::scenes::world::drive::reset_trail::Crumb;
+    let (mut car, _, collision, surfaces) = fixture(false, 20.0);
+    let ground = WorldGround { collision: &collision, surfaces: &surfaces };
+    let limits = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
+    let mut racer = RacerState::new(1, limits, Default::default(), limits, [1.0; 3], 0.5, 20.0);
+    racer.held = false;
+    car.role = Role::Racer(Box::new(racer));
+    car.driver = Driver::new(ControllerKind::Pid, false);
+    car.sim.configure_racer();
+    car.sim.body_mut().set_orientation(glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
+    car.step_delta = 0.125;
+    assert!(car.sim.telemetry().wheels_on_ground < 4);
+    for _ in 0..33 {
+        car.check_racer_reset(&ground);
+    }
+    assert!(!car.sim.reset_collision_active(), "no trail yet");
+    let racer = car.racer_mut().unwrap();
+    racer.reset.flip.clear();
+    let first = Crumb { position: Vec3::new(5.0, 0.0, 0.0), heading: 0.0 };
+    racer.reset.trail.record(first);
+    racer.reset.trail.record(Crumb { position: Vec3::new(9.0, 0.0, 0.0), heading: 0.0 });
+    for _ in 0..32 {
+        car.check_racer_reset(&ground);
+    }
+    assert!(!car.sim.reset_collision_active(), "exactly four seconds");
+    car.driver.start_reverse_override(2.0, false);
+    car.check_racer_reset(&ground);
+    assert!(car.sim.reset_collision_active());
+    assert_eq!(car.driver.reverse_override_left(), 0.0);
+    assert!(car.sim.up().y > 0.99);
+    assert!(car.sim.velocity().length() < 0.001);
+    let reset = &car.racer_mut().unwrap().reset;
+    assert_eq!(reset.trail.oldest(), Some(first));
+    assert_eq!(reset.trail.len(), 1);
+    assert_eq!(reset.flip.elapsed(), 0.0);
+}

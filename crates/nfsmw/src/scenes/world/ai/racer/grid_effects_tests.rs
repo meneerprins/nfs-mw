@@ -1,0 +1,129 @@
+//! Exercise real car contact and the race's own trigger set on a loaded grid.
+
+use super::installed_tests::loaded_world_for;
+use crate::input::ActionState;
+use crate::scenes::world::drive::DriveInput;
+use crate::scenes::world::{drive::STEP, race::RaceOptions};
+use crate::viewer::Scene;
+use blackbox_race::Phase;
+
+#[test]
+#[ignore = "needs installed race, car and intro data"]
+fn loaded_drag_grid_revving_spins_the_driven_tyres_and_stays_on_the_line() {
+    let (mut scene, mut renderer) = loaded_world_for("BMWM3GTRE46");
+    scene.start_race("1.7.3", RaceOptions::default()).unwrap();
+    let mut peak = 0.0_f32;
+    let mut intro_peak = 0.0_f32;
+    let mut intro_roll = 0.0_f32;
+    let mut intro_frames = 0;
+    let mut wheels = [0.0_f32; 4];
+    let mut start = None;
+    let mut idle = 0.0_f32;
+    let mut turn = [0.0_f32; 2];
+    let mut held_ticks = 0;
+    for _ in 0..20000 {
+        scene.update(&mut renderer, &ActionState::default(), STEP);
+        if let Some((motion, time)) = scene.nis.car_motion(crate::scenes::world::nis::Target::Player) {
+            let tilt = motion.rotation(time, 2.7, 1.6);
+            intro_roll = intro_roll.max(tilt.x.abs());
+            intro_frames += 1;
+            if let Some(rev) = scene.audio_state().and_then(|state| state.input.scripted_rpm) {
+                intro_peak = intro_peak.max(rev);
+            }
+        }
+        let Some(engine) = scene.race.as_ref().and_then(|s| s.engine.as_ref()) else { continue };
+        match engine.phase() {
+            Phase::Countdown { left } => {
+                let drive = scene.players.lead_mut().unwrap();
+                let throttle = f32::from(u8::from(left < 2.5));
+                drive.set_remote_input(Some(DriveInput { throttle, ..Default::default() }));
+                let tilt = drive.body_tilt();
+                let roll = 2.0 * tilt.x.atan2(tilt.w).to_degrees();
+                if left >= 2.5 {
+                    idle = idle.max(roll.abs());
+                }
+                if left < 2.0 {
+                    held_ticks += 1;
+                    turn[0] = turn[0].min(roll);
+                    turn[1] = turn[1].max(roll);
+                }
+                let sim = drive.sim().unwrap();
+                let at = drive.position().truncate();
+                let origin = start.get_or_insert(at);
+                assert!(at.distance(*origin) < 0.5);
+                peak = peak.max(sim.player_power_sample()[0]);
+                for (i, c) in sim.tire_contacts(scene.residency.collision()).into_iter().enumerate() {
+                    if let Some(c) = c {
+                        wheels[i] = wheels[i].max(c.smoke);
+                    }
+                }
+            }
+            Phase::Racing => break,
+            _ => {}
+        }
+    }
+    eprintln!("peak {peak} contacts {wheels:?} {}", scene.players.lead().unwrap().effects.status());
+    eprintln!("intro frames {intro_frames}, peak {intro_peak}, roll {intro_roll}");
+    assert!(intro_frames > 0 && intro_peak > 1500.0 && intro_roll > 0.0);
+    eprintln!("countdown idle {idle} held {turn:?} ticks {held_ticks}");
+    assert!(idle < 0.01 && held_ticks > 50);
+    assert!(turn[0] < -0.02 && turn[1] > 0.02, "body must respond during the countdown");
+    assert!(peak > 4000.0);
+    assert!(wheels[2] > 0.0 && wheels[3] > 0.0);
+    assert_eq!(&wheels[..2], &[0.0, 0.0]);
+}
+
+#[test]
+#[ignore = "needs installed race, car and route data"]
+fn loaded_speedtrap_grid_has_course_cameras_and_no_race_entrances() {
+    let (mut scene, mut renderer) = loaded_world_for("BMWM3GTRE46");
+    scene.start_race("1.5.2", RaceOptions::default()).unwrap();
+    for _ in 0..20000 {
+        scene.update(&mut renderer, &ActionState::default(), STEP);
+        if scene.race_cameras().next().is_some() {
+            break;
+        }
+    }
+    let cameras: Vec<_> = scene.race_cameras().collect();
+    eprintln!("course cameras {cameras:?}");
+    assert_eq!(cameras.len(), 10);
+    let mut blips = Vec::new();
+    scene.race_blips(&mut blips);
+    assert_eq!(blips.iter().filter(|b| b.style == crate::hud::RACE_CAMERA).count(), cameras.len());
+    assert!(!blips.iter().any(|b| b.style == crate::hud::RACE_SPEEDTRAP
+        || b.style == crate::hud::SPEED_CAMERA
+        || b.style == crate::hud::CHECKPOINT));
+}
+
+#[test]
+#[ignore = "needs installed sprint, heat tables, police and road data"]
+fn loaded_police_race_resets_on_pause_and_results_retries() {
+    use crate::scenes::world::race::Stage;
+    use crate::viewer::RaceAnswer;
+
+    let (mut scene, mut renderer) = loaded_world_for("BMWM3GTRE46");
+    scene.start_race("15.2.1", RaceOptions { heat: Some(1), ..Default::default() }).unwrap();
+    for post in [false, true] {
+        for _ in 0..20000 {
+            scene.update(&mut renderer, &ActionState::default(), STEP);
+            if scene.traffic.as_ref().unwrap().is_pursuing() {
+                break;
+            }
+        }
+        let traffic = scene.traffic.as_ref().unwrap();
+        assert!(traffic.is_pursuing(), "the selected heat still starts a fresh chase");
+        let hud = scene.hud_frame().unwrap();
+        assert!(hud.race_board() && hud.pursuit.is_some() && hud.pursuit_board().is_none());
+        if post {
+            scene.race.as_mut().unwrap().stage = Stage::PostRace { left: 1.0 };
+            assert!(scene.answer_race(RaceAnswer::Restart));
+        } else {
+            assert!(scene.restart_race_now());
+        }
+        let traffic = scene.traffic.as_ref().unwrap();
+        assert!(!traffic.is_pursuing());
+        assert_eq!(traffic.cooldown_bar(), 0.0);
+        assert!(traffic.cop_lockout_left() > 0.0);
+    }
+    scene.close(&mut renderer);
+}

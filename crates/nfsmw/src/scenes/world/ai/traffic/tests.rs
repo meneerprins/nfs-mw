@@ -129,7 +129,8 @@ fn shared_tick_delta_scales_acceleration_cap() {
     let car = car_at(40.0, 10.0);
     for dt in [THINK_PERIOD, THINK_PERIOD * 0.25, 10.0 / 144.0] {
         let mut nav = lane_nav(&net, 0.1);
-        let think = think_with_delta(dt, &net, &mut nav, &car, [], false, &mut SplitMix(1), &Cruise::default());
+        let think =
+            think_with_delta(dt, &net, &mut nav, &car, [] as [Body; 0], false, &mut SplitMix(1), &Cruise::default());
         assert!((think.speed - (10.0 + ACCELERATION_CAP * dt)).abs() < 1e-5);
     }
 }
@@ -164,11 +165,13 @@ fn a_standing_car_may_only_ask_for_a_little_more() {
 }
 
 #[test]
-fn a_stopped_car_on_a_free_road_pulls_away() {
+fn a_stopped_car_stays_stopped_on_a_free_road() {
+    // Recorded in the original: a stopped car asks for 0.33 m/s and holds the brake until it is removed.
     let net = straight_net();
     let mut nav = lane_nav(&net, 0.1);
     let t = think(&net, &mut nav, &car_at(40.0, 0.0), [], false, &mut SplitMix(1), &Cruise::default());
-    assert!(t.speed >= CREEP_SPEED, "{}", t.speed);
+    assert!((t.speed - ACCELERATION_CAP * THINK_PERIOD).abs() < 1e-5, "{}", t.speed);
+    assert!(t.speed < 0.5, "the pedals brake below 0.5 m/s");
 }
 
 #[test]

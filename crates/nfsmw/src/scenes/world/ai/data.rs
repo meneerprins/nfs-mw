@@ -17,6 +17,7 @@ fn pattern_of(p: &TrafficPattern) -> Pattern {
     Pattern {
         name: p.name.clone(),
         cruise: Cruise::traffic(p.speed_street_mph * MPH, p.speed_highway_mph * MPH),
+        spawn_time: p.spawn_time,
         rules: p
             .vehicles
             .iter()

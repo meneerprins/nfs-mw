@@ -1,6 +1,7 @@
 //! Synthetic physical-step checks, independent of an installed game or a GPU.
 
 mod queue;
+mod racing;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -232,7 +233,8 @@ fn traffic_parity_retains_the_decision_radius_between_physical_steps() {
         index: &index,
         rng: &mut rng,
         bodies: &bodies,
-        radii: &[],
+        // The others advertise nothing: only this car's own sweep reaches them.
+        radii: &[0.0, 0.0],
         me: 0,
         player: None,
         aims: &[],
@@ -257,4 +259,35 @@ fn traffic_parity_retains_the_decision_radius_between_physical_steps() {
     car.refresh_traffic_target(&ctx);
     assert!(car.blocked, "twice the full current speed can extend the retained radius during a sideways slide");
     assert_eq!(car.avoidable_radius, 12.5, "the speed extension does not replace the decision's radius");
+}
+
+#[test]
+fn traffic_parity_a_fast_car_is_noticed_through_its_own_sweep() {
+    let (mut car, net, _, _) = fixture(false, 15.0);
+    let index = SegmentIndex::build(&net);
+    // Beyond twice the traffic car's speed and its radius of 20 m, coming down its lane.
+    let mut oncoming = blocker(&car);
+    oncoming.position = car.body().position + Vec3::new(0.0, 0.0, 36.0);
+    oncoming.forward = glam::Vec2::NEG_Y;
+    let mut rng = SplitMix(5);
+    for (speed, seen) in [(0.0, false), (43.0, true)] {
+        oncoming.velocity = Vec3::new(0.0, 0.0, -speed);
+        let bodies = [(car.body(), false), (oncoming, false)];
+        let ctx = Ctx {
+            net: &net,
+            index: &index,
+            rng: &mut rng,
+            bodies: &bodies,
+            radii: &[0.0, 0.0],
+            me: 0,
+            player: None,
+            aims: &[],
+            slotted: &[],
+            lights: None,
+        };
+        car.nav.advance(&net, 20.0, Vec3::ZERO, &mut SplitMix(1));
+        car.avoidable_radius = 20.0;
+        car.refresh_traffic_target(&ctx);
+        assert_eq!(car.blocked, seen, "oncoming at {speed} m/s");
+    }
 }

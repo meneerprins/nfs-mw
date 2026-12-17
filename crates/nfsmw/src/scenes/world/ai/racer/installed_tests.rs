@@ -33,6 +33,10 @@ fn installed_custom_race_followed_opponents_finish_on_physics() {
 }
 
 pub(super) fn loaded_world() -> (WorldScene, NullBackend) {
+    loaded_world_for("CARRERAGT")
+}
+
+pub(super) fn loaded_world_for(player: &str) -> (WorldScene, NullBackend) {
     let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("NFSMW_GAME_DIR")).unwrap();
     let mut scene = WorldScene::open(
         &dir,
@@ -43,7 +47,7 @@ pub(super) fn loaded_world() -> (WorldScene, NullBackend) {
             pitch: -20.0,
             fog_distance: 1500.0,
             wait_for_load: true,
-            drive: Some(DriveOptions { car: "CARRERAGT".into(), script: None }),
+            drive: Some(DriveOptions { car: player.into(), script: None }),
         },
     )
     .unwrap();
@@ -359,6 +363,8 @@ fn run_custom_race_setting(full_course: bool, follow: bool, event: &str, catch_u
         };
         assert_eq!(state.base_skill, skill, "hard follows the chosen catch-up option");
         assert!(!state.held, "GO releases every opponent");
+        let off = -state.nitrous_timer.seconds;
+        assert!((off - 3.0).abs() <= 0.15, "{name}: at green, {off}s off nitrous must count the countdown only");
         assert_eq!(
             scene.traffic.as_ref().unwrap().racer_hud(id + 1).unwrap().has_nos,
             physics.spec.nos.present(),

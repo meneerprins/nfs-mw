@@ -9,3 +9,15 @@ impl AiCar {
         (self.sim.water_contacts(self.sim.tire_contacts(collision)), self.sim.pose(), self.sim.effect_velocity())
     }
 }
+
+impl AiCar {
+    pub(in crate::scenes::world::ai) fn staged_smoke(
+        &self,
+        collision: &CollisionWorld,
+        effects: &mut crate::scenes::world::effects::TireEffects,
+        dt: f32,
+    ) {
+        let Some(racer) = self.racer_id() else { return };
+        effects.actor_smoke(racer, self.sim.tire_contacts(collision), self.sim.effect_velocity(), dt);
+    }
+}
