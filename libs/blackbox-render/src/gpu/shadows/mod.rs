@@ -25,6 +25,8 @@ mod pipelines;
 mod projected;
 mod projected_fit;
 #[cfg(test)]
+mod reflector_tests;
+#[cfg(test)]
 mod retention_tests;
 #[cfg(test)]
 mod sampling_tests;
@@ -85,7 +87,7 @@ impl Renderer {
         let _trace = blackbox_trace::scope("Renderer CPU: shadows");
         let mut stats =
             ExperimentStats { supported: self.info.api != blackbox_gfx::GraphicsApi::Gl, ..Default::default() };
-        let settings = self.experiments;
+        let settings = fit::raster_budget(self.experiments, self.ray_shadows_active(frame));
         if settings.sun_shadows && stats.supported {
             let bias = settings.shadow_projection.map_or([1.0, 1.0], |projection| projection.depth_bias);
             if self.shadows.as_ref().is_none_or(|shadows| shadows.bias != bias) {
@@ -135,14 +137,7 @@ impl Renderer {
                 }
                 None => {
                     let shadows = self.shadows.as_mut().expect("prepared bounds");
-                    // A moving sun steps the fit in 0.1 degree increments so cascades can be reused between
-                    // steps. Image tests, which disable the schedule, fit the exact direction.
-                    let light_dir = match shadows.stagger {
-                        true => stagger::quantized_light(frame.light_dir),
-                        false => frame.light_dir,
-                    };
-                    let frame = FrameParams { light_dir, ..*frame };
-                    fit::fit_with_grid(&frame, settings, &shadows.bounds, &mut shadows.grid)
+                    fit::fit_with_grid(frame, settings, &shadows.bounds, &mut shadows.grid, shadows.stagger)
                 }
             })
             .flatten();
@@ -164,6 +159,8 @@ impl Renderer {
         {
             if let Some(shadows) = &mut self.shadows {
                 shadows.rendered.reset();
+                // Release cached images and their references to the retired atlas on a live budget change.
+                shadows.cache = cache::Cache::default();
             }
             self.shared.shadows = maps::Maps::new(
                 &self.device,

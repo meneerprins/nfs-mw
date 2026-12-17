@@ -110,6 +110,8 @@ impl Coupling {
 }
 
 pub struct TrailerCar {
+    pub(super) running_lights: bool,
+    pub(super) adaptive: bool,
     rig: Rc<CarRig>,
     step_delta: f32,
     /// This trailer's identity, independent of other copies of its shared rig.
@@ -151,6 +153,8 @@ impl TrailerCar {
         let pose = sim.pose();
         Some(Self {
             rig: model.rig.clone(),
+            running_lights: true,
+            adaptive: false,
             step_delta: STEP,
             render_id: model.keys.next(),
             sim,
@@ -276,7 +280,7 @@ impl TrailerCar {
                 car: self.render_id,
                 broken_lights: self.sim.lamp_damage(),
                 lamps: [
-                    true,
+                    self.running_lights,
                     crate::scenes::world::car_lights::LampState {
                         brake: self.sim.lamp_brake(),
                         broken: self.sim.lamp_damage(),

@@ -59,6 +59,7 @@ pub struct ShadowReceiver<'a> {
 pub struct Effects {
     flames: crate::flames::Flames,
     haze: crate::haze::Haze,
+    rings: crate::marker_rings::MarkerRings,
     light_fog: crate::light_fog::LightFog,
     batches: [Batch; 4],
     light_lenses: Batch,
@@ -113,6 +114,7 @@ impl Effects {
         let mut effects = Self {
             flames: crate::flames::Flames::new(device, bindings, cache),
             haze: crate::haze::Haze::new(device, bindings, cache),
+            rings: crate::marker_rings::MarkerRings::new(device, bindings, cache),
             light_fog: crate::light_fog::LightFog::new(device, bindings, cache),
             batches: std::array::from_fn(|_| Batch::new(device)),
             light_lenses: Batch::new(device),
@@ -136,6 +138,7 @@ impl Effects {
         self.format = format;
         self.flames.use_format(device, format);
         self.haze.use_format(device, format);
+        self.rings.use_format(device, format);
         self.light_fog.use_format(device, format);
         self.soft.use_format(device, format);
         self.textured.use_format(device, format);
@@ -209,6 +212,7 @@ impl Effects {
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layer: &EffectLayer) {
         self.flames.upload(device, queue, &layer.flames);
         self.haze.upload(device, queue, &layer.light_haze);
+        self.rings.upload(device, queue, &layer.marker_rings);
         self.detailed = layer.detailed_particles;
         self.soft_distance = layer.soft_distance;
         self.textured.upload(device, queue, &layer.textured);
@@ -360,6 +364,17 @@ impl Effects {
         draw: &SoftDraw<'_>,
     ) {
         self.haze.draw(device, queue, encoder, draw);
+    }
+
+    /// Draw the glowing marker rings against completed scene depth.
+    pub fn draw_marker_rings(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        draw: &SoftDraw<'_>,
+    ) {
+        self.rings.draw(device, queue, encoder, draw);
     }
 
     /// Allocated surface-overlay capacity in vertices.

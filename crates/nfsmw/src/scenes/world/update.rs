@@ -28,7 +28,7 @@ impl WorldScene {
         let _span = bevy_log::info_span!("world::update").entered();
         let _trace = blackbox_trace::scope("World: update");
         self.select_cycle(options.full_day_night);
-        self.update_player_night_lights(&options);
+        self.update_player_night_lights(&options, dt);
         self.shadow_quality = renderer.graphics().shadows;
         self.detail.mirror_far = renderer.graphics().reflection_distance.mirror_far();
         // The bust's arrest scene starts before the NIS is advanced, so its first frame cuts and freezes the world.
@@ -322,8 +322,8 @@ impl WorldScene {
     }
 
     /// Night headlights: the manual night preview forces them on and restores them after; the full cycle switches
-    /// them at dusk and dawn (`full_cycle::auto_lights`). Reads the cycle selected for this frame.
-    fn update_player_night_lights(&mut self, options: &blackbox_gfx::RenderExperiments) {
+    /// them at dusk and dawn with visibility hysteresis. Reads the cycle selected for this frame.
+    fn update_player_night_lights(&mut self, options: &blackbox_gfx::RenderExperiments, dt: f32) {
         if options.experimental_night
             && !options.full_day_night
             && self.night_headlights_restore.is_none()
@@ -338,15 +338,23 @@ impl WorldScene {
         {
             drive.headlights = previous;
         }
-        let night = self.sun.cycle().filter(|_| options.auto_player_lights).map(|c| c.night);
-        if night.is_none() {
-            self.cycle_lights_night = None;
+        let night = self.sun.cycle().map(|c| c.night);
+        let rain = self.rain.intensity();
+        let map = self.audio_environment.as_ref();
+        for drive in self.players.drives_mut() {
+            let at = glam::Vec3::from_array(space::to_physics(drive.position()));
+            if let Some(on) =
+                drive.lamp_sensor.update(night.filter(|_| options.auto_player_lights), rain, dt, 0.0, || {
+                    super::lamp_sensor::enclosed(map, at)
+                })
+            {
+                log::debug!(target: "vehicle_lighting", "{} automatic low beams {} at {:?}, night {:.2}, rain {:.2}", drive.car_name,on,drive.position(),night.unwrap_or_default(),rain);
+                drive.headlights = on;
+            }
+            drive.lamp_sensor.optics = self.garage.lighting.resolve(&drive.car_name);
         }
-        if let Some(on) = super::full_cycle::auto_lights(night, self.cycle_lights_night)
-            && let Some(drive) = self.players.lead_mut()
-        {
-            drive.headlights = on;
-            self.cycle_lights_night = Some(on);
+        if let Some(traffic) = &mut self.traffic {
+            traffic.update_running_lights(night, rain, dt, map);
         }
     }
 
@@ -354,6 +362,8 @@ impl WorldScene {
     /// previous one, so the next frame applies the current side of dusk to the new car.
     pub(super) fn reset_player_night_lights(&mut self) {
         self.night_headlights_restore = None;
-        self.cycle_lights_night = None;
+        if let Some(drive) = self.players.lead_mut() {
+            drive.lamp_sensor = Default::default();
+        }
     }
 }

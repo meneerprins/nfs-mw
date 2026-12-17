@@ -71,6 +71,7 @@ impl From<Partial> for Settings {
             speed_trail_style: p.speed_trail_style.unwrap_or_default(),
             exhaust_flames: p.exhaust_flames.unwrap_or(true),
             enhanced_exhaust: p.enhanced_exhaust.unwrap_or(false),
+            enhanced_event_rings: p.enhanced_event_rings.unwrap_or(false),
             enhanced_lamps: p.enhanced_lamps.unwrap_or(false),
             exhaust_style: p.exhaust_style.unwrap_or_default(),
             backfire_style: p.backfire_style.unwrap_or_default(),

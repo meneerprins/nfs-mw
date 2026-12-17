@@ -194,12 +194,15 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
             .iter()
             .any(|name| std::env::var(name).is_ok_and(|v| v == "1"))
         && adapter.limits().max_bind_groups >= 4
+        && adapter.limits().max_sampled_textures_per_shader_stage >= RAY_SAMPLED_TEXTURES
         && adapter.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
     if rays {
         required_features |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
         limits = limits.using_minimum_supported_acceleration_structure_values();
         limits.max_texture_array_layers = adapter.limits().max_texture_array_layers.min(2048);
         limits.max_bind_groups = 4;
+        // The wet-road RT pass binds its scene's two textures beside the 16 of the normal material and receiver groups.
+        limits.max_sampled_textures_per_shader_stage = RAY_SAMPLED_TEXTURES;
         log::info!("Vulkan hardware reflection ray queries enabled");
     }
     if adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS) {
@@ -231,6 +234,9 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     }))
     .map_err(|e| RenderError::Device(e.to_string()))
 }
+
+/// Sampled textures per stage the hardware ray paths need (the wet-road RT pass: `normal/ray_pass.rs`).
+const RAY_SAMPLED_TEXTURES: u32 = 18;
 
 /// The compute limits FSR 3 runs within: wgpu's defaults for storage bindings and a 256-thread workgroup (the
 /// luma pyramid's reduction). The AO pass needs less of the same.

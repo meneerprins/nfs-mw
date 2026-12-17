@@ -23,6 +23,7 @@ mod fsr1;
 mod fsr1_tests;
 mod haze;
 mod light_fog;
+mod marker_rings;
 pub use light_fog::FogView;
 pub mod pipeline_cache;
 mod radial_blur;

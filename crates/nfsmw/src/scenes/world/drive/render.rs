@@ -1,5 +1,6 @@
 //! Main-view and independent-pass car submission.
 use super::*;
+use crate::scenes::world::car_lights::LampState;
 
 impl Drive {
     pub(in crate::scenes::world) fn set_tail_style(&mut self, style: crate::settings::TailTrailStyle) {

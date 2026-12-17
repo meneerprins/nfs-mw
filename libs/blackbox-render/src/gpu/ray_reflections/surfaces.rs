@@ -94,6 +94,7 @@ mod tests {
             reflection: None,
             roughness: None,
             uv_offset: [0.5, 0.25],
+            surface: Default::default(),
         };
         apply(
             &mut mesh,

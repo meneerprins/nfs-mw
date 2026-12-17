@@ -262,6 +262,8 @@ pub struct Settings {
     /// Flames at the tail pipes: gear-change blow-off and lift-off backfire. Nothing is loaded when off.
     pub exhaust_flames: bool,
     pub enhanced_exhaust: bool,
+    /// Draw the activity marker rings as glowing shells instead of the original textured bands (blackbox only).
+    pub enhanced_event_rings: bool,
     /// Enhanced lamp surfaces and marker glow in custom car shading.
     pub enhanced_lamps: bool,
     pub exhaust_style: ExhaustStyle,

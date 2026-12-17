@@ -14,6 +14,7 @@ pub use backfire::BackfireEvent;
 mod hosted_tests;
 #[cfg(test)]
 mod interaction_tests;
+mod lighting_ui;
 pub(crate) mod listing;
 mod menu;
 #[cfg(test)]
@@ -34,6 +35,7 @@ pub(crate) mod rider_gear;
 #[cfg(test)]
 mod tests;
 mod tuning;
+pub(crate) mod vehicle_lighting;
 mod view;
 
 use bevy_ecs::resource::Resource;
@@ -193,6 +195,7 @@ pub struct Model {
     pub(super) exhaust_style_dirty: bool,
     /// Only a real garage session owns a config destination; standalone UI models remain side-effect free.
     pub(crate) exhaust_style_path: Option<std::path::PathBuf>,
+    pub(crate) lighting: vehicle_lighting::Overrides,
     pub category: Category,
     pub cars: Vec<Car>,
     pub applied: Selection,

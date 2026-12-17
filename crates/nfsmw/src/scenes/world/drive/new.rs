@@ -38,6 +38,7 @@ impl Drive {
             steer_lamp: 0.0,
             lamp_time: 0.0,
             headlights: true,
+            lamp_sensor: Default::default(),
             vehicle_effects: VehicleEffects::new(visuals),
             flames: ExhaustFlames::default(),
             tail_trails: Default::default(),

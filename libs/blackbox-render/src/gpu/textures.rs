@@ -120,6 +120,10 @@ impl Renderer {
         self.write_texture_params(handle, |p| p[2] = cell.max(0.0));
     }
 
+    pub(super) fn mark_retroreflective(&mut self, handle: TextureHandle) {
+        self.write_texture_params(handle, |p| p[3] = 1.0);
+    }
+
     /// Change the per-texture uniform (UV offset in xy, variation cell in z), creating it on first use.
     fn write_texture_params(&mut self, handle: TextureHandle, change: impl FnOnce(&mut [f32; 4])) {
         let Some(view) = self.texture_views.get(&handle.raw()) else { return };

@@ -40,6 +40,46 @@ pub(super) struct Scratch {
     drawn: Vec<(InstanceKey, blackbox_gfx::MeshHandle)>,
 }
 
+/// A low beam follows the vehicle pitch. The enhanced cycle aims it slightly below the lamp axis.
+pub(super) fn headlight(
+    transform: glam::Mat4,
+    lamp: &super::car_lights::Lamp,
+    strength: f32,
+    optics: Option<crate::garage::vehicle_lighting::Optics>,
+) -> LocalLight {
+    let axis = transform.transform_vector3(lamp.direction).normalize_or_zero();
+    let up = transform.transform_vector3(Vec3::Z).normalize_or_zero();
+    let mut direction = axis;
+    let mut upper = up;
+    let mut range = 45.0;
+    let mut outer_cos = 0.80;
+    let mut inner_cos = 0.94;
+    let mut colour = Vec3::new(1.0, 0.96, 0.86) * 1.3;
+    if let Some(p) = optics {
+        direction = (axis - 0.035 * up).normalize_or_zero();
+        // Centre the 0.10..0.30 plane fade just below horizontal, with a soft 2.3-degree edge.
+        upper = up * 5.0 + axis * 0.26;
+        range = p.reach;
+        outer_cos = p.spread.to_radians().cos();
+        inner_cos = (p.spread * 0.43).to_radians().cos();
+        colour = Vec3::from_array(p.tint()) * p.brightness;
+    }
+    LocalLight {
+        position: (transform.transform_point3(lamp.at) + axis * 0.16).to_array(),
+        direction: direction.to_array(),
+        upper_plane: Some(blackbox_gfx::BeamCutoff {
+            normal: upper.to_array(),
+            asymmetric_projector: optics.is_some_and(|p| p.projector == Some(true)),
+        }),
+        casts_shadow: true,
+        shadow_exclude: None,
+        range,
+        outer_cos,
+        inner_cos,
+        color: (colour * strength).to_array(),
+    }
+}
+
 impl WorldScene {
     pub(super) fn update_local_lights(&mut self, renderer: &mut dyn RenderBackend) {
         let options = renderer.render_experiments();
@@ -56,21 +96,19 @@ impl WorldScene {
             && let Some(drive) = self.players.lead()
         {
             let (lamps, _, transform, state) = drive.lamp_source();
-            if state.headlights && !state.dark {
+            let optics = match options.full_day_night {
+                true => Some(state.optics),
+                false => self.garage.lighting.custom(&drive.car_name),
+            };
+            if state.beam_level() > 0.0 {
                 for lamp in lamps.lamps().iter().filter(|l| l.kind == Kind::Head && l.flags & state.broken == 0).take(2)
                 {
-                    let direction = transform.transform_vector3(lamp.direction).normalize_or_zero();
-                    lights.push(LocalLight {
-                        position: (transform.transform_point3(lamp.at) + direction * 0.16).to_array(),
-                        direction: direction.to_array(),
-                        casts_shadow: true,
-                        shadow_exclude: None,
-                        upper_plane: Some(transform.transform_vector3(Vec3::Z).normalize_or_zero().to_array()),
-                        range: 45.0,
-                        outer_cos: 0.80,
-                        inner_cos: 0.94,
-                        color: (Vec3::new(1.0, 0.96, 0.86) * options.local_headlight_strength * 1.3).to_array(),
-                    });
+                    lights.push(headlight(
+                        transform,
+                        lamp,
+                        options.local_headlight_strength * state.beam_level(),
+                        optics,
+                    ));
                 }
             }
         }
@@ -85,14 +123,13 @@ impl WorldScene {
             false => 1.0,
         };
         if options.local_traffic_headlights
-            && traffic_strength > 0.0
             && let Some(cars) = &self.traffic
         {
             let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
             let available_cars = selection::remaining_slots(options.local_light_limit, lights.len() + tail.len()) / 2;
             cars.local_headlights(
                 camera,
-                options.local_headlight_strength * traffic_strength,
+                options.local_headlight_strength,
                 options.local_traffic_limit.min(available_cars as u32),
                 traffic,
             );

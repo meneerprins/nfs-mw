@@ -96,6 +96,10 @@ impl PostPass for BloomPass {
         "bloom"
     }
 
+    fn set_bloom(&mut self, settings: &PostSettings) {
+        self.params = params(settings);
+    }
+
     fn absorb_tonemap(&mut self, exposure: Option<f32>) -> bool {
         self.tonemap = exposure;
         true

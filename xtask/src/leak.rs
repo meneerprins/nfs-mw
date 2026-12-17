@@ -54,6 +54,7 @@ const REVIEWED_MEDIA: &[(&str, u64)] = &[
     ("assets/discord/discord.png", 0xdbef_44cb_d040_d484),
     ("assets/mods/mod-manager.png", 0xc589_bd95_d57a_200f),
     ("assets/mods/rider-gear.png", 0xfc1a_47ee_6933_6c76),
+    ("assets/road/asphalt-detail.png", 0x6ed3_001a_4a71_9f47),
 ];
 
 fn check_file(path: &str, bytes: &[u8]) -> Vec<String> {
@@ -155,6 +156,13 @@ mod tests {
         let data = include_bytes!("../../assets/discord/discord.png");
         assert!(check_file("assets/discord/discord.png", data).is_empty());
         assert!(!check_file("assets/discord/other.png", data).is_empty());
+    }
+
+    #[test]
+    fn the_reviewed_asphalt_detail_field_is_pinned() {
+        let data = include_bytes!("../../assets/road/asphalt-detail.png");
+        assert!(check_file("assets/road/asphalt-detail.png", data).is_empty());
+        assert!(!check_file("assets/road/other.png", data).is_empty());
     }
 
     #[test]

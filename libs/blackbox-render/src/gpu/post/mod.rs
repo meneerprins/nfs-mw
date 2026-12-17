@@ -112,6 +112,7 @@ pub(super) trait PostPass {
     fn take_exposure(&mut self) -> Option<auto_exposure::Carry> {
         None
     }
+    fn set_bloom(&mut self, _settings: &crate::PostSettings) {}
     fn set_focus(&mut self, _settings: blackbox_gfx::FocusFilter) {}
     /// The per-frame change of the scene's colour profile (see `RenderBackend::set_colour_look`).
     fn set_look(&mut self, _look: &blackbox_gfx::ColourLook) {}
@@ -195,6 +196,8 @@ pub(super) struct PostChain {
     steps: Vec<plan::Step>,
     /// How many passes at the front of `passes` are the post effects of `settings`.
     effect_count: usize,
+    /// Keep a disabled bloom pass warm across live toggles.
+    dormant_bloom: Option<Box<dyn PostPass>>,
     settings: crate::PostSettings,
     /// Fuse the tone mapping into the pass before it (see [`fusion`]). Always on outside the tests, which turn
     /// it off to compare against the separate passes.
@@ -225,6 +228,7 @@ impl PostChain {
             extents: Vec::new(),
             steps: Vec::new(),
             effect_count: 0,
+            dormant_bloom: None,
             settings: crate::PostSettings::default(),
             fuse: true,
             profile: None,

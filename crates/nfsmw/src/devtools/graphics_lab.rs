@@ -12,6 +12,7 @@ mod profiles;
 mod pursuit;
 mod quality;
 mod reflections;
+mod road_surface;
 mod roads;
 mod saved;
 mod startup_weather;

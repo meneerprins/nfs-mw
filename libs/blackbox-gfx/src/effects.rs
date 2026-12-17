@@ -4,7 +4,10 @@
 //! The caller owns geometry, sorting, lifetime and budgets; buffers are reused across frames.
 
 mod exclude;
+mod marker_ring;
 mod ribbon;
+
+pub use marker_ring::MarkerRing;
 
 use glam::{Mat4, Vec3, Vec4};
 
@@ -120,6 +123,8 @@ pub struct EffectLayer {
     pub flames: Vec<FlameVolume>,
     /// Local light scattering approximations; independent of surface illumination.
     pub light_haze: Vec<LightHaze>,
+    /// Glowing ground-standing marker cylinders, drawn against the completed scene depth.
+    pub marker_rings: Vec<MarkerRing>,
     /// Strength and weather density of the shared view-space light fog; zero disables it.
     pub light_fog: [f32; 2],
     /// Covered regions near the current view, in world XY coordinates.
@@ -149,6 +154,7 @@ impl Default for EffectLayer {
         Self {
             flames: Vec::new(),
             light_haze: Vec::new(),
+            marker_rings: Vec::new(),
             light_fog: [0.0; 2],
             fog_shelters: Vec::new(),
             distortion: None,
@@ -168,6 +174,7 @@ impl EffectLayer {
     pub fn clear(&mut self) {
         self.flames.clear();
         self.light_haze.clear();
+        self.marker_rings.clear();
         self.light_fog = [0.0; 2];
         self.fog_shelters.clear();
         self.distortion = None;

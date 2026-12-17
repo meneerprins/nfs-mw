@@ -14,7 +14,7 @@ pub mod display;
 pub mod latency;
 pub mod local_light;
 pub use latency::{LatencySettings, LatencyStatus, ReflexMode};
-pub use local_light::LocalLight;
+pub use local_light::{BeamCutoff, LocalLight};
 pub mod distortion;
 pub mod effects;
 pub use distortion::{DistortionRegion, ScreenDistortion};
@@ -52,7 +52,7 @@ pub use capture::{RgbaImage, ViewCaptureUi};
 pub use display::{DisplaySettings, DisplayStatus, HdrMode};
 pub use effects::{
     DEFAULT_SOFT_DISTANCE, EffectLayer, EffectVertex, FlameAppearance, FlameBillow, FlameVolume, FogShelter, LightHaze,
-    TexturedEffect,
+    MarkerRing, TexturedEffect,
 };
 pub use error::RenderError;
 pub use focus::{FocusFilter, ScreenGrade};
@@ -68,7 +68,7 @@ pub use material::{
     DirectionalLight, Environment, GlossyMaterial, GlossyModel, GlossySurface, LightingRig, SkyGradient, SurfaceKind,
 };
 pub use mesh::{BlendMode, DrawRange, MeshDesc, Shading, Vertex};
-pub use normal::{NormalMaterialDesc, NormalModel};
+pub use normal::{NormalMaterialDesc, NormalModel, RoadSurface, SurfaceDetail};
 pub use reflection::{ReflectionQuality, ReflectionScene};
 pub use settings::{
     Antialiasing, AoMethod, AoQuality, AoSettings, DEFAULT_BLOOM_THRESHOLD, DEFAULT_RENDER_SCALE,

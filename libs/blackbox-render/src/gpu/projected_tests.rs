@@ -82,6 +82,7 @@ fn material(r: &mut Renderer, textures: [TextureHandle; 3], reflection: Option<T
         reflection,
         roughness: None,
         uv_offset: [0.0; 2],
+        surface: Default::default(),
     })
     .unwrap()
 }
@@ -197,6 +198,7 @@ fn projected_capture_normal_family_uses_verified_fixed_function_colour() {
                 reflection: None,
                 roughness: None,
                 uv_offset: [0.0; 2],
+                surface: Default::default(),
             })
             .unwrap();
         for alpha in [0, 102, 255] {

@@ -162,6 +162,7 @@ fn capture(renderer: &mut Renderer, f: &Fixture, blend: BlendMode, supplied_refl
             reflection: supplied_reflection.then_some(handles[3]),
             roughness: None,
             uv_offset: f.uv_offset,
+            surface: Default::default(),
         })
         .expect("reflective surface material");
     let vertices = [[-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, 1.0]].map(|position| Vertex {

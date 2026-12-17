@@ -18,14 +18,40 @@ impl AiCar {
             brake: self.sim.lamp_brake(),
             reverse: self.sim.telemetry().gear < 0,
             headlights: self.shows_headlights(),
+            adaptive: self.lamp_sensor.applied.is_some() && self.nis_look.lights.is_none(),
+            daytime_running: self.lamp_sensor.applied == Some(false) && self.nis_look.lights.is_none(),
+            optics: self.lamp_sensor.optics,
+            blend: self.nis_look.lights.is_none().then(|| self.lamp_sensor.blend(self.shows_headlights())).flatten(),
+            separate: self.rig.lights().has_daytime(),
             enhanced: self.rig.enhanced_lamps(),
             ..Default::default()
         }
     }
 
+    pub(in crate::scenes::world::ai) fn sense_lights(
+        &mut self,
+        night: Option<f32>,
+        rain: f32,
+        dt: f32,
+        map: Option<&crate::audio::environment_context::EnvironmentMap>,
+    ) {
+        let at = self.physics_position();
+        if let Some(on) = self.lamp_sensor.update(night, rain, dt, (self.light_phase - 0.5) * 0.12, || {
+            crate::scenes::world::lamp_sensor::enclosed(map, at)
+        }) {
+            log::debug!(target: "vehicle_lighting", "traffic {} automatic low beams {} at {:?}, night {:.2}, rain {:.2}", self.name,on,at,night.unwrap_or_default(),rain);
+        }
+        self.lamp_sensor.optics = crate::garage::vehicle_lighting::Optics::factory(&self.name);
+        let on = self.shows_headlights();
+        if let Some(trailer) = &mut self.trailer {
+            trailer.running_lights = on && (night.is_none() || trailer.is_hitched());
+            trailer.adaptive = night.is_some();
+        }
+    }
+
     pub(in crate::scenes::world::ai) fn has_local_headlights(&self) -> bool {
         let state = self.lamp_state();
-        state.headlights
+        state.beam_level() > 0.0
             && !state.dark
             && self
                 .rig
@@ -42,7 +68,7 @@ impl AiCar {
         out: &mut Vec<blackbox_gfx::LocalLight>,
     ) {
         let state = self.lamp_state();
-        if !state.headlights || state.dark {
+        if state.beam_level() <= 0.0 || state.dark {
             return;
         }
         let transform = self.pose(alpha).transform();
@@ -54,18 +80,12 @@ impl AiCar {
             .filter(|lamp| lamp.kind == crate::scenes::world::car_lights::Kind::Head && lamp.flags & state.broken == 0)
             .take(2)
         {
-            let direction = transform.transform_vector3(lamp.direction).normalize_or_zero();
-            out.push(blackbox_gfx::LocalLight {
-                position: (transform.transform_point3(lamp.at) + direction * 0.16).to_array(),
-                direction: direction.to_array(),
-                casts_shadow: true,
-                shadow_exclude: None,
-                upper_plane: Some(transform.transform_vector3(Vec3::Z).normalize_or_zero().to_array()),
-                range: 45.0,
-                outer_cos: 0.80,
-                inner_cos: 0.94,
-                color: (Vec3::new(1.0, 0.96, 0.86) * strength * 1.3).to_array(),
-            });
+            out.push(crate::scenes::world::local_lights::headlight(
+                transform,
+                lamp,
+                strength * state.beam_level(),
+                state.adaptive.then_some(state.optics),
+            ));
         }
     }
 

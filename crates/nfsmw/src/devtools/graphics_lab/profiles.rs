@@ -93,6 +93,20 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
             lab.options.enhanced_windows = defaults.appearance.lighting.enhanced_windows;
             lab.options.world_specular = defaults.appearance.lighting.world_specular;
             lab.options.world_specular_aa = defaults.appearance.lighting.world_specular_aa;
+            let d = &defaults.appearance.lighting;
+            (lab.options.road_detail, lab.options.road_detail_strength) = (d.road_detail, d.road_detail_strength);
+            (lab.options.road_detail_scale, lab.options.road_detail_distance) =
+                (d.road_detail_scale, d.road_detail_distance);
+            (lab.options.road_paint, lab.options.road_paint_retroreflection) =
+                (d.road_paint, d.road_paint_retroreflection);
+            (lab.options.road_variation, lab.options.road_variation_strength) =
+                (d.road_variation, d.road_variation_strength);
+            (lab.options.road_variation_scale, lab.options.road_variation_wheel_paths) =
+                (d.road_variation_scale, d.road_variation_wheel_paths);
+            (lab.options.road_variation_paint, lab.options.road_variation_stains) =
+                (d.road_variation_paint, d.road_variation_stains);
+            (lab.options.road_variation_leaves, lab.options.road_paint_markers) =
+                (d.road_variation_leaves, d.road_paint_markers);
             lab.options.cached_reflections = defaults.appearance.lighting.cached_reflections;
             lab.options.screen_reflections = defaults.appearance.lighting.screen_reflections;
             settings.texture_filtering = defaults.texture_filtering;

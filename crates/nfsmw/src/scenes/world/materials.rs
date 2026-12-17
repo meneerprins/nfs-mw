@@ -57,6 +57,7 @@ where
 mod gpu_install_tests;
 #[cfg(test)]
 mod installed_surface_tests;
+pub(crate) mod road_surface;
 pub(crate) mod surface_finish;
 #[cfg(test)]
 mod tests;
@@ -66,9 +67,9 @@ pub(super) mod variation;
 mod windows;
 pub(super) use windows::window_materials;
 
-/// Resident normal materials keyed by authored inputs and enhanced dry finish.
+/// Resident normal materials keyed by authored inputs, enhanced dry finish and road surface.
 pub(crate) type NormalMaterials =
-    HashMap<(NormalModel, [TextureHandle; 3], surface_finish::Finish), NormalMaterialHandle>;
+    HashMap<(NormalModel, [TextureHandle; 3], surface_finish::Finish, blackbox_gfx::RoadSurface), NormalMaterialHandle>;
 
 /// Resolve the verified family only when all required resident inputs exist.
 /// Backend rejection leaves the ordinary per-group legacy fallback in place.
@@ -96,14 +97,19 @@ pub(crate) fn normal_materials(
                     lookup(*hash).map(|m| m.0)
                 })
                 .collect();
-            let textures: [TextureHandle; 3] = textures?.try_into().ok()?;
+            let mut textures: [TextureHandle; 3] = textures?.try_into().ok()?;
+            let diffuse = *solid.texture_hashes.get(usize::from(group.texture_slots[0]))?;
+            // A road strip's own shine map, when its replacement names one (`road_surface::shine_for`).
+            if let Some(shine) = road_surface::shine_for(diffuse).and_then(lookup) {
+                textures[2] = shine.0;
+            }
             let model = match group.effect_id {
                 1 => NormalModel::Reflective,
                 _ => NormalModel::Bump,
             };
-            let diffuse = *solid.texture_hashes.get(usize::from(group.texture_slots[0]))?;
             let finish = surface_finish::Finish::for_diffuse(diffuse);
-            let key = (model, textures, finish);
+            let surface = road_surface::for_diffuse(diffuse);
+            let key = (model, textures, finish, surface);
             if let Some(handle) = cache.get(&key) {
                 return Some(Shading::WorldNormal(*handle));
             }
@@ -115,6 +121,7 @@ pub(crate) fn normal_materials(
                 reflection: None,
                 roughness: Some(finish.roughness()),
                 uv_offset: [0.0; 2],
+                surface,
             })?;
             cache.insert(key, handle);
             Some(Shading::WorldNormal(handle))

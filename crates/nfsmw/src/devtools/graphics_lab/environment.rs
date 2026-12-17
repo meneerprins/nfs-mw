@@ -21,7 +21,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     }
     ui.add_enabled_ui(lab.options.full_day_night, |ui| {
         super::controls::checkbox(ui, &mut lab.options.auto_player_lights, "Automatic player lights", defaults.auto_player_lights)
-            .on_hover_text("Switch headlights and running lamps at dusk and dawn. You can still toggle them manually between transitions.");
+            .on_hover_text("Daytime running lamps in clear daylight; low beams and tail lamps at twilight, in tunnels and in heavy rain. The manual switch still works between transitions.");
     });
     let night_changed = super::controls::checkbox(
         ui,

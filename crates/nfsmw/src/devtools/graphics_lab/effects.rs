@@ -35,6 +35,10 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
     ui.add_enabled_ui(settings.exhaust_flames && settings.renderer == crate::settings::RendererKind::Blackbox, |ui| {
         ui.checkbox(&mut settings.enhanced_exhaust, "Enhanced exhaust");
     });
+    ui.add_enabled_ui(settings.renderer == crate::settings::RendererKind::Blackbox, |ui| {
+        ui.checkbox(&mut settings.enhanced_event_rings, "Enhanced event rings")
+            .on_hover_text("Race, shop and safehouse markers glow as soft rings with a ground glow.");
+    });
     tail_trails(ui, &mut settings.tail_trail_style, preview);
     ui.checkbox(&mut settings.motion_blur, "Motion blur");
     ui.add_enabled_ui(settings.motion_blur, |ui| {

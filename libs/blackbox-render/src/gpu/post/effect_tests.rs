@@ -334,7 +334,20 @@ fn check(backend: wgpu::Backends) {
     }
 
     let physical = PostSettings { physical_bloom: 1.0, ..PostSettings::default() };
-    let paint = gpu.run(&mut gpu.chain_with(physical), size, flat);
+    let mut live = gpu.chain_with(physical);
+    let initial = std::ptr::from_ref(live.passes[0].as_ref()).cast::<()>();
+    for strength in [0.0, 0.3, 0.9, 0.0, 1.0] {
+        live.set_effects(&gpu.device, PostSettings { physical_bloom: strength, ..physical });
+        if strength > 0.0 {
+            assert_eq!(std::ptr::from_ref(live.passes[0].as_ref()).cast::<()>(), initial);
+        } else {
+            assert!(live.names().is_empty());
+        }
+    }
+    let road = "let grey = select(0.35, 0.75, (u32(pos.x) / 2u) % 2u == 0u);
+                return vec4<f32>(vec3<f32>(grey), 1.0);";
+    assert_eq!(gpu.run(&mut live, size, road), gpu.run(&mut gpu.chain_with(PostSettings::default()), size, road));
+    let paint = gpu.run(&mut live, size, flat);
     assert!(paint.iter().all(|&p| near(p, [255, 128, 64, 255], 1)), "constant paint gains no light");
 
     // Bloom: a bright square spills light onto its black surroundings; below the threshold nothing changes.

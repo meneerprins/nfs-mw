@@ -203,9 +203,30 @@ pub(in crate::scenes::world) fn placements(icons: &[VisibleIcon]) -> Vec<((usize
         .collect()
 }
 
-pub(in crate::scenes::world) fn geometry(icons: &[VisibleIcon], resources: &SectionResources, out: &mut Vec<Instance>) {
+impl VisibleIcon {
+    pub(super) fn model(&self) -> &'static str {
+        self.icon.model
+    }
+
+    pub(super) fn position(&self) -> Vec3 {
+        self.position
+    }
+}
+
+/// The installed marker band of each icon. With `enhanced` rings, a band that has a ring shape is left to
+/// [`super::entry_rings`].
+pub(in crate::scenes::world) fn geometry(
+    icons: &[VisibleIcon],
+    resources: &SectionResources,
+    enhanced: bool,
+    out: &mut Vec<Instance>,
+) {
     for item in icons {
-        let Some((mesh, _, _)) = resources.meshes.get(&bstring_hash(item.icon.model)) else { continue };
+        let hash = bstring_hash(item.icon.model);
+        if enhanced && resources.marker_shapes.contains_key(&hash) {
+            continue;
+        }
+        let Some((mesh, _, _)) = resources.meshes.get(&hash) else { continue };
         out.push(Instance::keyed(
             *mesh,
             Mat4::from_translation(item.position),
@@ -285,7 +306,7 @@ mod tests {
         let icons = collect(&zones, Vec3::ZERO, &[], true, std::iter::empty());
         assert_eq!(placements(&icons).len(), 1);
         let mut meshes = Vec::new();
-        geometry(&icons, &SectionResources::default(), &mut meshes);
+        geometry(&icons, &SectionResources::default(), false, &mut meshes);
         assert!(meshes.is_empty());
     }
 
@@ -310,10 +331,23 @@ mod tests {
             (mesh, blackbox_scenery::LodModel { num_polys: 1, density: 1.0 }, Default::default()),
         );
         let mut out = Vec::new();
-        geometry(&icons, &resources, &mut out);
+        geometry(&icons, &resources, false, &mut out);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].mesh, mesh);
         assert_eq!(out[0].transform.w_axis.truncate(), Vec3::X);
+        out.clear();
+        geometry(&icons, &resources, true, &mut out);
+        assert_eq!(out.len(), 1, "an enhanced ring needs a known band shape");
+        out.clear();
+        let shape = super::super::entry_rings::test_shape();
+        resources.marker_shapes.insert(bstring_hash("CHECKPOINT_GEOMETRY_SAFEHOUSE_00"), shape);
+        geometry(&icons, &resources, true, &mut out);
+        assert!(out.is_empty(), "the enhanced ring replaces the band");
+        let mut rings = Vec::new();
+        super::super::entry_rings::rings(&icons, &resources.marker_shapes, Vec3::ZERO, 0.0, &mut rings);
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0].base, Vec3::X);
+        assert_eq!(rings[0].fade, 1.0);
     }
 
     #[test]

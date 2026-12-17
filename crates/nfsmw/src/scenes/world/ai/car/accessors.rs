@@ -184,7 +184,7 @@ impl AiCar {
 
     /// Whether the head lights are on: the scene's choice while it sets one, else on.
     pub(in crate::scenes::world::ai) fn shows_headlights(&self) -> bool {
-        self.nis_look.lights.is_none_or(|(_, head)| head)
+        self.nis_look.lights.map_or(self.lamp_sensor.applied.unwrap_or(true), |(_, head)| head)
     }
 
     /// Collision separation belongs to this tick's displayed pose too.

@@ -18,6 +18,8 @@ pub struct WorldTuning {
     /// Draw the cop health bars (`Settings::cop_health_bars`).
     pub cop_health_bars: bool,
     pub enhanced_exhaust: bool,
+    /// Glowing activity marker rings; only on the blackbox renderer, which draws them.
+    pub enhanced_event_rings: bool,
     pub exhaust_style: ExhaustStyle,
     pub backfire_style: BackfireStyle,
     pub tail_trail_style: TailTrailStyle,
@@ -52,6 +54,7 @@ impl Default for WorldTuning {
             turn_signals: false,
             cop_health_bars: DEFAULT_COP_HEALTH_BARS,
             enhanced_exhaust: false,
+            enhanced_event_rings: false,
             exhaust_style: ExhaustStyle::default(),
             backfire_style: BackfireStyle::default(),
             tail_trail_style: TailTrailStyle::default(),
@@ -82,6 +85,7 @@ impl From<&Settings> for WorldTuning {
             turn_signals: s.turn_signals,
             cop_health_bars: s.cop_health_bars,
             enhanced_exhaust: s.enhanced_exhaust,
+            enhanced_event_rings: s.enhanced_event_rings && s.renderer == RendererKind::Blackbox,
             exhaust_style: s.exhaust_style,
             backfire_style: s.backfire_style,
             tail_trail_style: s.tail_trail_style,

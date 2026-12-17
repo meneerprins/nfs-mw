@@ -126,6 +126,8 @@ pub struct SectionResources {
     /// Animated textures defined here; frames may live here or in the shared sets.
     pub anims: Vec<blackbox_tpk::TextureAnim>,
     pub(super) scrolls: Vec<blackbox_tpk::TextureScroll>,
+    /// The enhanced ring shapes of the shared activity marker models, by model name hash (`effects/entry_rings.rs`).
+    pub(in crate::scenes::world) marker_shapes: HashMap<u32, super::effects::entry_rings::RingShape>,
     /// The cull data of the `Placed` list the residency keeps beside these resources, built on the first sweep after
     /// the list is final (`cull.rs`).
     pub(super) cull: std::cell::OnceCell<TileCull>,
@@ -168,6 +170,9 @@ impl SectionResources {
                 }
                 if let Some(cell) = super::materials::variation::cell(&t.name) {
                     renderer.set_texture_variation(handle, cell);
+                }
+                if t.name == "ROAD_STUD_OPTICS" {
+                    renderer.set_texture_retroreflective(handle);
                 }
                 self.materials.insert(t.name_hash, (handle, blend_mode(Some(t))));
                 self.sides.insert(t.name_hash, Sidedness::of(Some(t)));

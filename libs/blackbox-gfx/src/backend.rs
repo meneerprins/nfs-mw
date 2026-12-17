@@ -136,6 +136,18 @@ pub trait RenderBackend {
     /// repeats, over which the variation changes. 0 leaves the texture as authored.
     fn set_texture_variation(&mut self, _texture: TextureHandle, _cell: f32) {}
 
+    /// Mark a scenery texture whose bright lens inserts return headlight beams toward their source.
+    fn set_texture_retroreflective(&mut self, _texture: TextureHandle) {}
+
+    /// The tiling detail field the road surface detail draws on asphalt (`RenderExperiments::road_detail`). Until one
+    /// is given the backend has a flat one, which adds nothing.
+    fn set_surface_detail(&mut self, _detail: &crate::SurfaceDetail) {}
+
+    /// As above, with an optional square straight RGBA8 leaf atlas of the same size as the field.
+    fn set_surface_detail_with_leaves(&mut self, detail: &crate::SurfaceDetail, _atlas: Option<&[u8]>) {
+        self.set_surface_detail(detail);
+    }
+
     fn create_mesh(&mut self, desc: &MeshDesc<'_>) -> MeshHandle;
     fn destroy_mesh(&mut self, handle: MeshHandle);
 

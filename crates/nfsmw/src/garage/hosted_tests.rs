@@ -125,6 +125,33 @@ impl Ui {
 }
 
 #[test]
+fn vehicle_lighting_menu_applies_reloads_and_resets_the_current_car() {
+    use super::vehicle_lighting::{Daytime, Optics, Overrides};
+    let config = std::env::temp_dir().join(format!("f11-lamps-{}", std::process::id())).join("config.toml");
+    let load = || Overrides::load(Some(&config));
+    let mut ui = fixture(Page::Appearance);
+    ui.model.lighting = load();
+    ui.click("Vehicle lighting");
+    for _ in 0..15 {
+        ui.frame(vec![]);
+    }
+    ui.click("Off");
+    ui.click("Apply lighting");
+    assert_eq!(load().resolve("RACER").daytime, Daytime::Off);
+    let mut fresh = fixture(Page::Appearance);
+    fresh.model.lighting = load();
+    fresh.click("Vehicle lighting");
+    for _ in 0..15 {
+        fresh.frame(vec![]);
+    }
+    fresh.click("Reset lighting to model default");
+    assert_eq!(load().resolve("RACER"), Optics::factory("RACER"));
+    std::fs::remove_file(config.with_file_name("vehicle-lighting.toml")).unwrap();
+    std::fs::remove_file(config.with_file_name("vehicle-lighting.lock")).unwrap();
+    std::fs::remove_dir(config.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn tuning_sliders_apply_live_keep_three_profiles_and_obey_equipment_gates() {
     let mut ui = fixture(Page::Tuning);
     assert!(ui.tune(TuningCategory::Steering, true).is_none(), "stock suspension locks editing");

@@ -98,6 +98,18 @@ fn near(point: Vec3, camera: Vec3) -> bool {
 }
 
 impl TrafficWorld {
+    pub(in crate::scenes::world) fn update_running_lights(
+        &mut self,
+        night: Option<f32>,
+        rain: f32,
+        dt: f32,
+        map: Option<&crate::audio::environment_context::EnvironmentMap>,
+    ) {
+        for car in &mut self.cars {
+            car.sense_lights(night, rain, dt, map);
+        }
+    }
+
     /// Appends nearby traffic beams, fading both the range and count boundary.
     pub(in crate::scenes::world) fn local_headlights(
         &self,

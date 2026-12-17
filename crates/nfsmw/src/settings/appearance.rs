@@ -385,6 +385,7 @@ impl Settings {
             speed_trail_style: Some(self.speed_trail_style),
             exhaust_flames: Some(self.exhaust_flames),
             enhanced_exhaust: Some(self.enhanced_exhaust),
+            enhanced_event_rings: Some(self.enhanced_event_rings),
             enhanced_lamps: Some(self.enhanced_lamps),
             exhaust_style: Some(self.exhaust_style),
             backfire_style: Some(self.backfire_style),

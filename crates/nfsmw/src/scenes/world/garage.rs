@@ -90,7 +90,9 @@ pub(crate) fn catalog(dir: &GameDir, physics: &PhysicsData) -> Result<Model> {
         });
     }
     cars.sort_by(|a, b| (&a.manufacturer, &a.name).cmp(&(&b.manufacturer, &b.name)));
-    Ok(Model { cars, exhaust_style_path: crate::settings::Settings::config_path(), ..Model::default() })
+    let config = crate::settings::Settings::config_path();
+    let lighting = crate::garage::vehicle_lighting::Overrides::load(config.as_deref());
+    Ok(Model { cars, lighting, exhaust_style_path: config, ..Model::default() })
 }
 
 /// Imported original My Cars records retain their exact handle identity.

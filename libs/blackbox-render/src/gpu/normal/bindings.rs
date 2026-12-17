@@ -23,7 +23,7 @@ pub(super) fn material_group(
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
     lighting: &wgpu::Buffer,
-    views: &[wgpu::TextureView; 4],
+    views: &[wgpu::TextureView; 5],
     offset: &wgpu::Buffer,
     water: &water::Water,
     active: bool,
@@ -75,6 +75,7 @@ pub(super) fn material_group(
             },
         },
         wgpu::BindGroupEntry { binding: 15, resource: water.sky.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 16, resource: wgpu::BindingResource::TextureView(&views[4]) },
     ];
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("normal scenery material"),

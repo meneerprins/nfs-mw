@@ -50,6 +50,7 @@ fit = "stand"                     # optional: this entry's fit
 [[texture]]                       # replace a texture of the game ...
 target = "ROAD_ASPHALT_01"        # by name, or target_hash = 0x...
 file = "REPLACE/ROAD.png"         # .png, .dds or .bin under files/; or texture = "NAME" (a texture of [files].textures)
+# alpha = "paint"                # a road strip whose alpha is its paint mask (docs/specs/road-surface-detail.md)
 
 [[texture]]                       # ... or add a new one the set's models use
 name = "NEWLAMP_GLASS"

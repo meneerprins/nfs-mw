@@ -54,6 +54,7 @@ impl PostChain {
     /// every pass the display mapping. Used when the effect list is invalid: a profile or a display change.
     pub(super) fn rebuild_effects(&mut self, device: &wgpu::Device) {
         // The adapted exposure survives the rebuild: changing any post setting must not reset or re-adapt it.
+        self.dormant_bloom = None;
         let carry = self.passes[..self.effect_count].iter_mut().find_map(|pass| pass.take_exposure());
         let fresh =
             build(device, &self.settings, self.profile.as_ref(), self.display.is_some(), self.cache.as_ref(), carry);
@@ -96,9 +97,38 @@ impl PostChain {
         if settings == self.settings {
             return false;
         }
+        let bloom_edit = PostSettings { physical_bloom: settings.physical_bloom, ..self.settings } == settings;
         self.settings = settings;
+        if bloom_edit {
+            self.update_bloom(device);
+            return true;
+        }
         self.rebuild_effects(device);
         true
+    }
+
+    fn update_bloom(&mut self, device: &wgpu::Device) {
+        let effects = &self.passes[..self.effect_count];
+        if let Some(i) = effects.iter().position(|p| p.name() == "bloom") {
+            self.dormant_bloom = Some(self.passes.remove(i));
+            self.effect_count -= 1;
+        }
+        let physical = self.settings.physical_bloom > 0.0;
+        if !physical && self.settings.bloom_intensity == 0.0 {
+            return;
+        }
+        // Physical bloom sees scene light before colour treatment. Legacy bloom sees the graded scene.
+        let index = self.passes[..self.effect_count]
+            .iter()
+            .take_while(|pass| pass.name() == "auto-exposure" || (!physical && pass.name() == "scene treatment"))
+            .count();
+        let mut pass = self
+            .dormant_bloom
+            .take()
+            .unwrap_or_else(|| Box::new(BloomPass::new(device, &self.settings, self.cache.as_ref())));
+        pass.set_bloom(&self.settings);
+        self.passes.insert(index, pass);
+        self.effect_count += 1;
     }
 
     pub(in crate::gpu) fn effect_settings(&self) -> PostSettings {

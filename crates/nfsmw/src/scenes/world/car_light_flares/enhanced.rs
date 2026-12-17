@@ -32,12 +32,18 @@ pub(super) fn upload(renderer: &mut dyn RenderBackend) -> TextureHandle {
     })
 }
 
+pub(super) struct Optics {
+    pub focal: f32,
+    pub tint: [f32; 3],
+    pub traffic_tails: bool,
+}
+
 pub(super) fn draw<'a>(
     texture: TextureHandle,
     samples: impl Iterator<Item = (&'a Lamp, f32)> + Clone,
     frames: impl Iterator<Item = Mat4>,
     view: FlareView,
-    focal: f32,
+    Optics { focal, tint, traffic_tails }: Optics,
     out: &mut Vec<TexturedEffect>,
 ) {
     let right = view.forward.cross(Vec3::Z).normalize_or(Vec3::Y);
@@ -45,7 +51,7 @@ pub(super) fn draw<'a>(
     let mut vertices = Vec::new();
     for world in frames {
         for (lamp, intensity) in samples.clone() {
-            if !matches!(lamp.kind, Kind::Head | Kind::Tail | Kind::CentreBrake) || intensity <= 0.0 {
+            if !matches!(lamp.kind, Kind::Head | Kind::Daytime | Kind::Tail | Kind::CentreBrake) || intensity <= 0.0 {
                 continue;
             }
             let at = world.transform_point3(lamp.at);
@@ -63,7 +69,22 @@ pub(super) fn draw<'a>(
             let gain = (intensity * facing * facing * fade).clamp(0.0, 1.0);
             let center = at + to_eye.normalize_or_zero() * 0.06;
             let core = (depth / focal * 1.3).clamp(0.045, 0.15);
-            if lamp.kind != Kind::Head {
+            // Many traffic bodies bake the rear lenses into the body atlas. Give each
+            // authored outer marker a visible lens core even when no ON texture exists.
+            if traffic_tails && lamp.kind == Kind::Tail {
+                let outward = world.transform_vector3(lamp.direction).normalize_or_zero();
+                let center = center + outward * 0.075;
+                let x = right * (depth / focal * 1.6).clamp(0.18, 0.27);
+                let y = up * (depth / focal).clamp(0.083, 0.16);
+                let alpha = (245.0 * intensity.sqrt() * facing * fade).clamp(0.0, 255.0) as u8;
+                EffectLayer::particle_quad(
+                    &mut vertices,
+                    [center - x + y, center + x + y, center + x - y, center - x - y],
+                    [255, 32, 14, alpha],
+                    [0.0; 2],
+                );
+            }
+            if !matches!(lamp.kind, Kind::Head | Kind::Daytime) {
                 let x = right * core * 2.4;
                 let y = up * core * 2.4;
                 let color = [255, 28, 12, (30.0 * gain).round() as u8];
@@ -78,7 +99,8 @@ pub(super) fn draw<'a>(
             for (radius, alpha) in [(core * 2.6, 38.0), (core, 190.0)] {
                 let x = right * radius;
                 let y = up * radius;
-                let color = [255, 246, 230, (alpha * gain).round() as u8];
+                let [r, g, b] = tint.map(|c| (c.sqrt() * 255.0).round() as u8);
+                let color = [r, g, b, (alpha * gain).round() as u8];
                 EffectLayer::particle_quad(
                     &mut vertices,
                     [center - x + y, center + x + y, center + x - y, center - x - y],
@@ -118,7 +140,7 @@ mod tests {
                 std::iter::once((&lamp, intensity)),
                 std::iter::once(Mat4::IDENTITY),
                 view,
-                935.0,
+                Optics { focal: 935.0, tint: [1.0; 3], traffic_tails: false },
                 &mut effects,
             );
             effects

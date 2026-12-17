@@ -9,6 +9,7 @@ pub(super) mod emergency;
 mod enhanced;
 pub(super) mod intensity;
 mod mod_lamps;
+mod trailer_lens;
 mod trails;
 
 #[derive(Clone)]
@@ -21,6 +22,8 @@ struct Profile {
 #[derive(Clone, Default)]
 pub struct CarLightFlares {
     profiles: Vec<Profile>,
+    traffic: bool,
+    lens_bank: Option<std::sync::Arc<trailer_lens::LensBank>>,
     textures: Vec<TextureHandle>,
     enhanced_texture: Option<TextureHandle>,
     /// The sprites a mod car describes itself; empty for every other car.
@@ -37,7 +40,7 @@ pub struct FlareView {
 
 impl CarLightFlares {
     pub fn upload(renderer: &mut dyn RenderBackend, model: &CarModel) -> Self {
-        let mut set = Self::default();
+        let mut set = Self { traffic: model.driving_lods.traffic, ..Self::default() };
         let mut uploaded = std::collections::HashMap::new();
         let brakes = match model.driving_lods.traffic {
             true => &model.flare_profiles.traffic_brake,
@@ -72,6 +75,12 @@ impl CarLightFlares {
         set.textures.push(texture);
         set.enhanced_texture = Some(texture);
         set.mod_lamps = mod_lamps::ModLamps::upload(renderer, model);
+        if !set.mod_lamps.covers(Kind::Tail)
+            && let Some(lenses) = trailer_lens::LensBank::upload(renderer, model)
+        {
+            set.textures.push(lenses.texture);
+            set.lens_bank = Some(std::sync::Arc::new(lenses));
+        }
         set
     }
 
@@ -118,12 +127,22 @@ impl CarLightFlares {
         let Some(focal) = focal_scale(height, fov_degrees) else { return };
         let right = forward.cross(Vec3::Z).normalize_or(Vec3::Y);
         let up = right.cross(forward).normalize_or(Vec3::Z);
-        let samples = intensity::samples(lamps, state);
+        let bank = self.lens_bank.as_ref().filter(|_| state.adaptive);
+        if !tails_only && let (Some(bank), Some(glow)) = (bank, self.enhanced_texture) {
+            for world in frames.clone() {
+                bank.draw(world, state, view, glow, out);
+            }
+        }
+        let samples = intensity::samples(lamps, state).filter(|(l, _)| bank.is_none() || l.kind != Kind::Tail);
+        let traffic_tails =
+            (self.traffic || lamps.has_truck_mounts()) && state.adaptive && !self.mod_lamps.covers(Kind::Tail);
         if !tails_only
-            && state.enhanced
+            && (state.enhanced || traffic_tails)
             && let Some(texture) = self.enhanced_texture
         {
-            enhanced::draw(texture, samples.clone(), frames.clone(), view, focal, out);
+            let optics = enhanced::Optics { focal, tint: state.optics.tint(), traffic_tails };
+            let visible = samples.clone().filter(|(lamp, _)| state.enhanced || lamp.kind == Kind::Tail);
+            enhanced::draw(texture, visible, frames.clone(), view, optics, out);
         }
         if !tails_only {
             self.mod_lamps.draw(state, frames.clone(), view, out);
@@ -133,7 +152,7 @@ impl CarLightFlares {
                 continue;
             }
             // A mod car draws the kinds of lamp it gives sprites for itself (`mod_lamps.rs`).
-            if self.mod_lamps.covers(profile.kind) {
+            if self.mod_lamps.covers(profile.kind) && !(profile.kind == Kind::Head && lamps.has_daytime()) {
                 continue;
             }
             let mut vertices = Vec::new();
@@ -141,9 +160,10 @@ impl CarLightFlares {
                 for (lamp, intensity) in samples.clone() {
                     let kind = match lamp.kind {
                         Kind::CentreBrake => Kind::Tail,
+                        Kind::Daytime => Kind::Head,
                         other => other,
                     };
-                    if kind != profile.kind {
+                    if kind != profile.kind || (lamp.kind == Kind::Head && self.mod_lamps.covers(Kind::Head)) {
                         continue;
                     }
                     let at = world.transform_point3(lamp.at);
@@ -158,11 +178,14 @@ impl CarLightFlares {
                             world.transform_vector3(lamp.direction).normalize_or_zero().dot(to_eye.normalize_or_zero())
                         }
                     };
-                    let Some((radius, color)) =
+                    let Some((radius, mut color)) =
                         appearance(&profile.spec, intensity, facing, depth / focal, to_eye.length_squared())
                     else {
                         continue;
                     };
+                    if kind == Kind::Head && state.adaptive {
+                        state.tint_head(&mut color);
+                    }
                     let at = at + to_eye.normalize_or_zero() * profile.spec.z_bias;
                     let x = right * radius;
                     let y = up * radius;
@@ -214,6 +237,25 @@ pub(super) fn appearance(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn traffic_running_tail_cores_follow_the_switch_brakes_and_damage() {
+        use super::super::car_lights::Lamp;
+        let flares =
+            CarLightFlares { traffic: true, enhanced_texture: Some(TextureHandle::from_raw(1)), ..Default::default() };
+        let lamps = CarLights::new(vec![Lamp { kind: Kind::Tail, flags: 8, at: Vec3::ZERO, direction: -Vec3::X }]);
+        let view = FlareView { camera: -Vec3::X * 24.0, forward: Vec3::X, height: 2160, fov_degrees: 50.0 };
+        let rear = |state| {
+            let mut out = vec![];
+            flares.draw(&lamps, Mat4::IDENTITY, state, view, &mut out);
+            out.first().map_or(0, |batch| batch.vertices[0].color[3])
+        };
+        let night = LampState { headlights: true, adaptive: true, ..Default::default() };
+        let running = rear(night);
+        assert!(running > 0 && rear(LampState { brake: 1.0, ..night }) > running);
+        assert_eq!(rear(LampState { headlights: false, ..night }), 0);
+        assert_eq!(rear(LampState { broken: 8, ..night }), 0);
+    }
+
     fn profile() -> FlareProfile {
         FlareProfile {
             size: [20.0, 30.0],

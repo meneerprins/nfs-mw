@@ -21,6 +21,8 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
         super::controls::checkbox(ui, &mut lab.options.original_shadows, "Original shadow overlays", defaults.original_shadows);
         ui.collapsing("Advanced RT sun shadows", |ui| {
             ui.add_enabled_ui(lab.options.ray_sun_shadows, |ui| {
+                super::controls::checkbox(ui, &mut lab.options.ray_shadow_atlas_budget, "Reduce near shadow maps under RT", defaults.ray_shadow_atlas_budget)
+                    .on_hover_text("With enough RT reach, halves the first two wide-detail maps down to 2K or the distant map size. Foliage edges, transparent surfaces and reflections can lose shadow detail. Turn off to keep the full requested maps. Does not change sun rays or rendering resolution.");
                 super::controls::checkbox(ui, &mut lab.options.ray_soft_shadows, "Soft RT sunlight", defaults.ray_soft_shadows)
                     .on_hover_text("Samples the sun disc: contact edges stay tight, elevated blockers cast broader edges. Surface-aware upsampling and optional two-frame stabilization. Lower mask resolution reduces ray cost.");
                 if lab.options.ray_soft_shadows {

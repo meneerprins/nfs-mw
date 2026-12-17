@@ -71,7 +71,7 @@ fn local_lamps_illuminate_cast_moving_shadows_and_restore_off() {
     let _ = r.capture(240, 160, &frame, &ground).unwrap();
     r.set_local_lights(&[]);
     assert_eq!(baseline, r.capture(240, 160, &frame, &ground).unwrap(), "re-enable cannot leave stale local lighting");
-    r.set_local_lights(&[LocalLight { upper_plane: Some([0.0, 0.0, -1.0]), ..lights[0] }]);
+    r.set_local_lights(&[LocalLight { upper_plane: Some([0.0, 0.0, -1.0].into()), ..lights[0] }]);
     assert_eq!(
         baseline,
         r.capture(240, 160, &frame, &ground).unwrap(),
@@ -95,7 +95,7 @@ fn headlights_light_raised_receivers_without_lighting_high_overhead_surfaces() {
         color: [3.0; 3],
         casts_shadow: true,
         shadow_exclude: None,
-        upper_plane: Some([0.0, 0.0, 1.0]),
+        upper_plane: Some([0.0, 0.0, 1.0].into()),
     };
     for (bottom, top, should_light) in [(1.3, 1.8, true), (3.0, 3.5, false)] {
         let mut wall = MeshBuilder::new();
@@ -144,7 +144,7 @@ fn many_lights_keep_illumination_when_shadow_budget_and_resolution_change() {
         color: [0.004; 3],
         casts_shadow: true,
         shadow_exclude: None,
-        upper_plane: Some([0.0, 0.0, 1.0]),
+        upper_plane: Some([0.0, 0.0, 1.0].into()),
     };
     r.set_shadow_casters(Some(&casters));
     // Two dominant beams and eighteen weak lamps: unshadowed fill must not hide the tested shadow.
@@ -271,6 +271,7 @@ fn local_highlight_responds_to_the_strength_control() {
             reflection: None,
             roughness: None,
             uv_offset: [0.0; 2],
+            surface: Default::default(),
         })
         .expect("normal material");
     let vertices = [[-2.0, -2.0, 0.0], [-2.0, 2.0, 0.0], [2.0, 2.0, 0.0], [2.0, -2.0, 0.0]].map(|position| Vertex {

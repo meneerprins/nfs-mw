@@ -60,7 +60,8 @@ fn bloom_encoded(c: vec3<f32>) -> vec3<f32> {
 // Limit the scattered energy before the six levels accumulate into an FP16 target.
 fn scatter_source(linear: vec3<f32>) -> vec3<f32> {
     let colour = min(linear, vec3<f32>(8192.0));
-    return colour * smoothstep(0.15, 0.65, max(colour.r, max(colour.g, colour.b)));
+    // Gate on the brightest channel so saturated lamps can scatter while diffuse asphalt stays sharp.
+    return colour * smoothstep(0.65, 1.35, max(colour.r, max(colour.g, colour.b)));
 }
 
 // The 13 taps: a centre, four at +-1 texel on the diagonals and eight at +-2 texels, weighted so
@@ -93,7 +94,7 @@ fn down13(tex: texture_2d<f32>, uv: vec2<f32>, bright: bool) -> vec3<f32> {
         var total = 0.0;
         for (var i = 0; i < 5; i++) {
             let colour = groups[i] * 0.25;
-            let weight = select(0.125, 0.5, i == 4) / (1.0 + dot(colour, vec3<f32>(0.2126,0.7152,0.0722)));
+            let weight = select(0.125, 0.5, i == 4) / sqrt(1.0 + dot(colour, vec3<f32>(0.2126,0.7152,0.0722)));
             sum += colour * weight;
             total += weight;
         }
