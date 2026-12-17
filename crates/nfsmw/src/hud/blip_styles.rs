@@ -12,6 +12,10 @@ pub const GPS: &str = "gps";
 pub const HELICOPTER: &str = "helicopter";
 /// The helicopter's line-of-sight cone, drawn with the helicopter.
 pub const HELICOPTER_CONE: &str = "helicopter_cone";
+pub const SPEED_CAMERA: &str = "speed_camera";
+/// A scoring camera on the current course, distinct from its race entrance.
+pub const RACE_CAMERA: &str = "race_camera";
+pub const RACE_RIVAL: &str = "race_rival";
 pub const RACE_SPRINT: &str = "race_sprint";
 pub const RACE_DRAG: &str = "race_drag";
 pub const RACE_CIRCUIT: &str = "race_circuit";
@@ -29,7 +33,7 @@ pub const HIDING_SPOT: &str = "hiding_spot";
 pub const ROADBLOCK: &str = "roadblock";
 
 /// The objects of one race type's pool: `MMICON_<TYPE>_0..7`.
-const RACE_POOL: usize = 8;
+pub const RACE_POOL: usize = 8;
 /// The auto shops' pool: `SHOP_0..7`, one per shop zone.
 const AUTO_SHOP_POOL: usize = 8;
 /// The safe houses' pool: `SAFEHOUSEINDICATOR_0..3`, one per safe house.
@@ -164,6 +168,23 @@ impl BlipStyle for HelicopterCone {
     }
 }
 
+/// The rival has one unnumbered object, independent of the regular race pools.
+struct Rival;
+
+impl BlipStyle for Rival {
+    fn name(&self) -> &'static str {
+        RACE_RIVAL
+    }
+
+    fn icons(&self) -> Vec<String> {
+        vec!["MINIMAP_ICON_EVENT_RIVAL".to_owned()]
+    }
+
+    fn visibility(&self, _: &MapBlip) -> Visibility {
+        Visibility::InZone
+    }
+}
+
 /// A pool of HUD objects named `<prefix><index>` for `index` in `0..size`: one object per blip shown at once.
 /// By default its blips are always eligible, keep the package colour and are all drawn.
 pub struct IconPool {
@@ -227,6 +248,9 @@ impl BlipStyle for IconPool {
 /// of their kind; the safe houses always show (`docs/specs/hud-minimap.md` section 7).
 pub fn map_icon_styles() -> Vec<Box<dyn BlipStyle>> {
     vec![
+        Box::new(Rival),
+        Box::new(IconPool::new(RACE_CAMERA, "SPEED_TRAP_RACE_CAM_", RACE_POOL)),
+        Box::new(IconPool::new(SPEED_CAMERA, "SPEED_TRAP_CAM_", RACE_POOL)),
         Box::new(IconPool::new(RACE_SPRINT, "MMICON_SPRINT_", RACE_POOL).in_zone()),
         Box::new(IconPool::new(RACE_DRAG, "MMICON_DRAG_", RACE_POOL).in_zone()),
         Box::new(IconPool::new(RACE_CIRCUIT, "MMICON_CIRCUIT_", RACE_POOL).in_zone()),

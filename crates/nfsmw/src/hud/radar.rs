@@ -87,7 +87,13 @@ impl Binding {
         }
         let target = state.radar.filter(|_| detecting);
         let dt = std::mem::take(&mut self.dt);
-        let reveal = self.sweep.update(target.map(|radar| radar.normalized_range()), dt);
+        let range = target.map(|radar| radar.normalized_range());
+        let reveal = self.sweep.update(range, dt);
+        if self.sweep.restarted
+            && let Some(range) = range
+        {
+            crate::audio::menu::request_radar_click(range);
+        }
         for &led in self.leds.iter().flatten() {
             rt.set_mask_uv(led, [0.0, 0.0, reveal, 1.0]);
             script(rt, Some(led), INIT);
@@ -108,16 +114,19 @@ impl Binding {
 struct Sweep {
     elapsed: Option<f32>,
     amount: f32,
+    /// The last update began a new cycle: the detector clicks.
+    restarted: bool,
 }
 
 impl Default for Sweep {
     fn default() -> Self {
-        Self { elapsed: None, amount: 0.3 }
+        Self { elapsed: None, amount: 0.3, restarted: false }
     }
 }
 
 impl Sweep {
     fn update(&mut self, range: Option<f32>, dt: f32) -> f32 {
+        self.restarted = false;
         let Some(range) = range.filter(|range| *range > 0.0) else {
             self.elapsed = None;
             return 0.0;
@@ -128,6 +137,7 @@ impl Sweep {
         if elapsed > range.max(0.1) * 1.5 {
             self.elapsed = Some(0.0);
             self.amount = 0.3;
+            self.restarted = true;
         }
         self.amount
     }
@@ -154,6 +164,25 @@ mod tests {
         close(sweep.update(None, 5.0), 0.0);
         assert!(sweep.elapsed.is_none());
         close(sweep.update(Some(1.0), 5.0), 0.4);
+    }
+
+    #[test]
+    fn the_detector_clicks_at_each_restart_and_faster_when_the_target_is_near() {
+        let clicks = |range: f32| {
+            let mut sweep = Sweep::default();
+            sweep.update(Some(range), 1.0 / 60.0);
+            assert!(!sweep.restarted, "no click when the target appears");
+            (0..600).filter(|_| (sweep.update(Some(range), 1.0 / 60.0), sweep.restarted).1).count()
+        };
+        // Ten seconds: a cycle is 1.5 s at the edge of the range and 0.15 s close by; each restart waits for a frame.
+        assert_eq!(clicks(1.0), 6);
+        assert_eq!(clicks(0.01), 60);
+        let mut sweep = Sweep::default();
+        sweep.update(Some(0.01), 0.0);
+        sweep.update(Some(0.01), 1.0);
+        assert!(sweep.restarted);
+        sweep.update(None, 1.0);
+        assert!(!sweep.restarted, "no target, no click");
     }
 
     #[test]

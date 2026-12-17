@@ -256,3 +256,26 @@ fn a_huge_frame_cannot_owe_more_puffs_than_the_buffer_holds() {
     assert_eq!(effects.smoke.len(), MAX_PARTICLES);
     assert_eq!(effects.smoke.emitted, MAX_PARTICLES as u64);
 }
+
+#[test]
+fn grid_wheels_accumulate_independently_and_respect_weather_and_switches() {
+    let mut effects = TireEffects::default();
+    let hot = [Some(contact(4.0)), None, None, None];
+    let dt = 1.0 / 144.0;
+    for _ in 0..15 {
+        effects.age(dt);
+        effects.actor_smoke(0, hot, Vec3::ZERO, dt);
+        effects.actor_smoke(1, [None; 4], Vec3::ZERO, dt);
+        effects.actor_smoke(2, hot, Vec3::ZERO, dt);
+    }
+    assert_eq!(effects.smoke.len(), 6);
+    let (marks, smoke) = vertices(&mut effects);
+    assert!(marks.is_empty() && !smoke.is_empty());
+    effects.set_wet(true);
+    effects.actor_smoke(0, hot, Vec3::ZERO, 0.1);
+    assert_eq!(effects.smoke.len(), 0);
+    effects.set_wet(false);
+    effects.set_enabled(false, false);
+    effects.actor_smoke(1, hot, Vec3::ZERO, 0.1);
+    assert_eq!(effects.smoke.len(), 0);
+}

@@ -111,14 +111,37 @@ impl WorldScene {
     fn race_running(&mut self, session: &mut RaceSession, dt: f32) -> Tick {
         let Some(engine) = session.engine.as_mut() else { return Tick::End };
         let mut events = engine.tick(dt);
+        self.drag_impacts(session.kind, engine, &mut events);
         let player = self.player_physics();
         if let Some(position) = player {
             engine.set_speed(0, self.players.lead().map_or(0.0, |d| d.speed().abs()));
-            events.extend(engine.move_racer(0, position));
+            let body = self.players.lead().and_then(|d| d.sim()).map(|sim| sim.body());
+            if session.kind == nfsmw_data::gameplay::RaceType::Drag
+                && engine.phase() == Phase::Racing
+                && engine.racers()[0].racing()
+                && let (Some(traffic), Some(body)) = (self.traffic.as_mut(), body)
+            {
+                traffic.check_drag_triggers(body, dt, self.residency.collision(), &self.physics.surfaces);
+            }
+            events.extend(engine.move_racer_on_route(
+                0,
+                position,
+                |gate| body.is_some_and(|body| super::gate_contact::touches(gate, body, dt)),
+                |course, progress| {
+                    super::road_progress::percent(
+                        self.traffic.as_ref(),
+                        session.route.as_deref(),
+                        &session.shortcuts,
+                        course,
+                        progress,
+                        position,
+                    )
+                },
+            ));
         }
-        events.extend(self.step_racers(session));
+        events.extend(self.step_racers(session, dt));
         events.extend(self.coop_dnf(session));
-        self.count_collisions(session);
+        self.count_collisions(session, &events);
         self.drag_assist(session);
         self.demo_step(session, dt);
         self.race_goals(session);
@@ -132,25 +155,41 @@ impl WorldScene {
 
     /// Feeds the engine the places and speeds of the AI racers this tick. Every racer's car drives, near or far (a far
     /// one by its stand-in, `ai/car/stand_in.rs`), so the engine counts a gate only when the car has crossed it.
-    fn step_racers(&mut self, session: &mut RaceSession) -> Vec<RaceEvent> {
+    fn step_racers(&mut self, session: &mut RaceSession, dt: f32) -> Vec<RaceEvent> {
         let mut events = Vec::new();
         let (Some(engine), Some(traffic)) = (session.engine.as_mut(), self.traffic.as_ref()) else { return events };
-        for (id, at, speed) in traffic.racers() {
+        for (id, body, speed) in traffic.race_bodies() {
             if !engine.racers()[id].racing() {
                 continue;
             }
             engine.set_speed(id, speed);
-            events.extend(engine.move_racer(id, at));
+            events.extend(engine.move_racer_on_route(
+                id,
+                body.position,
+                |gate| super::gate_contact::touches(gate, body, dt),
+                |course, progress| {
+                    super::road_progress::percent(
+                        Some(traffic),
+                        session.route.as_deref(),
+                        &session.shortcuts,
+                        course,
+                        progress,
+                        body.position,
+                    )
+                },
+            ));
         }
         events
     }
 
-    /// Adds the player's collisions with traffic since the last frame to the race's count, while the player is racing.
-    fn count_collisions(&mut self, session: &mut RaceSession) {
+    /// Include the traffic hit that ended a drag run, even though its racer has just been eliminated.
+    fn count_collisions(&mut self, session: &mut RaceSession, events: &[RaceEvent]) {
         let Some(traffic) = self.traffic.as_mut() else { return };
         let hits = traffic.take_traffic_collisions();
         let racing = session.engine.as_ref().is_some_and(|e| e.phase() == Phase::Racing && e.racers()[0].racing());
-        if racing {
+        let wreck = events.contains(&RaceEvent::KnockedOut { racer: 0 })
+            && session.engine.as_ref().is_some_and(|e| e.racers()[0].totalled);
+        if racing || wreck {
             session.collisions += hits;
         }
     }
@@ -192,7 +231,15 @@ impl WorldScene {
             };
             if let Some(state) = traffic.racer_mut(id) {
                 state.set_goal(goal);
-                state.set_leg(super::route::leg_of(engine.course(), &racer.progress));
+                let next = super::route::leg_of(engine.course(), &racer.progress);
+                // The path window includes the following leg. Commit to its
+                // fork before the look-ahead crosses it, and keep that choice
+                // when the car itself reaches the checkpoint.
+                if state.set_leg(next)
+                    && let Some(leg) = next
+                {
+                    super::shortcuts::choose(traffic, session.origin.race.key, id, leg + 1, &session.shortcuts);
+                }
             }
         }
     }
@@ -204,7 +251,7 @@ impl WorldScene {
         if engine.phase() != Phase::Racing || racers[0].done() {
             return;
         }
-        let length = engine.course().length();
+        let length = super::road_progress::length(session.route.as_deref(), engine.course());
         let player = racers[0].percent;
         let half = session.kind == nfsmw_data::gameplay::RaceType::SpeedTrap;
         for (id, racer) in racers.iter().enumerate().skip(1).filter(|(_, r)| !r.done()) {
@@ -234,6 +281,9 @@ impl WorldScene {
             log::debug!("race: {event:?}");
             note_gate(session, &event);
             self.trace_race_event(session, &event);
+            if let Some(decision) = super::adaptive::Decision::from_event(&event) {
+                self.update_career_difficulty(session, decision);
+            }
             self.hud_feed.race_event(&event, total_checkpoints, laps);
             match event {
                 RaceEvent::Count(n) => match Count::from_number(n) {
@@ -275,7 +325,9 @@ impl WorldScene {
                     crate::frontend::custom_race::records::note_speed(&session.event, kmh);
                     let unit = game_word(LABEL_KMH, "KM/H");
                     let text = t!("race-banner-speed-trap", speed = format!("{kmh:.0}"), unit = unit);
-                    flash(&mut session.banner, text, BANNER_SECS)
+                    flash(&mut session.banner, text, 2.4);
+                    session.banner.kind =
+                        crate::hud::MessageKind::SpeedTrap { mph: (kmh * 0.621_371_2).round() as u32 };
                 }
                 RaceEvent::KnockedOut { racer } => {
                     if let Some(traffic) = self.traffic.as_mut() {
@@ -302,20 +354,20 @@ impl WorldScene {
         launched
     }
 
-    /// The race-over message stays for its duration, or until Interact; then the post-race screen has the race.
     fn race_results(&mut self, session: &mut RaceSession, input: &ActionState, dt: f32) -> bool {
         let Stage::Results { left } = session.stage else { return true };
-        // A session has no screen to show the race-over message or the report on: the race ends now, the people's cars
-        // come back on the road, and the server's own results follow.
+        // Network sessions end here and receive the server results separately.
         if !self.rules.race_screens {
             return false;
         }
         let left = left - dt;
         session.stage = Stage::Results { left };
-        if left > 0.0 && !input.just_pressed(Action::Interact) {
+        let impact = self.moment_shots.cams.totalled() && self.moment_shots.cams.playing();
+        if left > 0.0 && (impact || !input.just_pressed(Action::Interact)) {
             return true;
         }
-        // A challenge has no lap table: its report is the chase's numbers (`PostRace_Pursuit.fng`).
+        self.moment_shots.cams.end_totalled();
+        // A challenge shows pursuit statistics in place of the lap table.
         session.report = match &session.challenge {
             Some(challenge) => challenge.last.map(|pursuit| crate::viewer::RaceReport {
                 racers: Vec::new(),
@@ -365,7 +417,7 @@ fn note_gate(session: &RaceSession, event: &RaceEvent) {
 }
 
 pub(super) fn flash(banner: &mut Banner, text: String, secs: f32) {
-    *banner = Banner { text, left: secs, serial: next_banner_serial(), count: None };
+    *banner = Banner { text, left: secs, serial: next_banner_serial(), kind: Default::default(), count: None };
 }
 
 /// Presentation identities survive race restarts and stay below the reserved result-message range.
@@ -377,7 +429,8 @@ fn next_banner_serial() -> u32 {
 
 /// A countdown step as the banner: the countdown group shows it, and its text is the step's own.
 fn flash_count(banner: &mut Banner, step: Count, secs: f32) {
-    *banner = Banner { text: step.text(), left: secs, serial: next_banner_serial(), count: Some(step) };
+    flash(banner, step.text(), secs);
+    banner.count = Some(step);
 }
 
 /// How far past a gate's centre an opponent aims, metres. A path that ends at the gate would stop the car short of it

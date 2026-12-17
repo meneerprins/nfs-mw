@@ -1,13 +1,13 @@
 //! The career's speed traps in free roam (`docs/specs/career-milestones.md` section 3.7,
 //! `docs/specs/career-scripts-events.md` section 7.2). A trap is a place of the road: driving into it above the
-//! trap's threshold completes it (bounty to the car, a challenge passed in its bin); driving into it slower, or into a
-//! trap that is not armed, says "too slow". An armed trap is on the minimap.
+//! trap's threshold completes it (bounty to the car, a challenge passed in its bin); only a trap that can still be
+//! completed appears on the minimap and warns the player about a missed target.
 
 use nfsmw_career::economy::cash::award_player_bounty;
 use nfsmw_career::milestones::speedtrap::Crossing;
 use nfsmw_career::phone::{BinMoment, bin_messages};
 
-use crate::hud::{HudEvent, MapBlip, ModMessageTone, RACE_SPEEDTRAP, set_mod_message};
+use crate::hud::{HudEvent, HudState, MapBlip, SPEED_CAMERA};
 use crate::scenes::world::players::{LEAD, PlayerId};
 use crate::scenes::world::{WorldScene, space};
 use crate::settings::SpeedUnits;
@@ -15,10 +15,6 @@ use crate::settings::SpeedUnits;
 /// How close the car has to come to a speed trap's place to be inside it when the record states no `Radius`. It does on
 /// all 39: 20 m, 25 m on one and 30 m on two (`docs/formats/gameplay-races.md`).
 const DEFAULT_RADIUS: f32 = 20.0;
-/// Seconds a trap's message stays on the screen.
-const MESSAGE_SECS: f32 = 3.0;
-/// The language label of a crossing below the threshold: `HUD_TOO_SLOW`.
-const LABEL_TOO_SLOW: u32 = 0x0FD7_F0B5;
 
 /// What a trap was when a car drove into it: it completes only when it is armed (its bin has been entered) and not done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +22,7 @@ enum TrapState {
     Armed,
     /// Done before: a trap never completes twice.
     Done,
-    /// Its bin is not entered yet: it says "too slow" at any speed (`docs/specs/career-milestones.md` section 3.7).
+    /// Its bin is not entered yet. It cannot be completed at any speed (`docs/specs/career-milestones.md` section 3.7).
     NotArmed {
         bin: u8,
     },
@@ -175,22 +171,16 @@ impl WorldScene {
                     time: 0.0,
                     speed: speed_kmh / 3.6,
                     time_left: 0.0,
-                    bonus_secs: 0.0,
                     bounty,
                 });
-                if crate::hud::mod_message_line().is_some_and(|(line, tone)| {
-                    tone == ModMessageTone::Warning && line == crate::i18n::game_or_error(LABEL_TOO_SLOW)
-                }) {
-                    crate::hud::hide_mod_message();
-                }
                 if who == LEAD {
                     self.hud_feed.push(HudEvent::SpeedTrap { kmh: speed_kmh, passed: true });
                 }
             }
             Crossing::TooSlow => {
                 log::info!("{}", camera_line(false, kmh, target, SpeedUnits::current(), state));
-                set_mod_message(&crate::i18n::game_or_error(LABEL_TOO_SLOW), ModMessageTone::Warning, MESSAGE_SECS);
-                if who == LEAD {
+                // The crossing also fails at hidden cameras, regardless of the car's speed.
+                if state == TrapState::Armed && who == LEAD {
                     self.hud_feed.push(HudEvent::SpeedTrap { kmh, passed: false });
                 }
             }
@@ -198,17 +188,21 @@ impl WorldScene {
     }
 
     /// Appends the minimap icons of the traps that can be completed now (armed and not done).
-    pub(in crate::scenes::world) fn speed_trap_blips(&self, out: &mut Vec<MapBlip>) {
+    pub(in crate::scenes::world) fn speed_trap_blips(&self, hud: &mut HudState) {
         let Some(data) = self.gameplay.as_ref() else { return };
         let active: Vec<u32> = self
             .career
             .handle
             .with(|career| career.traps.iter().filter(|t| t.is_active()).map(|t| t.key()).collect())
             .unwrap_or_default();
+        let first = hud.blips.len();
         for trap in data.speed_traps.iter().filter(|trap| active.contains(&trap.key)) {
             let Some(position) = trap.position else { continue };
             let at = space::to_render(position.to_array());
-            out.push(MapBlip { style: RACE_SPEEDTRAP, position: [at.x, at.y], active: false, heading: None });
+            hud.blips.push(MapBlip { style: SPEED_CAMERA, position: [at.x, at.y], active: false, heading: None });
+        }
+        if let Some(at) = hud.minimap {
+            super::super::hud_map_icons::sort_cameras(&mut hud.blips[first..], at.position.into());
         }
     }
 }
@@ -229,6 +223,7 @@ mod tests {
         let mut career = Career::new("CAMERA", data.clone(), &Default::default()).unwrap();
         enter_first_bin(&mut career.settings, &mut career.blacklist, &mut career.milestones, &mut career.traps);
         let key = career.traps.iter().find(|trap| trap.bin() == 15).unwrap().key();
+        let locked = career.traps.iter().find(|trap| !trap.is_active() && !trap.done()).unwrap().key();
         let handle = CareerHandle::default();
         handle.set(career);
         let mut scene = WorldScene::open(
@@ -245,18 +240,38 @@ mod tests {
         )
         .unwrap();
         scene.set_career(handle.clone(), None);
-        scene.drive_into_trap(LEAD, key, 130.0);
+        let visible = |scene: &WorldScene| {
+            let mut hud = HudState::default();
+            scene.speed_trap_blips(&mut hud);
+            let record = scene.gameplay.as_ref().unwrap().speed_traps.iter().find(|t| t.key == key).unwrap();
+            let at = space::to_render(record.position.unwrap().to_array());
+            hud.blips.iter().any(|b| b.style == SPEED_CAMERA && b.position == [at.x, at.y])
+        };
+        assert!(visible(&scene));
+        crate::hud::set_mod_message("Other notice", crate::hud::ModMessageTone::Info, 3.0);
+        let notice = crate::hud::mod_message_line();
+        scene.drive_into_trap(LEAD, locked, 350.0);
+        assert_eq!(crate::hud::mod_message_line(), notice);
+        assert!(scene.hud_feed.events().is_empty());
         assert!(scene.career.trap_photo.is_none());
-        assert_eq!(
-            crate::hud::mod_message_line(),
-            Some((crate::i18n::game_or_error(LABEL_TOO_SLOW), ModMessageTone::Warning))
-        );
+        scene.drive_into_trap(LEAD, key, 130.0);
+        assert!(matches!(scene.hud_feed.events(), [HudEvent::SpeedTrap { passed: false, .. }]));
+        assert!(visible(&scene), "a missed target stays on the map");
+        assert!(scene.career.trap_photo.is_none());
+        assert_eq!(crate::hud::mod_message_line(), notice);
+        scene.hud_feed.begin_frame();
         let kmh = 185.17506;
         scene.drive_into_trap(LEAD, key, kmh);
-        assert!(!crate::hud::mod_message_up(), "the crossing report replaces the earlier speed warning");
+        assert_eq!(crate::hud::mod_message_line(), notice);
+        crate::hud::hide_mod_message();
+        assert!(matches!(scene.hud_feed.events(), [HudEvent::SpeedTrap { passed: true, .. }]));
         let report = scene.career.trap_photo.take().unwrap();
         assert_eq!(report.speed, kmh / 3.6);
+        assert!(!visible(&scene), "the successful photo retires the camera");
+        scene.hud_feed.begin_frame();
         scene.drive_into_trap(LEAD, key, kmh + 5.0);
+        assert!(!crate::hud::mod_message_up(), "a completed camera stays silent");
+        assert!(scene.hud_feed.events().is_empty());
         assert!(scene.career.trap_photo.is_none());
         let bytes = handle.with(|career| career.profile_bytes()).unwrap();
         let loaded = Career::from_profile_bytes("CAMERA", &bytes, data).unwrap();

@@ -27,6 +27,8 @@ const COUNT_GROUP: &str = "321_GO_GROUP";
 const COUNT_TEXT: [u32; 2] = [0xB969_E9EF, 0x2DA2_20AA];
 /// The language label of the countdown's last step (`HUD_GO`).
 const LABEL_GO: u32 = 0x6122_3AB5;
+/// HUD_TOO_SLOW, for a missed free-roam camera target.
+const LABEL_TOO_SLOW: u32 = 0x0FD7_F0B5;
 
 /// Where the countdown is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +91,13 @@ impl Message {
     pub fn takedown(serial: u32, text: impl Into<String>) -> Self {
         Self { serial, text: text.into(), kind: MessageKind::Takedown }
     }
+
+    pub(super) fn use_imperial(&mut self) {
+        if let MessageKind::SpeedTrap { mph } = self.kind {
+            let unit = super::game_word(super::LABEL_MPH, "MPH");
+            self.text = crate::i18n::t!("race-banner-speed-trap", speed = mph.to_string(), unit = unit);
+        }
+    }
 }
 
 /// How the generic message group plays a line.
@@ -97,6 +106,12 @@ pub enum MessageKind {
     /// The race's lines: the group's 3200 ms script, no icon.
     #[default]
     Line,
+    /// A drag loss on return to the driving camera. Use the short script without a takedown icon.
+    DragLoss,
+    /// The line is initially metric. Keep the separately rounded value for an imperial HUD.
+    SpeedTrap { mph: u32 },
+    /// A free-roam miss uses the camera flasher without replacing its text with a speed.
+    CameraMiss,
     /// A cop car taken out: the group's 2400 ms script, and the takedown icon with its own 2400 ms script **[exe]**.
     Takedown,
 }
@@ -106,15 +121,18 @@ impl MessageKind {
     fn script(self) -> (u32, f32) {
         match self {
             Self::Line => (MESSAGE_SCRIPT, MESSAGE_SECS),
-            Self::Takedown => (TAKEDOWN_SCRIPT, TAKEDOWN_SECS),
+            Self::DragLoss | Self::Takedown | Self::CameraMiss | Self::SpeedTrap { .. } => {
+                (TAKEDOWN_SCRIPT, TAKEDOWN_SECS)
+            }
         }
     }
 
     /// The script of the icon beside the line: its rest script when the line has no icon.
     fn icon_script(self) -> u32 {
         match self {
-            Self::Line => ICON_REST,
+            Self::Line | Self::DragLoss => ICON_REST,
             Self::Takedown => TAKEDOWN_ICON_SCRIPT,
+            Self::CameraMiss | Self::SpeedTrap { .. } => 0x609F_6B15,
         }
     }
 }
@@ -202,7 +220,7 @@ pub(super) struct Binding {
     message_text: Vec<ObjectRef>,
     /// The icon beside the line (the takedown's).
     message_icon: Option<ObjectRef>,
-    shown_serial: Option<u32>,
+    shown_serial: Option<(MessageKind, u32)>,
     message_left: f32,
 }
 
@@ -232,21 +250,42 @@ impl Binding {
         self.message_left = (self.message_left - dt).max(0.0);
     }
 
-    /// The line is on: its group has to show.
-    pub fn message_active(&self) -> bool {
+    /// The standard HUD consumes the same crossing event as the Custom HUD's feedback chip.
+    /// Return whether the layout should keep the message group visible through its animation.
+    pub fn show_message(&mut self, rt: &mut Runtime, state: &super::HudState) -> bool {
+        if let Some(message) = &state.message {
+            self.play_line(rt, message);
+            return true;
+        }
+        for event in &state.events {
+            let super::HudEvent::SpeedTrap { passed, .. } = event else { continue };
+            if *passed {
+                if matches!(self.shown_serial, Some((MessageKind::CameraMiss, _))) {
+                    self.message_left = 0.0;
+                }
+                break;
+            }
+            self.play_line(
+                rt,
+                &Message {
+                    serial: state.events_frame as u32,
+                    text: super::game_word(LABEL_TOO_SLOW, "Too Slow!"),
+                    kind: MessageKind::CameraMiss,
+                },
+            );
+        }
         self.message_left > 0.0
     }
 
     /// Puts a line up when its serial is new, and keeps the group at full alpha while it plays.
-    pub fn show_message(&mut self, rt: &mut Runtime, message: Option<&Message>) {
-        let Some(message) = message else { return };
+    fn play_line(&mut self, rt: &mut Runtime, message: &Message) {
         if let Some(group) = self.message_group {
             rt.set_alpha(group, 255);
         }
-        if self.shown_serial == Some(message.serial) {
+        if self.shown_serial == Some((message.kind, message.serial)) {
             return;
         }
-        self.shown_serial = Some(message.serial);
+        self.shown_serial = Some((message.kind, message.serial));
         let (script, secs) = message.kind.script();
         self.message_left = secs;
         for text in &self.message_text {
@@ -256,6 +295,13 @@ impl Binding {
             rt.run_script(player, script);
         }
         if let Some(icon) = self.message_icon {
+            match message.kind {
+                MessageKind::Takedown => rt.set_texture(icon, 0x0fe6_08e6),
+                MessageKind::CameraMiss | MessageKind::SpeedTrap { .. } => {
+                    rt.set_texture(icon, fe_hash_upper("SPEEDTRAP_FLASHER_ICON"))
+                }
+                MessageKind::Line | MessageKind::DragLoss => {}
+            }
             rt.run_script(icon, message.kind.icon_script());
         }
     }
@@ -276,7 +322,13 @@ impl Binding {
         }
         self.progress_text(rt, &r);
         if let Some(o) = self.clock {
-            rt.set_text(o, super::pursuit::timer_text(r.clock));
+            let ticks = (r.clock.max(0.0) * 100.0) as u64;
+            let seconds = ticks / 100;
+            let text = match seconds {
+                0..60 => format!("{}.{:02}", seconds, ticks % 100),
+                _ => format!("{}:{:02}.{:02}", seconds / 60, seconds % 60, ticks % 100),
+            };
+            rt.set_text(o, text);
         }
         self.count(rt, r.count);
     }

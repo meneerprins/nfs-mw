@@ -226,3 +226,18 @@ fn the_popup_reads_its_message_and_a_resend_then_does_nothing() {
     assert_eq!(inbox.slots[15].state, 4, "read");
     assert_eq!(phone.add_sms(&mut inbox, 15), AddOutcome::Ignored, "a read message is not sent again");
 }
+
+#[test]
+fn an_active_call_defers_a_batch_and_the_batch_sounds_once() {
+    let _ = crate::audio::menu::take();
+    let mut phone = PhoneState::default();
+    let mut inbox = inbox();
+    assert_eq!(phone.queue_bin_messages(&mut inbox, &[30, 31]), 2);
+    let busy = flush_context(&PhoneFacts { call_active: true, ..clear() });
+    assert!(phone.flush(&mut inbox, &busy).is_none());
+    assert!(crate::audio::menu::take().is_empty());
+    let ctx = flush_context(&clear());
+    assert_eq!(phone.flush(&mut inbox, &ctx).unwrap().delivered, [30, 31]);
+    assert!(phone.flush(&mut inbox, &ctx).is_none());
+    assert_eq!(crate::audio::menu::take(), [19]);
+}

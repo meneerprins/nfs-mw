@@ -59,6 +59,35 @@ enum TileState {
     },
 }
 
+/// Normal section coverage, excluding tiles held for shadows and traffic prefetch.
+#[derive(Clone, Copy)]
+pub(super) struct RaceTerrain<'a> {
+    tiles: &'a HashMap<usize, TileState>,
+    support: &'a traffic_support::TrafficSupport,
+    wanted: &'a HashSet<usize>,
+}
+
+impl RaceTerrain<'_> {
+    pub(super) fn includes(self, section: u32) -> bool {
+        // Collision packs can belong to a near or a far tile. Use the same
+        // owners that inserted the pack, including a traffic-only transfer.
+        let loaded = self.tiles.iter().filter_map(|(index, tile)| match tile {
+            TileState::Resident { packs, .. } => Some((index, packs)),
+            TileState::Requested => None,
+        });
+        let mut known = false;
+        for (index, packs) in loaded.chain(&self.support.resident) {
+            if packs.contains(&section) {
+                if self.wanted.contains(index) {
+                    return true;
+                }
+                known = true;
+            }
+        }
+        !known
+    }
+}
+
 pub struct Residency {
     texture_discard: Option<u32>,
     traffic_support: traffic_support::TrafficSupport,
@@ -444,6 +473,15 @@ impl Residency {
     }
 
     /// Collision and props together, the props mutable (cars knock them over).
+    pub(super) fn physics_parts(&mut self, race: bool) -> (&CollisionWorld, &mut PropWorld, Option<RaceTerrain<'_>>) {
+        let terrain = (race && self.has_zone && !self.dynamic_grid).then_some(RaceTerrain {
+            tiles: &self.tiles,
+            support: &self.traffic_support,
+            wanted: &self.wanted_set,
+        });
+        (&self.collision, &mut self.props, terrain)
+    }
+
     pub fn world_parts(&mut self) -> (&CollisionWorld, &mut PropWorld) {
         (&self.collision, &mut self.props)
     }

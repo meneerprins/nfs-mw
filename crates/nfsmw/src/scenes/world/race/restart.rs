@@ -44,12 +44,11 @@ impl WorldScene {
         let Some(mut session) = self.race.take_if(|s| s.stage.is_live()) else { return false };
         let Some((race, options, course)) = restart_kit(&session) else { return false };
         log::info!("race: {} restarts", session.name);
+        self.update_career_difficulty(&mut session, super::adaptive::Decision::Restart);
         self.release_race(&mut session);
         // The original resets the cops as the restart begins (`ResetCopsForRestart`): a chase, its roadblocks and spike
         // strips end, so the new start is clear of them.
-        if let Some(traffic) = self.traffic.as_mut() {
-            traffic.stop_pursuit();
-        }
+        self.reset_race_police(&session);
         // The damage of the abandoned run does not carry over (the car's state at the first start is not kept, and a repair
         // costs nothing in the rewrite) **[ours]**.
         self.repair_player_car();
@@ -59,6 +58,13 @@ impl WorldScene {
             log::warn!("race {}: the restart did not start: {why}", session.name);
         }
         true
+    }
+
+    pub(super) fn reset_race_police(&mut self, session: &RaceSession) {
+        if let Some(traffic) = self.traffic.as_mut() {
+            let challenge = session.challenge.is_some() || session.kind == nfsmw_data::gameplay::RaceType::Challenge;
+            traffic.reset_race_police(challenge);
+        }
     }
 
     /// Starts `kit` as a restart: from the pre-race state, past the intro's tutorial, messages, movie and cutscene
@@ -112,6 +118,7 @@ mod tests {
             heat_chase: None,
             previous_traffic: None,
             glue: Vec::new(),
+            adaptive_decided: false,
             catch_up: false,
             player_top_speed_rating: 1.0,
             demo_clock: 0.0,

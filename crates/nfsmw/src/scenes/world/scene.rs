@@ -491,8 +491,8 @@ impl Scene for WorldScene {
     fn siren_frame(&mut self, dt: f32) -> Option<crate::audio::SirenFrame> {
         self.traffic.as_mut()?.siren_frame(dt)
     }
-    fn note_police_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>) {
-        self.note_police_speech_now(phase);
+    fn note_speech(&mut self, phase: Option<blackbox_pursuit::siren::Phase>, phone_call: bool) {
+        self.note_speech_now(phase, phone_call);
     }
     fn advance_presentation(&mut self, dt: f32) -> bool {
         self.step_photo_shot(dt)

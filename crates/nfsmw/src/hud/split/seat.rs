@@ -60,12 +60,13 @@ impl SeatHud {
     /// Pushes the state into the objects. `map` is whether the shared minimap shows (only the first player's package has
     /// one). Call before `Runtime::update`.
     pub fn apply(&mut self, rt: &mut Runtime, s: &HudState, map: bool) {
+        let message = self.race.show_message(rt, s);
         self.show.update(
             rt,
             Want {
                 race: s.race.is_some(),
                 countdown: s.race.is_some_and(|r| r.count.is_some()),
-                message: s.message.is_some() || self.race.message_active(),
+                message,
                 nitrous: s.has_nos,
                 map,
             },
@@ -76,7 +77,6 @@ impl SeatHud {
             gauges::nitrous_meter(rt, self.nitrous, &mut self.last_nos, s.nos);
         }
         self.race.apply(rt, s.race);
-        self.race.show_message(rt, s.message.as_ref());
         let drag_group = self.perfect.filter(|_| self.kind == Kind::Drag);
         gauges::perfect_shift(rt, drag_group, &mut self.last_shift, s);
     }

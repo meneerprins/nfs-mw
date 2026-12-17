@@ -134,6 +134,8 @@ pub struct HudState {
     pub milestone_board: Option<super::MilestoneBoard>,
     /// The race the player runs: the place, lap, clock and countdown. `None` outside a race.
     pub race: Option<super::race::RaceHud>,
+    /// A pursuit event uses the chase board even though a race session owns its start.
+    pub pursuit_event: bool,
     /// The leaderboard of the race (`HUD_SingleRace.fng`'s `LeaderBoardGroup`); `None` outside a race.
     pub leaders: Option<super::leaders::Leaders>,
     /// The race is a drag race: the HUD shows `HUD_Drag.fng` instead of `HUD_SingleRace.fng` (the layout number 2 of
@@ -204,6 +206,7 @@ impl Default for HudState {
             total_bounty: None,
             milestone_board: None,
             race: None,
+            pursuit_event: false,
             leaders: None,
             drag: false,
             message: None,
@@ -254,6 +257,24 @@ impl Default for HudState {
 }
 
 impl HudState {
+    /// Position and standings take the board during an ordinary race, even with live police.
+    pub fn race_board(&self) -> bool {
+        self.race.is_some() && !self.pursuit_event
+    }
+
+    /// Keep the raw chase available to the radar and arrest even when its board is off.
+    pub fn pursuit_board(&self) -> Option<PursuitHud> {
+        self.pursuit.filter(|_| !self.race_board())
+    }
+
+    /// Apply the driver's units once when a scene hands its metric readout to the presenter.
+    pub(super) fn apply_units(&mut self, imperial: bool) {
+        self.use_mph = imperial;
+        if imperial && let Some(message) = &mut self.message {
+            message.use_imperial();
+        }
+    }
+
     /// The speed in the unit shown. The game shows whole units, cut off, not rounded (the digits are the integer
     /// parts of the speed), and three digits at most.
     pub fn display_speed(&self) -> u32 {

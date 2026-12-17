@@ -1,8 +1,7 @@
 //! Race and event entries in career mode (`docs/specs/career-blacklist.md`, `docs/specs/world-markers.md`).
 //!
-//! A race zone the car drives into is judged by the Blacklist: a free race is open once its bin has been entered
-//! (sections 2.3 and 5.2), a boss race once its rival is unlocked or beaten (section 2.6). An open race raises the
-//! autosave for an event start. Races are not built yet, so an open race still reaches the stub in `entry.rs`.
+//! Road prompts and map icons use the same unlocked, unfinished events. The Blacklist
+//! pages handle replays separately (career-scripts-events section 5.1).
 
 use nfsmw_career::blacklist::{BinRecord, BinState, Blacklist, EventResult, Reward, RewardEffect, apply_event_result};
 use nfsmw_career::phone::{BinMoment, bin_messages};
@@ -11,7 +10,7 @@ use nfsmw_career::savefile::Trigger;
 use nfsmw_career::settings::NodeStates;
 use nfsmw_data::gameplay::RewardRecord;
 
-use crate::career::{AutosaveInputs, Career, grant_rewards, handle_autosave, race_event_id};
+use crate::career::{AutosaveInputs, Career, grant_rewards, handle_autosave, race_event_id, reward_of};
 use crate::scenes::world::WorldScene;
 use crate::scenes::world::effects::entry_marks;
 use crate::scenes::world::entry_zones::ZoneKind;
@@ -60,6 +59,10 @@ impl WorldScene {
         let finished = RaceFinish { event, place, cash_value, series_complete, rewards: rewards.as_ref() };
         let outcome = self.career.handle.with(|career| apply_race_finish(career, phone, &finished));
         let Some(outcome) = outcome else { return };
+        // A win retires its trigger even when the rival stays locked.
+        if place == 1 {
+            self.career.locks.get_mut().invalidate();
+        }
         let line = serde_json::json!({"event": event, "place": place, "cash_paid": outcome.cash_paid,
             "bins_done": format!("{:?}", outcome.bins_done), "bins_entered": format!("{:?}", outcome.bins_entered)});
         crate::parity::career_trace::record("career_race_result", line);
@@ -252,17 +255,6 @@ fn grant_gauntlet(career: &mut Career, rewards: &[RewardRecord], bin: u8, deferr
     }
 }
 
-/// The rule crate's reward for one record of a race's list (`RewardRecord::kind`, the preset of a pink slip).
-fn reward_of(record: &RewardRecord, bin: u8) -> Reward {
-    let kind = record.kind();
-    Reward {
-        part: record.part,
-        kind,
-        value: record.value,
-        preset: (kind == Some(nfsmw_career::blacklist::KIND_PINK_SLIP)).then(|| format!("BL{bin}")),
-    }
-}
-
 /// The bin that lists `event` as a free race, and how many of its free races are won (the counter after this win).
 fn races_won_in_bin(blacklist: &Blacklist, event: &str) -> Option<(u8, u8)> {
     let (record, kind) = find_race(blacklist, event)?;
@@ -278,7 +270,7 @@ pub(super) fn race_entry(blacklist: &Blacklist, event: &str) -> RaceEntry {
     let Some((record, kind)) = find_race(blacklist, event) else {
         return RaceEntry::NotCareer;
     };
-    if race_open(record, kind) {
+    if race_open(record, kind, event) {
         return RaceEntry::Open;
     }
     RaceEntry::Locked
@@ -306,19 +298,12 @@ fn find_race<'a>(blacklist: &'a Blacklist, event: &str) -> Option<(&'a BinRecord
     None
 }
 
-/// Whether a race of this bin can be entered, from the bin's state.
-///
-/// A bin the walk has not entered has no state and opens nothing. A free race opens with its bin: the spec unlocks
-/// only the races flagged `InitiallyUnlocked` on entry and the rest through other races' unlock lists, which the
-/// Blacklist does not keep **[unconfirmed]**, so this opens every free race of an entered bin. A boss race opens
-/// when the rival is unlocked, and stays open once the bin is done (section 2.6).
-fn race_open(record: &BinRecord, kind: RaceKind) -> bool {
-    let Some(state) = record.state else {
-        return false;
-    };
+/// An entered bin keeps its unfinished free races. Only an unlocked rival has a road challenge.
+fn race_open(record: &BinRecord, kind: RaceKind, event: &str) -> bool {
+    let Some(state) = record.state else { return false };
     match kind {
-        RaceKind::Free => true,
-        RaceKind::Boss => matches!(state, BinState::RivalUnlocked | BinState::Done),
+        RaceKind::Free => !record.races_won.iter().any(|id| id == event),
+        RaceKind::Boss => state == BinState::RivalUnlocked && !record.rival_races_won.iter().any(|id| id == event),
     }
 }
 

@@ -86,6 +86,9 @@ pub fn run(cli: Cli) -> Result<()> {
     if let Some(race_run) = command.race_run() {
         crate::parity::race_run::init(race_run.options(|name| std::env::var(name).ok()));
     }
+    if let Command::ViewWorld { skip_cinematics: true, .. } = &command {
+        crate::parity::career_trace::set_run_options(false, true, false);
+    }
     if let Command::Play { career_run, .. } = &command {
         let path =
             crate::parity::career_trace::path_of(career_run.career_trace.clone(), |name| std::env::var(name).ok());

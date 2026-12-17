@@ -38,6 +38,7 @@ impl CarSim {
             return HudTelemetry {
                 nos_burning: false,
                 shift_up_rpm: None,
+                drag: None,
                 throttle: self.controls().gas.clamp(0.0, 1.0),
                 lateral_g,
             };
@@ -45,6 +46,7 @@ impl CarSim {
         let powertrain = vehicle.powertrain();
         HudTelemetry {
             nos_burning: vehicle.nos_burning(),
+            drag: powertrain.drag_readout(),
             shift_up_rpm: shift_up_rpm(&powertrain.shift_points().up, powertrain.gear(), powertrain.top_gear()),
             throttle: powertrain.throttle().clamp(0.0, 1.0),
             lateral_g,

@@ -64,6 +64,9 @@ impl super::super::WorldScene {
         if entries {
             self.append_speed_camera_icons(car, &mut icons);
         }
+        if self.race.is_some() && !self.cutscene_playing() {
+            self.append_race_cameras(car, &mut icons);
+        }
         for item in &mut icons {
             let p = item.position;
             if !needs_ground_snap(p) {
@@ -78,26 +81,46 @@ impl super::super::WorldScene {
         icons
     }
 
+    fn append_race_cameras(&self, car: Vec3, out: &mut Vec<VisibleIcon>) {
+        let mut cameras = self.race_cameras().peekable();
+        if cameras.peek().is_none() {
+            return;
+        }
+        // At high speed the normal entry range leaves the slowest emitter still fading in.
+        let range = camera_range(self.physics.database());
+        for (index, position) in cameras {
+            if position.distance_squared(car) <= range * range {
+                out.push(camera_icon(index, position));
+            }
+        }
+    }
+
     fn append_speed_camera_icons(&self, car: Vec3, out: &mut Vec<VisibleIcon>) {
         let Some(data) = &self.gameplay else { return };
+        let range = camera_range(self.physics.database());
         self.career.handle.with(|career| {
             for (index, trap) in data.speed_traps.iter().enumerate() {
                 let Some(position) = trap.position else { continue };
                 let position = super::super::space::to_render(position.to_array());
-                if position.distance_squared(car) <= DRAW_RANGE * DRAW_RANGE
+                if position.distance_squared(car) <= range * range
                     && career.traps.iter().any(|state| state.key() == trap.key && state.is_active())
                 {
-                    out.push(VisibleIcon {
-                        id: CAMERA_ID_BASE + index,
-                        position,
-                        icon: SPEED_CAMERA,
-                        kind: None,
-                        unlock_bin: None,
-                    });
+                    out.push(camera_icon(index, position));
                 }
             }
         });
     }
+}
+
+pub(in crate::scenes::world) fn camera_range(db: &blackbox_attrib::Database) -> f32 {
+    db.collection("emittergroup", SPEED_CAMERA.group)
+        .and_then(|group| group.get_f32("FarClip"))
+        .filter(|far| far.is_finite() && *far > 0.0)
+        .unwrap_or(DRAW_RANGE)
+}
+
+fn camera_icon(index: usize, position: Vec3) -> VisibleIcon {
+    VisibleIcon { id: CAMERA_ID_BASE + index, position, icon: SPEED_CAMERA, kind: None, unlock_bin: None }
 }
 
 fn entry_visible(kind: ZoneKind, pursuing: bool, cooldown: bool) -> bool {
@@ -320,11 +343,12 @@ mod tests {
             },
         )
         .unwrap();
-        let record = scene.gameplay.as_ref().unwrap().speed_traps.iter().find(|trap| trap.key == key).unwrap();
-        let raw = record.position.unwrap();
+        let records = &scene.gameplay.as_ref().unwrap().speed_traps;
+        let index = records.iter().position(|trap| trap.key == key).unwrap();
+        let raw = records[index].position.unwrap();
         let position = Vec3::new(raw.z, -raw.x, raw.y);
         let visible = |scene: &WorldScene, camera| {
-            scene.activity_icons(camera).into_iter().find(|icon| icon.id >= CAMERA_ID_BASE)
+            scene.activity_icons(camera).into_iter().find(|icon| icon.id == CAMERA_ID_BASE + index)
         };
 
         assert!(visible(&scene, position).is_none(), "no career");
@@ -341,7 +365,9 @@ mod tests {
         let effects = placements(std::slice::from_ref(&marker));
         assert_eq!(effects[0].0, (ID_NAMESPACE, marker.id));
         assert_eq!(effects[0].1.matrix[12..15], position.to_array());
-        assert!(visible(&scene, position + Vec3::X * (DRAW_RANGE + 1.0)).is_none(), "out of range");
+        let range = camera_range(scene.physics.database());
+        assert_eq!(visible(&scene, position + Vec3::X * (DRAW_RANGE + 1.0)).unwrap().id, marker.id);
+        assert!(visible(&scene, position + Vec3::X * (range + 1.0)).is_none(), "beyond emitter range");
         handle.with(|career| {
             let trap = career.traps.iter_mut().find(|trap| trap.key() == key).unwrap();
             let _ = trap.crossing(f32::from(trap.threshold_kmh()) + 1.0);
