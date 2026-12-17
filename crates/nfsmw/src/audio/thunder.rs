@@ -1,7 +1,7 @@
 //! Original weather moment recordings and scheduling. Spec: `rain-pc.md`.
 use super::moment_stream::Owner;
 use super::radio::feeder::FileSource;
-use super::{Audio, AudioView, Group, pcm, volume};
+use super::{Audio, AudioView, Group, pcm, stream_levels, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
 use ea_audio::speech::SpeechIndex;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
@@ -95,7 +95,7 @@ impl Audio {
             .into_iter()
             .map(|(bank, take)| {
                 let decoded = parsed.banks()[bank].decode(&file, take).map_err(|e| e.to_string())?;
-                Ok(Recording { sound: pcm::sound(&decoded), definition })
+                Ok(Recording { sound: pcm::stream(&decoded), definition })
             })
             .collect::<Result<Vec<_>, String>>()?;
         let map = super::mixer::mix_map(&self.dir).map_err(|e| e.to_string())?;
@@ -150,7 +150,7 @@ impl Audio {
         mixer.process(dt);
         mixer.set_input(InputKey::object(0, 0, 6, 5), 0);
         let gain = mixer.volume(OBJECT, recording.definition.volume_slot).unwrap_or(0.0);
-        let gain = (((gain.clamp(0.0, 1.0) * 32767.0) as u32) >> 8).min(127) as f32 / 127.0;
+        let gain = stream_levels::moment_gain(gain);
         let sound = recording.sound.clone().volume(volume::decibels(gain));
         match self.play(Group::World, sound) {
             Ok(voice) => {

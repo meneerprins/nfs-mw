@@ -207,7 +207,7 @@ impl Voice {
         let Step { velocities, dt, delay } = step;
         let m = &mut self.mixer;
         m.set_camera(view.camera_state);
-        crate::audio::speedbreaker::publish(m, &view);
+        view.publish_mix(m);
         let source = racer.position + racer.forward.normalize_or_zero() * SOURCE_AHEAD;
         for (index, value) in self.motion.inputs_at(source, racer.velocity, view, velocities).into_iter().enumerate() {
             m.set_input(controller(CAR_POSITION, index as u8), value);

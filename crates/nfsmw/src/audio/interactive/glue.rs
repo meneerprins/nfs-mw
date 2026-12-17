@@ -52,7 +52,7 @@ impl Audio {
         let mut kira;
         let stage: &mut dyn Stage = match (self.output.as_mut(), &*files) {
             (Some(out), Files::Ready(files)) => {
-                kira = KiraStage { music: &mut out.music, files };
+                kira = KiraStage { music: &mut out.pursuit_music, files };
                 &mut kira
             }
             (None, _) => {

@@ -135,6 +135,7 @@ impl ContactPlayback {
                 events.push(CarEvent {
                     sound_profile: contact.sound_profile,
                     vehicle: contact.vehicle,
+                    other_body: (contact.source == ContactSource::Object).then_some(contact.identity),
                     audio_zone: contact.audio_zone,
                     kind,
                     surface: contact.surface,

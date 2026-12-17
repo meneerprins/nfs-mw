@@ -108,6 +108,7 @@ impl WorldScene {
         state.view = crate::audio::AudioView {
             rain_intensity: self.rain.intensity(),
             weather_streaming: !self.residency.complete(),
+            car_identity: state.view.car_identity,
             car_position: pose.position,
             car_forward: pose.rotation * glam::Vec3::X,
             camera_position: lens.position,
@@ -116,6 +117,7 @@ impl WorldScene {
             view_value,
             speedbreaker: self.sound_speedbreaker_active,
             speedbreaker_mix: None,
+            stream_mix: None,
             environment: self
                 .audio_environment
                 .as_ref()

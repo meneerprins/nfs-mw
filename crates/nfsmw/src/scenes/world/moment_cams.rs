@@ -36,6 +36,8 @@ pub enum Start {
     Jump(f32),
     /// The player's car is about to hit a car; `roadblock` when it is a roadblock's.
     Crash { roadblock: bool },
+    /// A destroyed player car. The collision already posted its own sound.
+    Totalled,
 }
 
 /// The moment sounds (keys of the moment streams) a shot posts when it starts.
@@ -88,6 +90,8 @@ impl Slowdown {
 /// The director's moment state.
 #[derive(Debug, Clone)]
 pub struct MomentCams {
+    /// Latch until teardown. The results state outlasts the camera cut.
+    totalled: bool,
     cop_clock: f32,
     car_clock: f32,
     /// The pursuit shot's lead-in: the gameplay camera slows down over this many seconds before the shot.
@@ -109,6 +113,7 @@ pub struct MomentCams {
 impl Default for MomentCams {
     fn default() -> Self {
         Self {
+            totalled: false,
             cop_clock: 0.0,
             car_clock: 0.0,
             lead_in: 0.0,
@@ -141,7 +146,17 @@ impl MomentCams {
     /// Starts a shot. A pursuit shot starts its clock unless one runs; a jump replaces nothing but the gameplay camera;
     /// a crash only cuts away from the gameplay camera.
     pub fn start(&mut self, start: Start, facts: &Facts<'_>) {
+        if self.totalled {
+            return;
+        }
         match start {
+            Start::Totalled => {
+                self.stop();
+                self.totalled = true;
+                self.car_clock = rules::CRASH_SECS;
+                self.note("totalled");
+                self.switch(true, facts);
+            }
             Start::Pursuit if self.cop_clock <= 0.0 => {
                 self.cop_clock = rules::COP_CLOCK;
                 self.lead_in = 0.5;
@@ -178,7 +193,7 @@ impl MomentCams {
         }
         let mut car = matches!(self.shot, Shot::Car(_));
         let mut cop = matches!(self.shot, Shot::Cop(_));
-        if self.car_clock < 0.0 {
+        if self.car_clock <= 0.0 && car {
             self.car_clock = 0.0;
             self.returning = true;
             car = false;
@@ -284,9 +299,21 @@ impl MomentCams {
         self.car_clock > 0.0
     }
 
-    /// The HUD is hidden while the cop shot plays.
+    /// Clear the camera and its return ramp even when the player retries immediately.
+    pub fn end_totalled(&mut self) {
+        if self.totalled {
+            self.stop();
+        }
+    }
+
+    /// The loss state outlasts this cut, so it only requests the cut once.
+    pub fn totalled(&self) -> bool {
+        self.totalled
+    }
+
+    /// Hide the HUD for a cop shot or the impact cut, then show the result in driving view.
     pub fn hides_hud(&self) -> bool {
-        matches!(self.shot, Shot::Cop(_))
+        matches!(self.shot, Shot::Cop(_)) || (self.totalled && matches!(self.shot, Shot::Car(_)))
     }
 
     /// The share of real time the world runs at.

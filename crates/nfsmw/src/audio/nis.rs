@@ -8,7 +8,7 @@
 //! until the request changes.
 use super::radio::feeder::FileSource;
 use super::streams::{Event, Kind};
-use super::{Audio, Group, pcm};
+use super::{Audio, Group, pcm, volume};
 use ea_audio::speech::{Sentences, SpeechIndex};
 use game_install::GameDir;
 use kira::Tween;
@@ -143,6 +143,15 @@ pub(super) fn skip_pending() -> bool {
 }
 
 impl NisAudio {
+    pub(super) fn set_paused(&mut self, paused: bool) {
+        if let Some(voice) = self.voice.as_mut() {
+            match paused {
+                true => voice.pause(Tween::default()),
+                false => voice.resume(Tween::default()),
+            }
+        }
+    }
+
     /// Whether the voice still plays. False when no scene is playing, when its take has ended, or while it is decoding.
     pub fn playing(&self) -> bool {
         self.voice.as_ref().is_some_and(|voice| voice.state() != PlaybackState::Stopped)
@@ -228,7 +237,7 @@ fn load(dir: &GameDir, scene: &str, countdown: bool) -> Take {
     let path = dir.resolve(STREAM).ok_or("NISAudio.big missing")?;
     let file = FileSource::open(path).map_err(|e| e.to_string())?;
     let decoded = tables.index.banks()[take.bank].decode(&file, take.take).map_err(|e| e.to_string())?;
-    Ok(Some(pcm::sound(&decoded)))
+    Ok(Some(pcm::stream(&decoded)))
 }
 
 impl Audio {
@@ -272,7 +281,8 @@ impl Audio {
                 return;
             }
         };
-        match self.play(Group::Sfx, sound) {
+        let level = volume::decibels(self.stream_levels.nis(&scene));
+        match self.play(Group::Sfx, sound.volume(level)) {
             Ok(voice) => {
                 let instance = self.trace.instance();
                 self.trace_stream(Event::Start, Kind::Nis, instance, &scene);
@@ -282,6 +292,14 @@ impl Audio {
             }
             Err(error) => log::warn!("NIS audio cannot play {scene}: {error}"),
         }
+    }
+
+    /// Keeps the voice at the authored level of its scene.
+    pub(super) fn level_nis_voice(&mut self) {
+        let Some(scene) = self.nis.scene() else { return };
+        let level = volume::decibels(self.stream_levels.nis(scene));
+        let Some(voice) = &mut self.nis.voice else { return };
+        voice.set_volume(level, Tween::default());
     }
 
     /// Stop the NIS audio at once and forget its request, so the same scene starts again when asked for.

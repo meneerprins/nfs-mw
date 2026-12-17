@@ -73,8 +73,8 @@ pub(in crate::audio) struct Slot {
 
 impl Audio {
     /// Plays the sirens of `frame`, heard from `view`. `None` stops them all.
-    pub fn update_sirens(&mut self, frame: Option<SirenFrame>, mut view: AudioView) {
-        view.speedbreaker_mix = self.speedbreaker.snapshot();
+    pub fn update_sirens(&mut self, frame: Option<SirenFrame>, view: AudioView) {
+        let view = self.mix_view(view);
         let mut sirens = std::mem::take(&mut self.sirens);
         sirens.update(self, frame, view);
         self.sirens = sirens;

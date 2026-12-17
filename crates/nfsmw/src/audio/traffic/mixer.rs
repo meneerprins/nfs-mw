@@ -82,7 +82,7 @@ impl TrafficMixer {
         whoosh: bool,
     ) -> Levels {
         self.mixer.set_camera(view.camera_state);
-        crate::audio::speedbreaker::publish(&mut self.mixer, &view);
+        view.publish_mix(&mut self.mixer);
         for index in [0, 1, 2, 3] {
             self.mixer.set_input(InputKey::controller(0, 0, 0, index), 0);
         }

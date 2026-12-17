@@ -2,7 +2,7 @@
 //! the shared moment stream (`scenery-effect-audio.md`).
 use super::moment_stream::Owner;
 use super::radio::feeder::FileSource;
-use super::{Audio, AudioView, Group, pcm, shaped, trace::Record, volume};
+use super::{Audio, AudioView, Group, pcm, shaped, stream_levels, trace::Record, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
 use ea_audio::speech::SpeechIndex;
 use glam::Vec3;
@@ -59,7 +59,7 @@ pub(super) fn publish(mixer: &mut Mixer, point: Vec3, view: AudioView) {
 
 pub(super) fn levels(mixer: &Mixer, definition: MomentSound) -> Option<(f32, f32)> {
     let gain = mixer.volume(OBJECT, definition.volume_slot)?;
-    let gain = (((gain.clamp(0.0, 1.0) * 32767.0) as u32) >> 8).min(127) as f32 / 127.0;
+    let gain = stream_levels::moment_gain(gain);
     let azimuth = match definition.positioned {
         true => mixer.azimuth(OBJECT, 0)?,
         false => 0,
@@ -105,7 +105,7 @@ impl Audio {
         let map = super::mixer::mix_map(&self.dir).map_err(|e| format!("{e:#}"))?;
         let mut mixer = Mixer::new(map, &[1]);
         mixer.attach(OBJECT, true);
-        Ok((Recording { data: pcm::sound(&decoded), definition, bank, take }, mixer))
+        Ok((Recording { data: pcm::stream(&decoded), definition, bank, take }, mixer))
     }
 
     pub(super) fn stop_explosion(&mut self) {
