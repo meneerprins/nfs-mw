@@ -123,9 +123,9 @@ fn installed_race_photo_draws_the_pad_stats_caption_over_its_shadow() {
 fn only_the_compared_screens_draw_their_package_footer() {
     assert!(owns(screen::PHOTO, Footer::RacePhoto { race: true }));
     assert!(owns("SMS_Message.fng", Footer::SmsMessage { replay: true }));
-    assert!(owns(screen::CAR_SELECT, Footer::CareerCarSelect { accept: None, marker: false, back: true }));
+    assert!(owns(screen::CAR_SELECT, Footer::CareerCarSelect { accept: None, marker: false, sell: false, back: true }));
     assert!(
-        !owns(screen::CAR_SELECT, Footer::CareerCarSelect { accept: None, marker: true, back: true }),
+        !owns(screen::CAR_SELECT, Footer::CareerCarSelect { accept: None, marker: true, sell: false, back: true }),
         "the marker offer keeps the host hints"
     );
     assert!(owns(screen::CAR_SELECT, Footer::CarSelect), "the car lot's and the quick race's car select");

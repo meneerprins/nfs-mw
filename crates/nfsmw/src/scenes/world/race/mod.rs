@@ -3,11 +3,13 @@
 //! computer-driven racers, the minimap, the card and the career. Specs: `docs/specs/race-mode.md`,
 //! `docs/specs/ai-racers.md`, `docs/specs/ai-racers-route.md`, `docs/specs/ai-racers-catchup.md`.
 
+mod adaptive;
 mod autopilot;
 mod barriers;
 #[cfg(test)]
 mod blacklist_tests;
 mod blips;
+mod candidates;
 mod card;
 mod career_car;
 mod catch_up;
@@ -22,6 +24,7 @@ mod final_race_events;
 mod finish;
 mod flares;
 mod flow;
+mod gate_contact;
 mod grid;
 mod heat;
 mod hold;
@@ -36,6 +39,7 @@ mod police_context;
 mod report;
 pub(in crate::scenes::world) mod reset;
 mod restart;
+mod road_progress;
 pub(in crate::scenes::world) mod route;
 pub(in crate::scenes::world) mod scene_report;
 pub(in crate::scenes::world) mod scripted_chase;
@@ -51,6 +55,8 @@ mod startable;
 pub(in crate::scenes::world) mod test_roads;
 mod trace_rows;
 mod traffic;
+#[cfg(test)]
+pub(in crate::scenes::world) use traffic::installed_tests::installed_race_traffic;
 mod unattended;
 mod wrong_way;
 
@@ -137,6 +143,8 @@ pub(super) struct RacerPlan {
     /// The `pvehicle` name of the car; `None` for the player.
     pub model: Option<String>,
     pub spawn: Spawn,
+    /// The other side of a generated road slot, only until the grid reaches loaded collision.
+    pub road_alternate: Option<glam::Vec3>,
     /// The authored rolling speed to apply when the opening NIS hands the car back.
     pub rolling_speed: Option<f32>,
     /// Physical grid position; racer ID zero remains the player.
@@ -149,9 +157,17 @@ pub(super) struct RacerPlan {
     pub person: Option<bool>,
 }
 
+/// Distinguish the two drag eliminations after physics releases the car.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DragLoss {
+    Totalled,
+    BlownEngine,
+}
+
 /// How the player's race ended.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct RaceResult {
+    pub drag_loss: Option<DragLoss>,
     /// 1 for first.
     pub place: u32,
     pub racers: usize,
@@ -169,6 +185,7 @@ pub(super) struct Banner {
     pub serial: u32,
     /// The countdown step the line is (3, 2, 1, GO), which the countdown group shows; `None` for every other line.
     pub count: Option<crate::hud::Count>,
+    pub kind: crate::hud::MessageKind,
 }
 
 pub(super) struct RaceSession {
@@ -189,9 +206,11 @@ pub(super) struct RaceSession {
     /// The traffic count a console command had set before the race, to give back.
     pub previous_traffic: Option<usize>,
     pub glue: Vec<catch_up::Glue>,
+    /// The first decisive result sets this before subsequent finish or restart events.
+    pub adaptive_decided: bool,
     /// The rubber band is on (`CatchUp`).
     pub catch_up: bool,
-    /// Native normalized top-speed rating of the human build, for quick-race catch-up error.
+    /// Native normalized top-speed rating of the human build, for catch-up error.
     pub player_top_speed_rating: f32,
     /// Seconds since the demo run's last jump.
     pub demo_clock: f32,

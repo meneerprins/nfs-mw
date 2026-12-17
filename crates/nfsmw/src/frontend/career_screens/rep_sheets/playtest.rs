@@ -240,3 +240,44 @@ fn career_playtest_sheet_footers_have_bound_keyboard_and_controller_icons() {
         }
     }
 }
+
+#[test]
+#[ignore = "needs installed career sheets and their help packages"]
+fn career_sheet_tips_use_the_bound_button_and_the_package_closes_to_the_same_sheet() {
+    use crate::frontend::prompts::{HintLabel, sheets::TIPS};
+    use crate::input::{Bindings, InputDevice};
+    let mut h = Harness::installed();
+    for (kind, name, help) in [
+        (Kind::Race, screen::SAFE_HOUSE_RACE_SHEET, "SafehouseRaceSheet_HELP.fng"),
+        (Kind::Milestones, screen::SAFE_HOUSE_MILESTONES, "SafehouseMilestones_HELP.fng"),
+        (Kind::Bounty, screen::SAFE_HOUSE_BOUNTY, "SafeHouseBounty_HELP.fng"),
+    ] {
+        h.open(name, Box::new(sheet(kind)));
+        for device in [InputDevice::Keyboard, InputDevice::Xbox] {
+            let tree = h.presented(device);
+            let tips = HintLabel::Game(TIPS).text();
+            assert_eq!(
+                tree.nodes.iter().filter(|n| n.visible && n.text.as_deref() == Some(&tips)).count(),
+                1,
+                "{name}"
+            );
+        }
+        h.press((pad::BUTTON0 << 1) | (pad::BUTTON0 << 5));
+        h.run(0, 60);
+        assert!(h.screens.top().is_some_and(|s| s.eq_ignore_ascii_case(help)));
+        for device in [InputDevice::Xbox, InputDevice::Keyboard] {
+            let stack = h.screens.presented_trees(&Bindings::default(), device);
+            let back = HintLabel::Back.text();
+            assert_eq!(
+                stack.iter().flat_map(|t| &t.nodes).filter(|n| n.visible && n.text.as_deref() == Some(&back)).count(),
+                1,
+                "overlapping back hints on {help}"
+            );
+            let overlay = stack.last().unwrap();
+            assert!(overlay.nodes.iter().any(|n| n.visible && n.text.as_deref() == Some(&back)));
+        }
+        h.press(pad::BACK);
+        h.run(0, 90);
+        assert_eq!(h.screens.top(), Some(name));
+    }
+}

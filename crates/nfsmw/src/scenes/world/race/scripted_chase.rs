@@ -318,6 +318,7 @@ impl WorldScene {
                 log::info!("chase: engine sabotaged at level {level}");
                 if let Some(drive) = self.players.lead_mut() {
                     drive.set_sabotaged(true);
+                    self.post_moment("engine_breakdown", None);
                 }
             }
             ChaseEvent::PlaceCall { id } => {

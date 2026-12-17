@@ -158,3 +158,10 @@ both strings the same depth, so the display order decides which is visible at ov
 5. The two conditions of `HIDE_INCOMING`; the original's delivery popup itself is not captured (the inbox route is).
 6. The panel's darkness: the remake's centre is lighter than the owner's original picture (modded install, other
    lighting); an unmodded picture of the same moment would settle it.
+
+## Race caption ordering
+
+In the presented finish photo draw the picture behind the result strip, including its text. The border
+and worn texture can otherwise mask parts of the letters. The keyboard and pad share this rule. Keep
+the foreground of the pad page caption over its offset shadow on both the photo and the standings.
+Neither change should affect the text chosen by the active page or which device copy is visible.

@@ -131,10 +131,14 @@ impl WorldScene {
             (Some(setup), false) => vec![setup.second_player()],
             (None, _) => setup::opponents_of(&data, &race, &options, &resolve_preset),
         };
-        let opponents: Vec<_> = people.iter().map(|seat| seat.opponent()).chain(race_opponents).collect();
+        let mut opponents: Vec<_> = people.iter().map(|seat| seat.opponent()).chain(race_opponents).collect();
         let pool = stock_pool(&self.dir);
+        self.assign_opponent_cars(&mut opponents);
         let has_road = self.traffic.is_some();
         let mut plan = plan_racers(&race, &start, &opponents, &pool, has_road);
+        if split.is_none() && people.is_empty() && !race.params.rolling_start {
+            grid::road_slots(self.traffic.as_ref(), &start, &opponents, &mut plan);
+        }
         if !options.career
             && split.is_none()
             && people.is_empty()
@@ -158,6 +162,9 @@ impl WorldScene {
             self.seat_race_people(&mut plan, &people)?;
         }
         self.stand_on_intro_grid(&race, &start, options.career, &mut plan);
+        for racer in &mut plan {
+            racer.spawn = grid::at_road_height(self.traffic.as_ref(), racer.spawn);
+        }
         let p = &race.params;
         let prepared = Prepared {
             course,
@@ -165,7 +172,7 @@ impl WorldScene {
             rolling: p.rolling_start,
             initial_speed: p.initial_speed.max(0.0),
             // Nothing slows the leader between two people.
-            catch_up: options.catch_up.unwrap_or(p.catch_up) && split.is_none(),
+            catch_up: (options.career || options.catch_up.unwrap_or(p.catch_up)) && split.is_none(),
         };
         let prepared_catch_up = prepared.catch_up;
         let held = !prepared.rolling || plan[0].rolling_speed.is_some();
@@ -174,7 +181,7 @@ impl WorldScene {
         if let Some(drive) = self.players.lead_mut() {
             drive.set_launch_mode(race.race_type == Some(RaceType::Drag));
             drive.place_exactly(player_spawn, speed);
-            drive.hold_on_grid(held);
+            drive.stage_race(held, self.physics.database());
         }
         self.view = View::Chase;
         let previous_traffic = self.traffic_manual;
@@ -222,8 +229,9 @@ impl WorldScene {
         self.lift_region_gates();
         let walls = self.raise_race_walls(&race.barriers);
         // The route and its shortcuts are searched with the walls up (they read them); an intro scene plays with them down.
-        let route = self.build_race_route(&prepared.course, player_spawn);
-        let shortcuts = self.race_shortcuts(&race, route.as_deref());
+        let mut route = self.build_race_route(&prepared.course, player_spawn);
+        let shortcuts = self.race_shortcuts(&race, &mut route);
+        self.start_race_traffic(&prepared.course, route.as_deref(), &shortcuts, p);
         let intro_nis = super::intro::has_intro_nis(&race.story, options.career);
         let deferred_walls = if intro_nis { race.barriers.clone() } else { Vec::new() };
         let walls = if intro_nis { self.lower_race_walls(walls) } else { walls };
@@ -257,6 +265,7 @@ impl WorldScene {
             setup: Some(prepared),
             previous_traffic,
             glue: Vec::new(),
+            adaptive_decided: false,
             catch_up: prepared_catch_up,
             player_top_speed_rating: 1.0,
             demo_clock: 0.0,
@@ -318,7 +327,7 @@ fn player_name() -> String {
     alias.unwrap_or_else(|| crate::i18n::t!("race-player-fallback"))
 }
 
-fn plan_racers(
+pub(super) fn plan_racers(
     race: &Race,
     start: &nfsmw_data::gameplay::Placement,
     opponents: &[setup::Opponent],
@@ -331,6 +340,7 @@ fn plan_racers(
         name_label: None,
         model: None,
         spawn: slot(start),
+        road_alternate: None,
         rolling_speed: None,
         grid_slot: 0,
         skill: 1.0,
@@ -350,6 +360,7 @@ fn plan_racers(
             name_label: opponent.name_label.clone(),
             model: Some(model),
             spawn: slot(&placement),
+            road_alternate: None,
             rolling_speed: None,
             grid_slot: i + 1,
             skill: opponent.skill,

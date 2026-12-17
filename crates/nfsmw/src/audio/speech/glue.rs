@@ -45,9 +45,22 @@ const BIG: &str = "SOUND/SPEECH/copspeech.big";
 const EVT: &str = "SOUND/SPEECH/copspeech.evt";
 
 impl SpeechSlot {
+    pub(in crate::audio) fn set_paused(&mut self, paused: bool) {
+        if let Some(speech) = self.loaded_mut() {
+            speech.sink.set_paused(paused);
+        }
+    }
+
     /// Whether the speech volume lets requests through.
     pub(in crate::audio) fn audible(&self) -> bool {
         self.volume > super::AUDIBLE
+    }
+
+    pub(in crate::audio) fn loaded(&self) -> Option<&Speech> {
+        match &self.state {
+            State::Ready(speech) => Some(speech),
+            _ => None,
+        }
     }
 
     pub(in crate::audio) fn loaded_mut(&mut self) -> Option<&mut Speech> {
@@ -100,6 +113,7 @@ impl Audio {
             Rng::for_run(Stream::SpeechEvents),
         );
         speech.set_volume(self.speech.volume);
+        speech.sink.set_paused(self.race_paused);
         Ok(speech)
     }
 

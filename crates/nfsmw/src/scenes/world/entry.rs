@@ -43,6 +43,13 @@ impl WorldScene {
     /// and Interact enters the zone when its card is up. Interact is read only while the card is up, so a press on
     /// another control (the pad's South also handbrakes) does nothing here unless a prompt is on screen.
     pub(super) fn update_entry(&mut self, input: &ActionState, dt: f32) {
+        self.step_entry(input, dt);
+        if self.entry.popup.take_entered() {
+            crate::audio::menu::request_engage();
+        }
+    }
+
+    fn step_entry(&mut self, input: &ActionState, dt: f32) {
         // A race holds every other entry: the card, the zones and the interiors wait for the result.
         if self.race.is_some() {
             return self.hold_card(dt);

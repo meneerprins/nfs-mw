@@ -17,14 +17,14 @@ pub struct ExhaustStyle {
 impl Default for ExhaustStyle {
     fn default() -> Self {
         Self {
-            length: 100,
+            length: 130,
             width: 100,
-            brightness: 100,
+            brightness: 135,
             density: 100,
-            flow: 100,
-            turbulence: 100,
+            flow: 118,
+            turbulence: 97,
             curl: 100,
-            response: 100,
+            response: 115,
         }
     }
 }

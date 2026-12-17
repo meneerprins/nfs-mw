@@ -123,14 +123,14 @@ Given a point, a heading and a direction weight `w`:
 3. For each, find the closest point on the segment: first project onto the straight line between the nodes
    (clamped to the ends); if the segment is curved, refine along the curve by walking in steps of 1.0 m and
    then 0.25 m in the better direction.
-4. Plain score = distance to that point. With `w > 0` (callers use 1.0 for most; 0 for the goal of a path
-   search) the distance is measured to the **edge of the road** instead: the lateral distance minus the
-   half width to the left or right outermost zone edge (interpolated between the end profiles), so a car
-   inside the road has zero side distance; then add `w × 10 × (1 − |dot(heading, segment direction)|)`.
-   For one-way segments the dot is signed: driving against the flow scores up to 20 more.
-   **[ours]** With `w > 0` a road far above or below the point also scores `3 × max(|dy| − 3 m, 0)`, where
-   `dy` is the height difference to the closest point: the original's search is flat, so a car on a bridge
-   could snap to the road under it.
+4. Plain score = distance to that point. With positive direction weight, subtract only the lateral
+   component inside the road. Interpolate the left and right **outer edges separately** from the end
+   profiles at the intersection. Project the offset from road to car on the normalized horizontal right
+   axis of the tangent. Clamp this projection between the edges and subtract that vector from the offset.
+   Its remaining **3D length** includes any distance beyond the segment end, vertical separation and
+   lateral distance outside the road. Use the normalized node-to-node chord for the heading penalty
+   `w × 10 × (1 − |dot(normalized heading, chord)|)`. For one-way segments the dot stays signed.
+   This distinguishes adjacent aligned segments and roads at different heights. [PC binary]
 5. Take the lowest score (initial threshold 20,000). Return the segment, the closest point and `T`.
 
 ### 3.2 Initialising on a segment **[decomp]**

@@ -28,8 +28,8 @@ impl Default for ExhaustSelection {
     fn default() -> Self {
         let style = crate::settings::ExhaustStyle::default();
         Self {
-            root: [80, 160, 255],
-            tail: [212, 175, 140],
+            root: [90, 200, 255],
+            tail: [247, 228, 172],
             length: style.length,
             width: style.width,
             brightness: style.brightness,

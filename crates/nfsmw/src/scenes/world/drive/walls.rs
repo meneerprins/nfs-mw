@@ -243,6 +243,8 @@ pub struct Impact {
     pub sounds: Vec<CarContact>,
     /// Damage callback data captured before each successful response.
     pub damage: Vec<DamageHit>,
+    /// At least one non-ground response passed both drag wreck speed tests.
+    pub drag_crash: bool,
     /// The strongest wall impulse, N s (0 without a hit).
     pub impulse: f32,
     /// Light props the car ran into, with their masses: the caller knocks them over.
@@ -424,6 +426,7 @@ pub fn resolve_into(
                 vehicle.body().linear_velocity,
             ));
             let mut damage = damage.resolved(vehicle.body(), reaction.impulse / car_mass, false);
+            impact.drag_crash |= damage.totals_drag_car(vehicle.body());
             damage.closing_speed = reaction.closing_speed.abs();
             impact.damage.push(damage);
             impact.impulse = impact.impulse.max(reaction.impulse);

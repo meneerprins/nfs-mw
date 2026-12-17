@@ -16,8 +16,16 @@ pub(super) fn resolve(look: &CarLook, dir: &GameDir) -> (String, Option<String>)
         _ => (DEFAULT_CAR.to_owned(), None),
     };
     let Ok(tables) = CarTables::load(dir) else { return by_name() };
-    // A preset ride's handle is the hash of its name (`career-flow.md` section 3); the preset names its car type.
-    let preset = tables.presets.iter().find(|preset| bstring_hash(&preset.preset_name) == record.handle);
+    // A garage copy can have a numeric handle while its customization still names the rival preset.
+    let source = record.customization.as_ref().map(|parts| parts.preset_handle());
+    let preset = tables.presets.iter().find(|preset| {
+        let hash = bstring_hash(&preset.preset_name);
+        hash == record.handle
+            || (source == Some(hash)
+                && hash != 0
+                && hash != u32::MAX
+                && preset.vehicle_key as u32 == record.vehicle_key)
+    });
     if let Some(preset) = preset
         && let Some(folder) = pick_folder(&folders, &preset.car_type_name)
     {

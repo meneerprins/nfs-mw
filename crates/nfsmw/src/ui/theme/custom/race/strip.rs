@@ -98,7 +98,9 @@ fn progress_of(race: &RaceHud, info: Option<&RaceInfo>) -> Option<Progress> {
 /// The figure of a speed-trap or a tollbooth race.
 fn figure_of(hud: &HudState, kind: Option<RaceType>) -> Option<Figure> {
     match kind? {
-        RaceType::SpeedTrap => hud.context.race_points.map(Figure::Points),
+        RaceType::SpeedTrap => {
+            hud.context.race_points.map(|kmh| Figure::Points(if hud.use_mph { kmh * 0.621_371_2 } else { kmh }))
+        }
         RaceType::Tollbooth => hud.race.map(|race| Figure::TimeLeft(race.clock)),
         _ => None,
     }

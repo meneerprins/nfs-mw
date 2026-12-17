@@ -10,7 +10,7 @@ use nfsmw_data::gameplay::{Race, RaceType};
 
 use super::{Ask, Page, Status};
 use crate::career::{CareerHandle, race_event_id};
-use crate::frontend::challenge_series::Crop;
+use crate::frontend::challenge_series::{Crop, map_texture};
 use crate::frontend::custom_race::records;
 use crate::frontend::logic::{Command, Cx};
 use crate::frontend::quick_play::text;
@@ -18,13 +18,17 @@ use crate::frontend::quick_race::{self, Board};
 use crate::i18n::t;
 use crate::settings::SpeedUnits;
 use crate::ui::Text;
+use nfsmw_career::settings::NodeState;
 
 /// Objects of `SafeHouseRaceSheet.fng` by name hash.
 const KIND_NAME: u32 = 0x9BA7_8BA2;
 const KIND_ICON: u32 = 0xF97E_C5D5;
 const TRACK_NAME: u32 = 0x0F2C_D475;
-/// The police line (label and value): the original derives the value from data that was not read, so it is hidden.
+/// The label is localized by the package. The value comes from CopsInRace.
 const POLICE: [u32; 2] = [0x9CA1_1B4A, 0x0000_9B21];
+const POLICE_MINIMUM: u32 = 0x73c6_15a3;
+const POLICE_MAXIMUM: u32 = 0x61d1_c5a5;
+const EMPTY_TIME: u32 = 0x472a_a00a;
 const BEST: u32 = 0x8FD4_1BB4;
 /// The values of the average and the top speed (the labels beside them are the package's own).
 const AVERAGE: u32 = 0xEBD7_F926;
@@ -57,6 +61,8 @@ pub struct RaceRow {
     pub status: Status,
     /// The cash a win pays.
     pub cash: u32,
+    pub cops: bool,
+    pub score: NodeState,
     /// The laps the race runs, at least one.
     pub laps: u32,
     /// The route in metres, 0 when the race has no length.
@@ -64,6 +70,21 @@ pub struct RaceRow {
     /// The picture of the race on the city map and the part of it to show (0 and the whole picture without a track).
     pub map: u32,
     pub crop: Crop,
+}
+
+impl RaceRow {
+    fn time(&self) -> Option<f32> {
+        if self.status == Status::Locked
+            || !matches!(
+                self.kind,
+                RaceType::Sprint | RaceType::Circuit | RaceType::Knockout | RaceType::Drag | RaceType::Tollbooth
+            )
+        {
+            return None;
+        }
+        let seconds = f32::from_bits(self.score.best);
+        (seconds.is_finite() && seconds > 0.0).then_some(seconds)
+    }
 }
 
 /// The free races of bin `bin`. Rival challenges have their own launch flow.
@@ -74,7 +95,7 @@ pub fn race_rows(blacklist: &Blacklist, races: &[Race], board: Option<&Board>, b
 
 fn row(record: &BinRecord, races: &[Race], board: Option<&Board>, event: &str, boss: bool) -> Option<RaceRow> {
     let race = races.iter().find(|race| race_event_id(race) == event)?;
-    let track = board.and_then(|board| board.tracks.iter().find(|track| track.event == event));
+    let track = board.and_then(|board| board.tracks.iter().find(|track| track.name == race.name));
     Some(RaceRow {
         event: event.to_owned(),
         kind: race.race_type.unwrap_or(RaceType::Sprint),
@@ -82,8 +103,13 @@ fn row(record: &BinRecord, races: &[Race], board: Option<&Board>, event: &str, b
         status: status_of(record, event, boss),
         cash: race.win_cash_value().max(0.0) as u32,
         laps: u32::try_from(race.laps).unwrap_or(1).max(1),
-        length: track.map_or(0.0, |track| track.brief_length()),
-        map: track.map_or(0, |track| track.map_texture),
+        cops: race.params.cops_in_race,
+        score: NodeState::default(),
+        length: match race.params.route_length {
+            length if length > 0.0 => length,
+            _ => track.map_or(0.0, |track| track.brief_length()),
+        },
+        map: map_texture(event),
         crop: track.map_or(Crop::WHOLE, |track| track.crop),
     })
 }
@@ -116,7 +142,14 @@ impl RacePage {
     pub fn read(bin: u8) -> RacePage {
         let board = quick_race::board();
         let rows = CareerHandle::shared()
-            .with(|career| race_rows(&career.blacklist, &career.data.gameplay.races, board.as_deref(), bin))
+            .with(|career| {
+                let mut rows = race_rows(&career.blacklist, &career.data.gameplay.races, board.as_deref(), bin);
+                let scores = career.settings.nodes();
+                for row in &mut rows {
+                    row.score = scores.get(&row.event).unwrap_or_default();
+                }
+                rows
+            })
             .unwrap_or_default();
         RacePage { bin, rows }
     }
@@ -171,25 +204,28 @@ impl Page for RacePage {
             cx.rt.set_texture(icon, text::mode_icon(row.kind));
         }
         cx.text_object(TRACK_NAME, &track_name(&row.event));
-        for hidden in POLICE {
-            cx.hide(hidden, true);
-        }
-        // A race that is not open has no record to show.
-        let best = match row.status {
-            Status::Locked => "--".to_owned(),
-            _ => records::time_text(records::best(&row.event).time),
+        let police = if row.cops { POLICE_MAXIMUM } else { POLICE_MINIMUM };
+        cx.text_object(POLICE[1], &game_text(police));
+        let best = match row.time() {
+            Some(time) => records::time_text(Some(time)),
+            None => game_text(EMPTY_TIME),
         };
         cx.text_object(BEST, &best);
-        let record = records::best(&row.event);
-        let speed_unit = Text::Game(if metric { KPH_LABEL } else { MPH_LABEL }).resolve().unwrap_or_default();
-        cx.text_object(AVERAGE, &speed_text(record.average, metric, &speed_unit));
-        cx.text_object(TOP, &speed_text(record.top, metric, &speed_unit));
+        let speed_unit = game_text(if metric { KPH_LABEL } else { MPH_LABEL });
+        cx.text_object(AVERAGE, &speed_text(row.score.average_speed_kmh(), metric, &speed_unit));
+        cx.text_object(TOP, &speed_text(row.score.top_speed_kmh(), metric, &speed_unit));
+        if let Some((bounty, cash)) = CareerHandle::shared().with(|c| (c.stable.total_bounty(), c.cash())) {
+            use crate::frontend::career_screens::safehouse_menu::money_text;
+            cx.hide(0xfb80_cdac, false);
+            cx.text_group(0xb514_e2d8, &format!("{} {}", game_text(0xce6b_99b1), money_text(bounty)));
+            cx.text_group(0xf91a_59f6, &format!("{} {}", game_text(0x073b_79e0), money_text(u64::from(cash))));
+        }
         for name in CASH {
             cx.text_object(name, &crate::i18n::fmt::grouped(i64::from(row.cash)));
         }
         cx.text_object(DISTANCE, &text::length_text(row.length, metric, &unit));
-        let laps = matches!(row.kind, RaceType::Circuit | RaceType::Knockout);
-        cx.hide(LAPS_GROUP, !laps);
+        // The package alternates distance with the lap count, including single-lap events.
+        cx.hide(LAPS_GROUP, false);
         cx.text_object(LAPS, &row.laps.to_string());
     }
 
@@ -215,11 +251,11 @@ impl Page for RacePage {
     }
 }
 
-/// A recorded speed in the player's unit with the unit's word, `--` for a race never finished.
+/// The race sheet always includes the player's unit, even before a first speed is recorded.
 pub fn speed_text(kmh: Option<f32>, metric: bool, unit: &str) -> String {
-    let Some(kmh) = kmh.filter(|speed| *speed > 0.0) else { return "--".to_owned() };
+    let kmh = kmh.filter(|s| s.is_finite() && *s > 0.0).unwrap_or_default();
     let value = if metric { kmh } else { kmh * KMH_TO_MPH };
-    format!("{value:.0} {unit}")
+    format!("{value:.2} {unit}")
 }
 
 /// `Unlock this track by beating <alias>, Blacklist member <bin>.`

@@ -390,9 +390,14 @@ impl CopState {
             )
         });
         let curvature = match (&occlusion, nav.trail()) {
-            (Some(o), Some(trail)) => {
-                trail_curvature(trail.cookies(), o.current_index, car.body.position, o, nav.position, car.forward_speed)
-            }
+            (Some(o), Some(trail)) => trail_curvature(
+                trail.cookies(),
+                o.current_index,
+                car.body.position,
+                o,
+                nav.position,
+                o.speed_along_aim(&car.body),
+            ),
             _ => nav.curvature,
         };
 

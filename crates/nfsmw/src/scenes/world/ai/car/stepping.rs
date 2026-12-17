@@ -71,6 +71,15 @@ impl AiCar {
                 self.queue_sight_task();
             }
         }
+        let destroyed = self.is_wrecked();
+        self.sim.set_destroyed_non_player(destroyed);
+        // The race action reads the previous step's speed. Pedal feedback reads the
+        // advanced body, otherwise a further tick of delay makes opponents overbrake.
+        let advanced = (self.is_racer() && human.is_none()).then(|| {
+            let start = self.sim.begin_step_with_delta(self.step_delta, &DriveInput::default(), true, Some(props));
+            self.sim.begin_body(&start, Some(collision));
+            start
+        });
         let mut view = self.sim.driver_view();
         view.in_shock = self.shock > 0.0;
         // A held racer stages: its throttle controller holds the staging gas while the chassis holds the car
@@ -135,10 +144,17 @@ impl AiCar {
                 ..DriveInput::default()
             },
         };
-        let destroyed = self.is_wrecked();
-        self.sim.set_destroyed_non_player(destroyed);
-        let car = self.sim.begin_step_with_delta(self.step_delta, &input, true, Some(props));
-        self.sim.begin_body(&car, Some(collision));
+        let car = match advanced {
+            Some(mut start) => {
+                start.set_driver_controls(&input);
+                start
+            }
+            None => {
+                let start = self.sim.begin_step_with_delta(self.step_delta, &input, true, Some(props));
+                self.sim.begin_body(&start, Some(collision));
+                start
+            }
+        };
         let brakes = Brakes { brake: self.controls.brake, handbrake: self.controls.handbrake > 0.5 };
         let trailer =
             self.trailer.as_mut().map(|trailer| trailer.begin_step(self.step_delta, brakes, collision, props));
@@ -190,6 +206,7 @@ impl AiCar {
         }
         self.previous = self.current;
         self.current = self.sim.pose();
+        self.check_racer_reset(&WorldGround { collision, surfaces });
         let nitrous = self.sim.telemetry().nos_burning;
         self.tail_trails.step(self.current.transform(), nitrous, self.sim.velocity().length());
         self.wreck_step(self.step_delta);

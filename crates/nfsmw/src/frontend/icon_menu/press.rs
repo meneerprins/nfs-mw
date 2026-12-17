@@ -52,6 +52,7 @@ impl IconMenu {
             // The LAN menu is an egui panel over the main menu, which stays as it is under it (`lan/link.rs`).
             (Kind::Main, Pending::Pressed(Id::LanPlay)) => crate::frontend::lan::link::request_open(),
             (Kind::Main, Pending::Pressed(Id::AliasManager)) => {
+                crate::audio::menu::request_trigger(127);
                 cx.send(Command::Switch(screen::MC_PROFILE_MANAGER.into(), self.args));
             }
             (Kind::Career, Pending::Pressed(id)) => crate::frontend::career_screens::career_menu::press(cx, id),

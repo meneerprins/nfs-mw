@@ -31,7 +31,9 @@ pub(super) struct Smoke {
     /// Seconds of smoke time, which turns the rainbow.
     clock: f32,
     particles: VecDeque<Particle>,
+    // Wheel credit is fractional. A quiet wheel on another car must not clear it.
     emission: [f32; 4],
+    cast: Vec<[f32; 4]>,
     pub emitted: u64,
     order: Vec<usize>,
 }
@@ -44,6 +46,7 @@ impl Default for Smoke {
             clock: 0.0,
             particles: VecDeque::with_capacity(MAX_PARTICLES),
             emission: [0.0; 4],
+            cast: Vec::new(),
             emitted: 0,
             order: Vec::with_capacity(MAX_PARTICLES),
         }
@@ -87,6 +90,7 @@ impl Smoke {
 
     pub fn disconnect(&mut self) {
         self.emission = [0.0; 4];
+        self.cast.clear();
     }
 
     pub fn age(&mut self, dt: f32) {
@@ -96,6 +100,18 @@ impl Smoke {
             p.position += p.velocity * dt;
         }
         self.particles.retain(|p| p.age < p.life && p.position.is_finite());
+    }
+
+    /// The scene's ordered car channels and countdown rivals share the bounded live pool.
+    pub fn emit_car(&mut self, slot: usize, contacts: [Option<Contact>; 4], velocity: Vec3, dt: f32) {
+        if self.cast.len() <= slot {
+            self.cast.resize(slot + 1, [0.0; 4]);
+        }
+        std::mem::swap(&mut self.emission, &mut self.cast[slot]);
+        for (i, contact) in contacts.into_iter().enumerate() {
+            self.emit(i, contact, velocity, dt);
+        }
+        std::mem::swap(&mut self.emission, &mut self.cast[slot]);
     }
 
     pub fn emit(&mut self, wheel: usize, contact: Option<Contact>, velocity: Vec3, dt: f32) {

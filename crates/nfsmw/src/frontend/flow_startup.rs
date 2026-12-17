@@ -86,6 +86,7 @@ impl Frontend {
     /// Starts the profile step with nothing else up, over a black screen: the original runs it before the front end's stage
     /// scene exists. The main menu that follows builds the real backdrop (`show_backdrop`, as `menu_in_window` is false).
     fn begin_startup(&mut self, host: &mut Host) {
+        crate::audio::menu::request_trigger(127);
         self.latch = true;
         self.screens.clear();
         self.replace_scene(host, Box::new(MenuScene::new(None)), false);

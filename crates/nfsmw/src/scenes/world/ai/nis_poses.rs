@@ -43,6 +43,20 @@ impl TrafficWorld {
         }
     }
 
+    /// Only actual racers contribute to the grid. Their own tyre simulation supplies the slip.
+    pub(in crate::scenes::world) fn grid_smoke(
+        &self,
+        collision: &blackbox_collision::CollisionWorld,
+        effects: &mut super::super::effects::TireEffects,
+        dt: f32,
+    ) {
+        if effects.can_emit_smoke() {
+            for car in &self.cars {
+                car.staged_smoke(collision, effects, dt);
+            }
+        }
+    }
+
     /// A race channel binds by racer ID, independent of civilian proximity and vector order.
     pub fn racer_car_index(&self, id: usize) -> Option<usize> {
         self.cars.iter().position(|car| car.racer_id() == Some(id))

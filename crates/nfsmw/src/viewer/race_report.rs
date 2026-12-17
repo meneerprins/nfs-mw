@@ -34,8 +34,10 @@ pub struct ReportRacer {
     pub collisions: u32,
     /// The race time at each checkpoint the racer reached (the tollbooths of a tollbooth race).
     pub checkpoints: Vec<f32>,
-    /// The racer was knocked out (a lap knockout, or totalled).
+    /// The racer was knocked out, including a co-op timeout.
     pub knocked_out: bool,
+    /// A crash destroyed the car before it could finish.
+    pub totalled: bool,
     /// The speed through each speed trap, m/s, `None` for a trap not passed.
     pub traps: Vec<Option<f32>>,
 }
@@ -54,19 +56,22 @@ impl ReportRacer {
             collisions: 0,
             checkpoints: Vec::new(),
             knocked_out: false,
+            totalled: false,
             traps: Vec::new(),
         }
     }
 }
 
-/// Which group of the win photo (`InGamePhotoMaster.fng`) a result takes.
+/// What a finish photo reports. The backdrop selects the layout independently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhotoKind {
-    /// A sprint, circuit, knockout or speed-trap race: the time and the average speed (`SPRINT_GROUP`).
+    /// Time and finishing speed.
     Sprint,
-    /// A drag race: the time and the speed at the line (`RIVAL_GROUP`).
+    /// Time and finishing speed with the strip's default backdrop.
     Drag,
-    /// A tollbooth race: the time left, the bonus time and the speed (`TOLL_BOOTH_GROUP`).
+    /// A speed-trap race's summed speeds.
+    SpeedTotal,
+    /// The run, speed and time remaining.
     Tollbooth,
     /// A speed trap crossed in free roam: the speed and the bounty (`SPEEDTRAP_GROUP`).
     SpeedTrap,
@@ -81,7 +86,7 @@ impl PhotoKind {
     /// The backdrop the kind takes when its race names none the pack has.
     pub fn default_picture(self) -> Option<&'static str> {
         match self {
-            PhotoKind::Sprint => Some(PHOTO_PICTURES[0]),
+            PhotoKind::Sprint | PhotoKind::SpeedTotal => Some(PHOTO_PICTURES[0]),
             PhotoKind::Drag => Some(PHOTO_PICTURES[2]),
             PhotoKind::Tollbooth => Some(PHOTO_PICTURES[3]),
             PhotoKind::SpeedTrap => None,
@@ -91,7 +96,10 @@ impl PhotoKind {
 
 /// The backdrop of a race's photo: the texture its data names when the pack has it (7 races of the install name
 /// `PhotoFinish_Sprint.tga`, which it does not), else the kind's own.
-pub fn photo_picture(named: Option<&str>, kind: PhotoKind) -> Option<&'static str> {
+pub fn photo_picture(named: Option<&str>, kind: PhotoKind, career_boss: bool) -> Option<&'static str> {
+    if career_boss {
+        return Some(PHOTO_PICTURES[1]);
+    }
     let known = named.and_then(|name| PHOTO_PICTURES.iter().find(|known| known.eq_ignore_ascii_case(name.trim())));
     known.copied().or_else(|| kind.default_picture())
 }
@@ -110,7 +118,6 @@ pub struct PhotoReport {
     pub speed: f32,
     /// A tollbooth race: seconds left at the line, and the seconds the bonus checkpoints gave.
     pub time_left: f32,
-    pub bonus_secs: f32,
     /// A speed trap: the bounty paid.
     pub bounty: u32,
 }
@@ -226,7 +233,6 @@ impl PhotoReport {
             time: 80.5,
             speed: 70.0,
             time_left: 0.0,
-            bonus_secs: 0.0,
             bounty: 0,
         }
     }

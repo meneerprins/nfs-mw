@@ -107,6 +107,7 @@ impl WorldScene {
             }
             rain.append(&mut layer);
             self.rain_splash.geometry(forward, &mut layer);
+            self.local_scratch.submit(renderer, &[]);
             renderer.set_effects(&layer);
             self.rain_splash.reclaim(&mut layer);
             return;
@@ -202,6 +203,7 @@ impl WorldScene {
         );
         drive.vehicle_effects.textured(forward, &self.residency.shared.materials, &mut layer.textured);
         drive.flames.geometry_in_world(position, forward, self.residency.collision(), layer);
+        self.local_scratch.submit(renderer, &layer.flames);
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.cop_flame_geometry(position, forward, self.residency.collision(), layer);
         }

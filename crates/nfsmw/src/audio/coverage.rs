@@ -34,6 +34,11 @@ pub(super) const FAMILIES: &[Family] = &[
         limits: "Speedbreaker begin/end and visual pulse controllers; moment stream callers remain incomplete",
     },
     Family {
+        class: "FX_Radar",
+        route: "authored",
+        limits: "detector click on ground police; speed cameras are no targets yet",
+    },
+    Family {
         class: "FX_NITROUS",
         route: "authored",
         limits: "backend DSP and controlled original comparison required",

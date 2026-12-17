@@ -12,6 +12,7 @@ use super::event;
 use crate::audio::speech::params::values::{pursuit_type, speaker_battalion};
 use crate::audio::speech::random::Rng;
 use crate::audio::speech::{Lines, Outcome, Param, Sink, Speech, SpeechParams};
+use crate::audio::stream_levels::Line;
 
 /// What the fake output was asked to do.
 #[derive(Default)]
@@ -200,4 +201,44 @@ fn the_parameters_of_a_request_reach_the_recordings_numbered_for_the_event() {
     // Argument order of the event: speaker, pursuit_type, num_suspects, speaker_battalion, speaker_call_sign_id.
     assert_eq!((*event, *speaker), (154, 4));
     assert_eq!([1, 2, 3, 4, 5].map(|n| numbered.get(n)), [Some(4), Some(8), None, Some(4), None]);
+}
+
+#[test]
+fn the_authored_level_lies_under_the_volume_and_survives_a_new_one() {
+    let (mut speech, log) = speech();
+    speech.set_volume(0.5);
+    speech.set_level(0.4);
+    assert!((log.borrow().volume - 0.2).abs() < 1e-6);
+    speech.set_volume(1.0);
+    assert!((log.borrow().volume - 0.4).abs() < 1e-6);
+    assert_eq!(speech.request(1, 0), Outcome::Queued, "the authored level does not switch speech off");
+}
+
+#[test]
+fn the_channel_names_its_speaker_and_a_replayed_phone_call() {
+    let log = Rc::new(RefCell::new(Log::default()));
+    let events = vec![
+        event(1, |e| e.clarity = 7),
+        event(204, |e| {
+            e.name = "cellcall".into();
+            e.clarity = 10;
+        }),
+    ];
+    let lines = FakeLines(HashMap::from([(1, 11), (204, 22)]), Asked::default());
+    let mut speech =
+        Speech::new(events, SpeechTune::default(), Box::new(lines), Box::new(FakeSink(log.clone())), Rng::new(1));
+    assert_eq!(speech.line(), None);
+    speech.request(1, 2);
+    run(&mut speech, 0.2);
+    assert_eq!(speech.line(), Some(Line { speaker: 2, clarity: 7, phone_call: false, double_level: false }));
+    let selected = crate::audio::cell_call::take_params(nfsmw_career::phone::voice_take(95).unwrap());
+    speech.play_now(204, 0, &selected).unwrap();
+    assert!(speech.line().unwrap().double_level, "a replay replaces the interrupted speaker's gain");
+    speech.silence();
+    log.borrow_mut().busy = false;
+    assert_eq!(speech.line(), None);
+    speech.play_now(204, 0, &SpeechParams::new()).unwrap();
+    assert_eq!(speech.line(), Some(Line { speaker: 0, clarity: 10, phone_call: true, double_level: false }));
+    log.borrow_mut().busy = false;
+    assert_eq!(speech.line(), None, "the line has ended");
 }

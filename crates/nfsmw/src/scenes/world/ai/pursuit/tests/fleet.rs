@@ -2,6 +2,8 @@
 //! seek-ahead point, the active-car budget with its queued requests and priority removal, and each cop's own sight
 //! (`docs/specs/ai-pursuit-cops.md` sections 1, 3 and 5, `docs/provenance/ai-pursuit-cop-fleet.md`).
 
+mod challenge;
+
 use super::free_roam::{patrol, renderer};
 use super::*;
 use crate::scenes::world::ai::PatrolPlan;

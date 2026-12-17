@@ -45,7 +45,8 @@ Retail PC static inspection of `GZoneTrigger` construction, `RefreshZoneIcons`,
   disappears after completion.
 
 These are static PC findings, not a matched original-game frame comparison.
-The remake retains a 250 m admission distance; exact section-spawn ordering
+Both camera types use the emitter group range below. Other entries use 250 m.
+Exact section-spawn ordering
 and original global icon-pool limits are not established. Race/cutscene hiding
 remains the world scene's lifecycle policy. Synthetic datasets without engage
 triggers retain grid-based entries for compatibility; installed engage records
@@ -85,3 +86,16 @@ the ground marks the outer wall. A slow drifting pattern circles the ring,
 standing in for the scrolling texture. Rings fade out over the last 30% of
 the 250 m admission distance. The icon models' placement, trigger and
 particle groups are unchanged.
+
+## Race cameras
+
+A running speed-trap race uses the race camera type (14). Its world model and particle
+group match type 13. Position it at the course sphere in render space within the
+emitter group's FarClip distance (1000 m on PC, ordinary activity range as fallback).
+Admit the marker early enough to let the half-Hz camera emitter start and fade in. Only the player's still unscored slots appear. A scored slot retires
+its minimap and world icon, independently of the score or career state of other racers.
+The minimap has a separate eight-item SPEED_TRAP_RACE_CAM pool. Distant targets remain
+on the rim, including during police attention. Do not mix it with the event entrance or
+the free-roam cameras. The running race uses the full set of targets for the world and
+the eight nearest remaining cameras in the road plane for the minimap. On a speed-trap race,
+no generic gate dot covers the next orange camera symbol.

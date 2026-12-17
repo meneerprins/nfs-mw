@@ -56,6 +56,12 @@ impl Screens {
         }
     }
 
+    /// Options and Controls replace the root pause package. Other overlays such as
+    /// SMS or the photo also freeze simulation, and have their own audio rules.
+    pub(in crate::frontend) fn has_pause_menu(&self) -> bool {
+        self.stack.iter().any(|page| is_pause_page(&page.name))
+    }
+
     pub(super) fn visible_screens(&self) -> impl Iterator<Item = &Screen> {
         let start = self.visible_start();
         self.stack
@@ -66,6 +72,10 @@ impl Screens {
     }
 }
 
+fn is_pause_page(name: &str) -> bool {
+    name.get(..6).is_some_and(|prefix| prefix.eq_ignore_ascii_case("pause_"))
+}
+
 /// Whether opening `name` puts the dim panel under it: every screen over the running game but the win photo, and the
 /// pause menus always.
 pub(super) fn wants_background(name: &str, in_game: bool) -> bool {
@@ -73,7 +83,7 @@ pub(super) fn wants_background(name: &str, in_game: bool) -> bool {
         return false;
     }
     in_game
-        || name.to_ascii_lowercase().starts_with("pause_")
+        || is_pause_page(name)
         || [screen::IN_GAME_REPUTATION_OVERVIEW, screen::IN_GAME_MILESTONES]
             .iter()
             .any(|package| name.eq_ignore_ascii_case(package))

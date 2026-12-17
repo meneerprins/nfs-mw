@@ -66,7 +66,14 @@ impl Drive {
 
 /// What the flames need of the car after a physics step.
 pub(super) fn car_state(pose: &CarPose, t: &Telemetry, velocity: Vec3, throttle: f32) -> CarState {
-    CarState { to_world: pose.transform(), velocity, gear: t.gear, throttle, nitrous: t.nos_burning }
+    CarState {
+        to_world: pose.transform(),
+        velocity,
+        gear: t.gear,
+        throttle,
+        exhaust_load: t.exhaust_load(throttle),
+        nitrous: t.nos_burning,
+    }
 }
 
 #[cfg(test)]

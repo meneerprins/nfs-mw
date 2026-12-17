@@ -3,6 +3,19 @@
 use super::*;
 
 impl AiCar {
+    pub(in crate::scenes::world::ai) fn is_drag_traffic(&self) -> bool {
+        self.cruise.scripted_target.is_some()
+    }
+
+    /// The second crossing stimulus stops a traffic character without detaching its trailer.
+    pub(in crate::scenes::world::ai) fn stop_drag_traffic(&mut self) {
+        if self.is_drag_traffic() {
+            self.cruise.street = 0.0;
+            self.cruise.highway = 0.0;
+            self.speed = 0.0;
+        }
+    }
+
     pub(in crate::scenes::world::ai) fn scene_treads(&self, pose: CarPose) -> ([Vec3; 4], f32, bool) {
         self.rig.scene_treads(&self.sim, pose)
     }
@@ -236,6 +249,7 @@ impl AiCar {
             velocity: self.sim.velocity(),
             gear: telemetry.gear,
             throttle: self.controls.gas,
+            exhaust_load: telemetry.exhaust_load(self.controls.gas),
             nitrous: telemetry.nos_burning,
         }
     }

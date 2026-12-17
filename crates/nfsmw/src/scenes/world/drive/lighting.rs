@@ -28,7 +28,7 @@ impl Drive {
             dark,
             time: self.lamp_time,
         };
-        let frame = self.render_pose().transform() * Mat4::from_quat(self.nis_body_tilt);
+        let frame = self.render_pose().transform() * Mat4::from_quat(self.body_tilt());
         (self.rig.lights().clone(), self.rig.flares().clone(), frame, state)
     }
 }

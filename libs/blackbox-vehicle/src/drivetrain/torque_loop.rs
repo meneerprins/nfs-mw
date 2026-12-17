@@ -26,7 +26,7 @@ impl Powertrain {
     pub(super) fn torque_loop(&mut self, c: &mut LoopCtx<'_>) -> f32 {
         let dt = c.dt;
         let min_w = self.engine.idle_rad();
-        let max_w = self.engine.rev_limit_rad();
+        let max_w = self.drag_rev_limit_rad();
         let reverse = self.gear == GEAR_REVERSE;
         let neutral = self.gear == GEAR_NEUTRAL;
         let dir = if reverse { -1.0 } else { 1.0 };
@@ -46,7 +46,7 @@ impl Powertrain {
             return 0.0;
         }
 
-        let mut engine_t = self.engine.torque_nm(rpm) * (1.0 + self.induction.boost) * self.nos.boost;
+        let mut engine_t = self.drag_torque(rpm) * (1.0 + self.induction.boost) * self.nos.boost;
         let mut braking_t = self.engine.braking_torque(engine_t, rpm);
         if self.launch_strength > 0.0 && self.throttle > 0.0 {
             self.throttle = 1.0;

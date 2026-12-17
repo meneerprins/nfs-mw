@@ -2,6 +2,7 @@
 
 use blackbox_gfx::RenderBackend;
 use blackbox_vehicle::performance::Performance;
+use nfsmw_data::gameplay::ChallengeCops;
 use nfsmw_data::pursuit::{ground_cops, wave_names};
 
 use super::models::{load_cop_models, load_helicopter_model};
@@ -312,6 +313,26 @@ pub(in crate::scenes::world) fn start_event_pursuit(
 ) -> Result<String, String> {
     let player = scene.players.lead().ok_or("not driving")?.ai_performance();
     begin_pursuit(scene, renderer, heat, player, false)
+}
+
+/// Load the opening car ahead of the rest of the wave. The challenge owns
+/// the marker list even while its race session is out of the scene for a tick.
+pub(in crate::scenes::world) fn start_challenge_pursuit(
+    scene: &mut WorldScene,
+    renderer: &mut dyn RenderBackend,
+    heat: u32,
+    opening: Option<&ChallengeCops>,
+) -> Result<String, String> {
+    let opening = opening.filter(|cops| {
+        let Err(error) = load_cop_models(scene, renderer, std::slice::from_ref(&cops.model)) else { return true };
+        log::warn!("pursuit: cannot load challenge car {}: {error}", cops.model);
+        false
+    });
+    let line = start_event_pursuit(scene, renderer, heat)?;
+    if let (Some(traffic), Some(cops)) = (scene.traffic.as_mut(), opening) {
+        traffic.queue_challenge_cops(cops);
+    }
+    Ok(line)
 }
 
 /// The mid-size police car of the scripted chase of `16.2.1` (`docs/specs/story-flow.md` section 2.4, F-15).

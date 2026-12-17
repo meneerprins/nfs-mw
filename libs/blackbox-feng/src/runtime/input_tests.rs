@@ -190,3 +190,31 @@ fn a_held_direction_keeps_fast_repeat_through_a_zero_tick_frame() {
     step(&mut rt, pad::UP, 8);
     assert_eq!(game_messages(&mut rt), vec![PAD_UP], "a still-held direction keeps the fast interval");
 }
+
+#[test]
+fn controller_holds_wait_half_a_second_then_repeat_every_fifth_of_a_second() {
+    let (mut rt, _) = row(&[]);
+    rt.set_controller_repeat(true);
+    step(&mut rt, pad::UP, 30);
+    assert_eq!(game_messages(&mut rt), [PAD_UP]);
+    step(&mut rt, pad::UP, 12);
+    assert_eq!(game_messages(&mut rt), [PAD_UP]);
+    step(&mut rt, pad::UP, 1);
+    assert_eq!(game_messages(&mut rt), [PAD_UP]);
+    step(&mut rt, 0, 1);
+    step(&mut rt, pad::UP, 1);
+    assert_eq!(game_messages(&mut rt), [PAD_UP]);
+}
+
+#[test]
+fn manual_navigation_leaves_focus_alone_and_sends_one_direction_per_press() {
+    let (mut rt, id) = row(&[]);
+    rt.set_manual_navigation(id, true);
+    for controller in [false, true] {
+        rt.set_controller_repeat(controller);
+        step(&mut rt, pad::RIGHT, 90);
+        assert_eq!(game_messages(&mut rt), [PAD_RIGHT]);
+        assert_eq!(rt.focus(id), Some(1));
+        step(&mut rt, 0, 1);
+    }
+}

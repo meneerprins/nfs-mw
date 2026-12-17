@@ -115,15 +115,23 @@ pub(super) fn drive_car(
     let photo = frontend.as_ref().and_then(|frontend| frontend.photo_audio_state());
     audio.set_presentation_mix(photo == Some(true), host.scene.clip_playing());
     let car = host.scene.car_sound();
-    // Pause retains the gameplay soundtrack; an explicit EA Trax preview belongs to its menu.
+    // Pausing keeps the game volume setting. EA Trax previews use the menu level.
     let paused = host.scene.paused();
     let driving = car.is_some() || paused;
+    let hold = frontend.as_ref().is_some_and(|frontend| frontend.holds_game_audio());
+    let preview = frontend.is_some_and(|frontend| frontend.jukebox_active());
     if let Some(settings) = settings {
-        let preview = frontend.is_some_and(|frontend| frontend.jukebox_active());
         let wanted = volumes_in_context(&settings, driving, preview);
         if audio.volumes() != wanted {
             audio.set_volumes(wanted);
         }
+    }
+    audio.set_race_paused(hold);
+    if hold {
+        // Pausing hides the car state. Stopping its voices here would destroy
+        // the stream positions that the mixer is holding for resume.
+        audio.trace.advance(time.delta_secs());
+        return;
     }
     // A presentation can cover the running world. Keep its continuous emitters across the mute.
     let retain_world = (audio.world_muted || photo.is_some()) && car.is_none() && !scene_changed;
@@ -188,7 +196,8 @@ pub(super) fn drive_car(
     }
     let speech_dt = if paused { 0.0 } else { time.delta_secs() };
     audio.follow_chase(&mut music, chase.as_ref(), host.scene.pursuit_ended(), speech_dt);
-    host.scene.note_police_speech(audio.police_speech_phase());
+    let phone_call = audio.speech.loaded().and_then(|speech| speech.line()).is_some_and(|line| line.phone_call);
+    host.scene.note_speech(audio.police_speech_phase(), phone_call);
     // The dispatcher's 911 report was said: the world starts the call.
     if !paused && let Some(secs) = audio.take_911_call() {
         host.scene.start_911_call(secs);
@@ -201,6 +210,8 @@ pub(super) fn drive_car(
         !songs_free || scene_soundtrack || host.scene.holds_radio(),
     );
     audio.follow_clip(host.scene.as_mut());
+    let view = super::AudioView { speedbreaker: car.is_some() && view.speedbreaker, ..view };
+    audio.update_stream_levels(!driving || preview, view, time.delta_secs());
 }
 
 #[cfg(test)]

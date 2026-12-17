@@ -59,8 +59,8 @@ fn show_race(cx: &mut Cx, track: &Track) {
     let kind = Text::Game(text::mode_label(track.race_type)).resolve().unwrap_or_else(|| track.kind.to_owned());
     cx.text_group(MODE_TEXT_GROUP, &kind);
     set_texture(cx, MODE_ICON, text::mode_icon(track.race_type));
-    let event = crate::career::event_id(&track.name);
-    let name = Text::Game(label_hash(&text::track_label_key(&event))).resolve().unwrap_or(event);
+    let name =
+        Text::Game(label_hash(&text::track_label_key(&track.event))).resolve().unwrap_or_else(|| track.event.clone());
     cx.text_object(TRACK_NAME, &name);
     let metric = cx.settings.speed_units == SpeedUnits::Metric;
     let unit = Text::Game(text::unit_label(metric)).resolve().unwrap_or_default();

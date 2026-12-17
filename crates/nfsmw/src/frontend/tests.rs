@@ -277,10 +277,10 @@ fn a_category_opens_its_rows_and_a_row_changes_a_setting_at_once() {
     h.wait(1.5);
     assert_eq!(h.screens.top(), Some(screen::OPTIONS));
     h.wait(1.0);
-    assert_eq!(h.settings.master_volume, Percent(80));
+    assert_eq!(h.settings.master_volume, Percent(100));
     h.press(pad::LEFT);
-    assert_eq!(h.settings.master_volume, Percent(70), "the first audio row is the master volume");
-    assert_eq!(h.changed.master_volume, Some(Percent(70)));
+    assert_eq!(h.settings.master_volume, Percent(90), "the first audio row is the master volume");
+    assert_eq!(h.changed.master_volume, Some(Percent(90)));
     h.press(pad::DOWN);
     h.press(pad::RIGHT);
     assert_eq!(h.settings.sfx_volume, Percent(100));
@@ -386,8 +386,10 @@ fn the_pause_menu_resumes_opens_the_options_and_quits() {
 
 #[test]
 fn the_title_screen_waits_five_seconds_for_a_press() {
+    crate::audio::menu::take();
     let Some(mut h) = Harness::open(screen::SPLASH, Args::default()) else { return };
     h.wait(1.0);
+    assert_eq!(crate::audio::menu::take().iter().filter(|&&id| id == 127).count(), 1);
     h.press(pad::ACCEPT);
     h.wait(1.0);
     assert!(!h.said(&Command::NextBootStep), "too early");

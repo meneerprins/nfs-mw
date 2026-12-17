@@ -10,15 +10,23 @@ use super::intro::story_fields;
 use crate::scenes::world::road::Spawn;
 
 /// The intro NIS whose end poses stand the grid of `race`: the scene its intro plays at the start (`intro.rs`), for a
-/// standing start. A rolling start, a boss race and the NIS shell keep the planned grid: their intros' end poses are not
-/// a grid in the install's data.
+/// standing start. A career rival can use a standard race intro too. Dedicated
+/// character introductions do not end on a standing grid.
 pub(super) fn grid_scene(race: &Race, career: bool) -> Option<String> {
+    const BLACKLIST_INTRO: &str = "IntroNisBL";
     let story = &race.story;
-    if race.params.rolling_start || story.boss_race || story.nis_shell {
+    if race.params.rolling_start || story.nis_shell {
         return None;
     }
-    let ctx = IntroContext { career, boss_race: false, dday: story.dday, split_screen: false };
+    let ctx = IntroContext { career, boss_race: story.boss_race, dday: story.dday, split_screen: false };
     intro_steps(&story_fields(story), ctx).into_iter().find_map(|step| match step {
+        IntroStep::Nis { scene, .. }
+            if career
+                && story.boss_race
+                && scene.get(..BLACKLIST_INTRO.len()).is_some_and(|p| p.eq_ignore_ascii_case(BLACKLIST_INTRO)) =>
+        {
+            None
+        }
         IntroStep::Nis { scene, .. } => Some(scene),
         _ => None,
     })
@@ -31,6 +39,7 @@ pub(super) fn stand_on(plan: &mut [RacerPlan], ends: &[(usize, Spawn)]) -> usize
     for racer in plan.iter_mut() {
         let Some((_, spawn)) = ends.iter().find(|(slot, _)| *slot == racer.grid_slot) else { continue };
         racer.spawn = *spawn;
+        racer.road_alternate = None;
         moved += 1;
     }
     moved
@@ -93,6 +102,7 @@ fn stand_on_rolling(plan: &mut [RacerPlan], grid: &[(usize, Spawn, f32)]) -> boo
     for racer in plan {
         if let Some(&(_, spawn, speed)) = grid.iter().find(|&&(slot, _, _)| slot == racer.grid_slot) {
             racer.spawn = spawn;
+            racer.road_alternate = None;
             racer.rolling_speed = Some(speed);
         }
     }
@@ -112,6 +122,7 @@ mod tests {
             name_label: None,
             model: None,
             spawn: Spawn { position: Vec3::new(grid_slot as f32, 0.0, 0.0), heading: 0.0 },
+            road_alternate: None,
             rolling_speed: None,
             grid_slot,
             skill: 1.0,
@@ -143,9 +154,14 @@ mod tests {
     fn each_slot_takes_its_channels_end_and_the_rest_keep_the_grid() {
         // The player stands in slot 2 (a custom grid), so it takes car3's end; slot 4 has no channel.
         let mut plan = vec![racer(2), racer(1), racer(0), racer(3), racer(4)];
+        for car in &mut plan {
+            car.road_alternate = Some(Vec3::Y);
+        }
         let end = |x: f32| Spawn { position: Vec3::new(x, 5.0, 1.0), heading: 0.5 };
         let ends = [(0, end(10.0)), (1, end(11.0)), (2, end(12.0)), (3, end(13.0))];
         assert_eq!(stand_on(&mut plan, &ends), 4);
+        assert!(plan[..4].iter().all(|r| r.road_alternate.is_none()));
+        assert_eq!(plan[4].road_alternate, Some(Vec3::Y));
         let xs: Vec<f32> = plan.iter().map(|r| r.spawn.position.x).collect();
         assert_eq!(xs, [12.0, 11.0, 10.0, 13.0, 4.0]);
         assert!(plan[..4].iter().all(|r| r.spawn.heading == 0.5 && r.spawn.position.y == 5.0));
@@ -172,8 +188,12 @@ mod tests {
         let mut rolling = race(story.clone());
         rolling.params.rolling_start = true;
         assert_eq!(grid_scene(&rolling, false), None);
-        let boss = RaceStory { boss_race: true, ..story.clone() };
-        assert_eq!(grid_scene(&race(boss), true), None);
+        let boss = RaceStory { boss_race: true, quick_race_nis: Some("IntroNis04".into()), ..story.clone() };
+        assert_eq!(grid_scene(&race(boss.clone()), false).as_deref(), Some("IntroNis04"));
+        assert_eq!(grid_scene(&race(boss.clone()), true).as_deref(), Some("IntroNis10"));
+        let character = RaceStory { intro_nis: Some("IntroNisBL15".into()), ..boss };
+        assert_eq!(grid_scene(&race(character.clone()), true), None);
+        assert_eq!(grid_scene(&race(character), false).as_deref(), Some("IntroNis04"));
         let shell = RaceStory { nis_shell: true, ..story };
         assert_eq!(grid_scene(&race(shell), true), None);
         assert_eq!(grid_scene(&race(RaceStory::default()), false), None);

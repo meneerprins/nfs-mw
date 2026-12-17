@@ -160,3 +160,7 @@ During an in-game scene, advance placed particle emitters and requested object e
 A paused scene or a frame held for capture contributes no particle time.
 
 The remake restores the four lighting fields in ENISTimeOfDay and applies ENISRain. See the career and scripted scene section of [time of day](time-of-day.md).
+
+For an attached car, feed signed burnout and locked tread motion to the scene
+smoke layer described in tire-effects.md. The same driven wheels carry the spin
+and the smoke. Scene time is independent of the frozen race clock.

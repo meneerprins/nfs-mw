@@ -8,6 +8,7 @@
 
 mod bins;
 mod cop_spawns;
+mod drag_traffic;
 mod final_race;
 mod markers;
 mod milestones;
@@ -20,7 +21,8 @@ mod story;
 mod triggers;
 
 pub use bins::{Bin, bins};
-pub use cop_spawns::CopSpawn;
+pub use cop_spawns::{ChallengeCops, CopSpawn};
+pub use drag_traffic::{TrafficTrigger, TrafficZone};
 pub use final_race::{EventMarker, FinalRaceMarkers};
 pub use markers::{ActivityKind, ActivityMarker, EngageMarker};
 pub use milestones::{

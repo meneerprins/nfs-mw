@@ -135,6 +135,23 @@ pub(in crate::scenes::world) struct Integration<'a> {
 }
 
 impl Integration<'_> {
+    /// A drag lane controller asks for a fraction of steering lock, not a stick deflection.
+    /// Only the steering mapping changes, and only for this response step.
+    pub(in crate::scenes::world::drive) fn run_player(
+        &mut self,
+        start: &StepStart,
+        ground: &dyn Ground,
+        world: &CollisionWorld,
+        lane: bool,
+    ) {
+        let device = self.vehicle.config.steering_device;
+        if lane {
+            self.vehicle.config.steering_device = blackbox_vehicle::steering::SteeringDevice::Ai;
+        }
+        self.run(start, ground, Some(world));
+        self.vehicle.config.steering_device = device;
+    }
+
     /// Computes forces using the body and terrain plane retained after the shared contact barrier.
     pub(in crate::scenes::world) fn run(
         &mut self,

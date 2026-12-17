@@ -1,5 +1,4 @@
-//! Where another object (a cop, a racer, an event icon) is drawn on the minimap. Nothing calls this yet: the
-//! objects need the race and pursuit state of a later milestone. Spec: `docs/specs/hud-minimap.md` section 7.
+//! Where another object (a cop, a racer, an event icon) is drawn on the minimap. Spec: `docs/specs/hud-minimap.md` section 7.
 
 use crate::projection::bearing_degrees;
 use crate::view::{Orientation, View};
@@ -17,6 +16,18 @@ const FADE_SLOPE: f32 = 9.523_81;
 /// at `zoom`, is drawn where it is; a farther one is pinned to the circle's edge.
 pub fn inside_radius(width: f32, zoom: f32) -> f32 {
     EDGE * width / zoom
+}
+
+/// The opacity of a pinned blip on another map shape. Measure distance in radii along its ray.
+pub fn rim_alpha(radii: f32) -> f32 {
+    distance_alpha(radii * EDGE)
+}
+
+fn distance_alpha(distance: f32) -> f32 {
+    if distance > GONE {
+        return 0.0;
+    }
+    (1.0 - (distance - FADE_FROM) * FADE_SLOPE).clamp(0.0, 1.0)
 }
 
 /// What to do with the element's object.
@@ -50,24 +61,14 @@ pub fn place(
     let mut r = [e[0] * cos + e[1] * sin, e[1] * cos - e[0] * sin];
     let distance = (r[0] * r[0] + r[1] * r[1]).sqrt();
     let inside = distance <= EDGE;
-    let mut alpha = 1.0;
     if distance > EDGE {
         let scale = EDGE / distance;
         r = [r[0] * scale, r[1] * scale];
-        if distance > FADE_FROM {
-            alpha = 1.0 - (distance - FADE_FROM) * FADE_SLOPE;
-        }
-        if distance > GONE {
-            alpha = 0.0;
-        }
-        if pulse {
-            alpha = 1.0;
-        }
     }
     Blip {
         offset: [r[0] * picture_width, r[1] * picture_width],
         rotation: bearing_degrees(direction) - turn,
-        alpha: alpha.clamp(0.0, 1.0),
+        alpha: if pulse { 1.0 } else { distance_alpha(distance) },
         inside,
     }
 }
@@ -134,6 +135,9 @@ mod tests {
         // 1250 m = 0.15625: half way into the fade (0.03125 past 0.125 -> 1 - 0.2976).
         let b = place(&v, Orientation::North, at(5250.0, 4000.0), [0.0, 1.0], false, 1024.0);
         assert!((b.alpha - (1.0 - 0.03125 * 9.52381)).abs() < 1e-3, "{}", b.alpha);
+        assert!((rim_alpha(1250.0 / inside_radius(MAP.width, 1.0)) - b.alpha).abs() < 1e-5);
+        assert_eq!(rim_alpha(1.0), 1.0);
+        assert_eq!(rim_alpha(4.0), 0.0);
         // 2000 m = 0.25: gone, unless it pulses.
         let gone = place(&v, Orientation::North, at(6000.0, 4000.0), [0.0, 1.0], false, 1024.0);
         assert_eq!(gone.alpha, 0.0);

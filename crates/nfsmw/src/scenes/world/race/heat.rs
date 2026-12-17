@@ -99,7 +99,7 @@ impl WorldScene {
         }
         // The bust has ended the chase and holds the car for the arrest, so the cops are not called off here.
         let racers = session.engine.as_ref().map_or(1, |e| e.racers().len());
-        session.result = Some(RaceResult { place: racers as u32, racers, time: None });
+        session.result = Some(RaceResult { drag_loss: None, place: racers as u32, racers, time: None });
         session.stage = Stage::Results { left: RACE_OVER_SECS };
         self.note_race_outcome(session);
         session.banner = Banner::default();

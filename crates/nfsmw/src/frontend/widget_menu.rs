@@ -301,6 +301,11 @@ impl ScreenLogic for WidgetMenu {
         message: u32,
         cue: Option<i32>,
     ) -> Option<i32> {
+        // The Options exit script sends Back on a later frame. List themes
+        // close immediately and rely on the host's input feedback instead.
+        if message == PAD_BACK && !self.vertical && !self.args.pause {
+            return None;
+        }
         if super::sound_rules::horizontal(message) && self.rows.get(self.selected).is_some() && !self.changed_value {
             return None;
         }

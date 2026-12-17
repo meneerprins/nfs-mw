@@ -120,21 +120,20 @@ fn queue_case(distance: f32, lateral_offset: f32) {
         rig.state()
     );
     let clear_start = rig.car.body().position;
-    let mut saw_gas = false;
     for tick in 1..=CLEAR_STEPS {
         rig.tick(None);
         assert!(rig.finite_pose(), "clear road, tick={tick}: {}", rig.state());
-        saw_gas |= rig.car.controls.gas > 0.5;
     }
+    assert!(!rig.car.blocked, "the road is clear again: {}", rig.state());
     assert!(
-        saw_gas && rig.car.body().position.distance(clear_start) > 0.5,
-        "no restart after player removal: distance={distance}, lateral={lateral_offset}: {}",
+        rig.car.controls.brake > 0.5 && rig.car.body().position.distance(clear_start) < 0.05,
+        "the original's stopped car stays until it is removed: distance={distance}, lateral={lateral_offset}: {}",
         rig.state()
     );
 }
 
 #[test]
-fn traffic_parity_reference_queue_holds_then_restarts_when_player_leaves() {
+fn traffic_parity_reference_queue_holds_and_stays_when_player_leaves() {
     for (distance, lateral) in [(14.0, 0.0), (14.0, 0.5), (30.0, 0.0), (30.0, 0.5)] {
         queue_case(distance, lateral);
     }

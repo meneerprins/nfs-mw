@@ -18,7 +18,7 @@ fn centre(volume: &FlameVolume, height: f32) -> Vec3 {
     Vec3::new(bend.x * profile(height), height - 0.5, bend.z * profile(height))
 }
 
-fn cast(world: &CollisionWorld, from: Vec3, to: Vec3) -> Option<Hit> {
+pub(super) fn cast(world: &CollisionWorld, from: Vec3, to: Vec3) -> Option<Hit> {
     let options = RayOptions { exclude: u32::from(GROUP_EXCLUSION), skip_groups: true, ..Default::default() };
     let hit = world.ray_cast_filtered(space::to_physics(from), space::to_physics(to), &options, |h| {
         h.kind != HitKind::Barrier || h.front_facing || h.surface_flags & BARRIER_TWO_SIDED != 0
@@ -62,7 +62,24 @@ pub(super) fn apply(
     root: [u8; 3],
     tail: [u8; 3],
 ) {
-    let Some((hit, height)) = nearest(world, volume) else { return };
+    let gas = volume.appearance.billow;
+    let contact = match gas {
+        // Trace from the pipe even after detachment so a pocket cannot pass
+        // through a thin wall. Five rays cover the centre and outer edges.
+        Some(gas) => {
+            let offsets = [Vec3::ZERO, Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z];
+            offsets
+                .into_iter()
+                .filter_map(|offset| {
+                    let to = volume.to_world.transform_point3(Vec3::Y * 0.5 + offset * 0.36);
+                    cast(world, gas.origin, to)
+                })
+                .min_by(|a, b| a.t.total_cmp(&b.t))
+                .map(|hit| (hit, 0.0))
+        }
+        None => nearest(world, volume),
+    };
+    let Some((hit, height)) = contact else { return };
     let point = space::to_render(hit.point);
     let normal = space::to_render(hit.normal).normalize_or_zero();
     if !point.is_finite() || normal.length_squared() < 0.9 {
@@ -71,9 +88,12 @@ pub(super) fn apply(
     let plane = normal.extend(-normal.dot(point));
     // Keep metre distances after transforming the plane into the non-uniform proxy.
     volume.appearance.contact_plane = volume.to_world.transpose() * plane;
+    if gas.is_some() {
+        return;
+    }
     let proximity = (1.0 - height / 1.1).max(0.0).sqrt();
     let flicker =
-        0.88 + 0.08 * (volume.time * 23.0 + volume.seed).sin() + 0.04 * (volume.time * 41.0 + volume.seed * 3.0).sin();
+        0.88 + 0.08 * (volume.time * 2.2 + volume.seed).sin() + 0.04 * (volume.time * 4.1 + volume.seed * 3.0).sin();
     let mut colour = [255, 170, 80, 0];
     if volume.blue || volume.appearance.hot_core > 0.0 {
         let mix = ((height - 0.05) / 0.4).clamp(0.0, 1.0);

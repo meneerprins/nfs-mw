@@ -93,8 +93,17 @@ pub(crate) fn encode(selection: &Selection) -> Result<String> {
 }
 
 pub(crate) fn decode(text: &str, model: &Model) -> Result<Selection> {
-    let stored: Stored = toml::from_str(text).context("Invalid car preset")?;
+    let mut stored: Stored = toml::from_str(text).context("Invalid car preset")?;
     stored.exhaust.validate()?;
+    // Earlier presets wrote both default swatches even when the player never edited them.
+    if matches!(
+        (stored.exhaust.root, stored.exhaust.tail),
+        ([80, 160, 255], [212, 175, 140]) | ([90, 200, 255], [42, 64, 255])
+    ) {
+        let defaults = super::ExhaustSelection::default();
+        stored.exhaust.root = defaults.root;
+        stored.exhaust.tail = defaults.tail;
+    }
     ensure!(stored.version == 1, "Unsupported car preset schema");
     let car = model.cars.iter().find(|c| c.folder == stored.car).context("Preset car is not installed")?;
     ensure!(car.unavailable.is_none(), "Preset car is unavailable");

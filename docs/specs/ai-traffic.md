@@ -228,7 +228,8 @@ The NoTraffic flag also feeds the cops' road filter (`NoTraffic xor CopsXorTraff
 Every AI car (traffic, racers, cops, the player's car) is an **avoidable**: a region of radius
 `max(avoid_radius, 2 * speed)` around the car, refreshed every **four fixed ticks** by the avoidable manager (a sweep-and-prune
 over all avoidables; each car gets the list of overlapping neighbours). A traffic car sets its `avoid_radius` to its
-look-ahead each think, so its neighbour list is the cars within roughly 10 to 30 m (more when fast).
+look-ahead each think. A neighbour's own region counts as well, so a fast car is noticed from far away
+([traffic-race-driving.md](traffic-race-driving.md) section 2).
 During the occlusion update the neighbours that are ahead are punched out of the car's trail (algorithm in
 [ai-road-nav-trail.md §5](ai-road-nav-trail.md#5-hole-punching-around-other-cars-decomp)); the traffic-specific
 settings of that algorithm are:

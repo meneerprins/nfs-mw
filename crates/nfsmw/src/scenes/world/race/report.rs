@@ -17,9 +17,17 @@ impl WorldScene {
         let names: Vec<&str> = session.plan.iter().map(|p| p.name.as_str()).collect();
         let mut report =
             report_of(session.engine.as_ref()?, &names, session.kind, session.cash_value, session.collisions);
-        // The race's own data names the backdrop of its photo.
+        // Career bosses override the course backdrop regardless of the event discipline.
         if let Some(photo) = report.photo.as_mut() {
-            photo.picture = photo_picture(session.origin.race.params.photo_texture.as_deref(), photo.kind);
+            let race = &session.origin.race;
+            photo.picture = photo_picture(
+                race.params.photo_texture.as_deref(),
+                photo.kind,
+                session.options.career && race.story.boss_race,
+            );
+            if !session.options.career {
+                photo.cash = 0;
+            }
         }
         // A career race the player did not win asks for a retry when the results are left (`race-loss-retry.md`).
         let won = session.result.is_some_and(|r| r.place == 1 && r.time.is_some());
@@ -44,6 +52,7 @@ impl WorldScene {
                 // Started as a restart: no intro cutscene again, and the course a mod gave the race is kept.
                 let kit = super::restart::again_kit(&session);
                 let split = self.split.as_ref().map(|split| split.setup.clone());
+                self.reset_race_police(&session);
                 self.end_race(session);
                 self.queued_race = Some(again);
                 self.queued_again = Some(kit);
@@ -102,7 +111,8 @@ fn report_of(engine: &Race, names: &[&str], kind: RaceType, cash: f32, collision
                 time_behind: time_behind(time, winner),
                 collisions: if i == 0 { collisions } else { 0 },
                 checkpoints: racer.checkpoint_times.clone(),
-                knocked_out: racer.out_at.is_some(),
+                knocked_out: racer.out_at.is_some() && !racer.totalled,
+                totalled: racer.totalled,
                 traps: racer.traps.slots().to_vec(),
             }
         })
@@ -118,17 +128,22 @@ fn report_of(engine: &Race, names: &[&str], kind: RaceType, cash: f32, collision
     }
 }
 
-/// An unfinished sprint opponent's result timer is projected from current completion, without finishing its car.
-/// Spec: `docs/specs/race-reference-followup.md`.
+/// Project a survivor's timer for a sprint finish or a drag crash, without finishing its car.
+/// Specs: `docs/specs/race-reference-followup.md` and `docs/specs/race-mode.md` section 8.
 fn result_time(engine: &Race, index: usize, kind: RaceType) -> Option<f32> {
     let racer = engine.racers().get(index)?;
     if let Some(time) = racer.finished_at {
         return Some(time);
     }
-    if kind != RaceType::Sprint || !engine.is_over() || racer.human || racer.out_at.is_some() {
+    if !engine.is_over() || racer.human || racer.out_at.is_some() {
         return None;
     }
-    if !engine.racers().iter().any(|racer| racer.human && racer.finished_at.is_some()) {
+    let project = match kind {
+        RaceType::Sprint => engine.racers().iter().any(|r| r.human && r.finished_at.is_some()),
+        RaceType::Drag => engine.racers().iter().any(|r| r.human && r.totalled),
+        _ => false,
+    };
+    if !project {
         return None;
     }
     let percent = racer.percent;
@@ -154,20 +169,20 @@ pub(crate) fn time_behind(time: Option<f32>, winner: Option<f32>) -> Option<f32>
     Some(behind)
 }
 
-/// The win photo: only for a player who finished first. Sprint and drag show the speed at the line; a tollbooth race
-/// shows the time left and the bonus time the checkpoints gave. Other modes retain their average-speed policy.
+/// The winner's finishing speed, or the sum recorded at the cameras in a points race.
 fn photo_of(engine: &Race, kind: RaceType, cash: f32) -> Option<PhotoReport> {
     let me = engine.racers().first()?;
     let outcome = engine.outcomes().first().copied()?;
     let time = outcome.time.filter(|_| outcome.finished && outcome.place == 1)?;
     let course = engine.course();
     let average = course.lap_length() * course.laps.max(1) as f32 / time.max(0.001);
-    let bonus_secs = (1..=me.progress.reached.max(course.checkpoints.len())).map(|n| course.bonus(n)).sum();
+    // Some generated courses have no finishing speed sample.
+    let at_line = if me.speed > 0.0 { me.speed } else { average };
     let (kind, speed) = match kind {
-        RaceType::Sprint => (PhotoKind::Sprint, me.speed),
-        RaceType::Drag => (PhotoKind::Drag, me.speed),
-        RaceType::Tollbooth => (PhotoKind::Tollbooth, average),
-        _ => (PhotoKind::Sprint, average),
+        RaceType::Drag => (PhotoKind::Drag, at_line),
+        RaceType::Tollbooth => (PhotoKind::Tollbooth, at_line),
+        RaceType::SpeedTrap => (PhotoKind::SpeedTotal, engine.standings()[0].points),
+        _ => (PhotoKind::Sprint, at_line),
     };
     Some(PhotoReport {
         kind,
@@ -176,7 +191,6 @@ fn photo_of(engine: &Race, kind: RaceType, cash: f32) -> Option<PhotoReport> {
         time,
         speed,
         time_left: engine.time_left(),
-        bonus_secs,
         bounty: 0,
     })
 }
@@ -206,6 +220,25 @@ mod tests {
         assert_eq!(race.racers()[1].finished_at, None, "a report cannot award a physical finish");
         assert_eq!(result_time(&race, 1, RaceType::Circuit), None, "the observation establishes sprint behavior");
         assert_eq!(report.photo.unwrap().speed, 95.0, "photo uses finish speed rather than 10 m/s average");
+    }
+
+    #[test]
+    fn drag_crash_reports_the_survivor_without_awarding_a_physical_finish() {
+        let course = Course::new(Vec3::ZERO, Vec::new(), Some(gate(1000.0)), 1);
+        let mut race = Race::new(course, RaceConfig::default(), &[(true, Vec3::ZERO), (false, Vec3::ZERO)]);
+        race.start_now();
+        race.tick(12.0);
+        race.move_racer(1, Vec3::Z * 400.0);
+        race.total_car(0);
+        let report = report_of(&race, &["PLAYER", "RIVAL"], RaceType::Drag, 0.0, 1);
+        let player = &report.racers[0];
+        assert!(player.totalled);
+        assert!(!player.knocked_out);
+        assert_eq!((player.place, player.time, player.collisions), (2, None, 1));
+        assert!(report.photo.is_none());
+        assert_eq!(report.racers[1].time, Some(30.0));
+        assert!(!report.racers[1].totalled);
+        assert_eq!(race.racers()[1].finished_at, None);
     }
 
     #[test]

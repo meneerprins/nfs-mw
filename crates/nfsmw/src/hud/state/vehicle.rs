@@ -16,6 +16,8 @@ pub struct HudTelemetry {
     /// The rpm at which the gearbox wants the next gear from the current one (`Powertrain::shift_points`). `None` in
     /// reverse, in neutral and in the top gear, where no gear follows.
     pub shift_up_rpm: Option<f32>,
+    /// Guidance for this gear, the last actual shift and engine temperature in a human drag race.
+    pub drag: Option<blackbox_vehicle::drivetrain::DragReadout>,
     /// The engine load: the throttle the powertrain applies, 0 to 1.
     pub throttle: f32,
     /// The sideways acceleration of the car, in g, positive to the car's right. Zero with every wheel off the ground:

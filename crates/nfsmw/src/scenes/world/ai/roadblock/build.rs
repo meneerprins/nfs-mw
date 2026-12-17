@@ -317,12 +317,7 @@ impl TrafficWorld {
         // Ground placement resolves the elevation; the layout's lateral and longitudinal offsets are kept.
         let render_at = space::to_render(at.to_array());
         let spawn = Spawn { position: render_at, heading: render_forward.y.atan2(render_forward.x) };
-        let start = Start {
-            stagger: 0,
-            speed: 0.0,
-            cruise: Cruise { street: 0.0, highway: 0.0, lateral_g: 1.6, limit_acceleration: false },
-            patrol: false,
-        };
+        let start = Start { stagger: 0, speed: 0.0, cruise: Cruise::patrol(0.0, 0.0), patrol: false };
         let model = &self.cop_models[model].model;
         nav.half_width = model.physics.spec.dimension.x;
         nav.enable_trail(&self.network);

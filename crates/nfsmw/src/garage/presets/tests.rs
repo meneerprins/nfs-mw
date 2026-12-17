@@ -67,6 +67,24 @@ fn a_car_preset_round_trips_all_fields_including_stock_parts_and_paint() {
 }
 
 #[test]
+fn only_the_exact_old_exhaust_pair_adopts_the_new_colours() {
+    let (model, mut selection) = fixture();
+    selection.exhaust.root = [80, 160, 255];
+    selection.exhaust.tail = [212, 175, 140];
+    let decoded = decode(&encode(&selection).unwrap(), &model).unwrap();
+    assert_eq!(decoded.exhaust, crate::garage::ExhaustSelection::default());
+    selection.exhaust.root = [90, 200, 255];
+    selection.exhaust.tail = [42, 64, 255];
+    let updated = decode(&encode(&selection).unwrap(), &model).unwrap().exhaust;
+    assert_eq!(updated.tail, [247, 228, 172]);
+    assert_eq!((updated.length, updated.width, updated.brightness, updated.density), (130, 100, 135, 100));
+    assert_eq!((updated.flow, updated.turbulence, updated.curl, updated.response), (118, 97, 100, 115));
+    selection.exhaust.tail = [212, 175, 139];
+    let custom = decode(&encode(&selection).unwrap(), &model).unwrap();
+    assert_eq!(custom.exhaust, selection.exhaust);
+}
+
+#[test]
 fn exhaust_presets_round_trip_reject_invalid_ranges_and_accept_legacy_setups() {
     let (model, mut selection) = fixture();
     selection.exhaust = crate::garage::ExhaustSelection::aggressive();

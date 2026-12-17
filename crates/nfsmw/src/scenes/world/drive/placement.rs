@@ -157,6 +157,7 @@ impl Drive {
         self.tail_trails.clear();
         self.vehicle_effects = VehicleEffects::new(visuals);
         self.physics = physics;
+        self.grid_motion = None;
         self.performance = Default::default();
         self.tuning = Default::default();
         self.tunings = Default::default();

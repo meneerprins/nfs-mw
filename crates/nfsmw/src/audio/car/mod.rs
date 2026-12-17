@@ -56,6 +56,8 @@ pub struct CarSoundTick {
 pub struct CarEvent {
     pub sound_profile: u32,
     pub vehicle: Option<contact::ContactVehicle>,
+    /// Sound identity of the other body in an object contact.
+    pub(crate) other_body: Option<u64>,
     pub audio_zone: Option<nfsmw_data::sound::CollisionZone>,
     pub kind: EventKind,
     /// The `simsurface` hash of the surface involved.

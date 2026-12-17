@@ -419,6 +419,7 @@ impl PropWorld {
                     lifetime::track_lifetime(&mut self.live_lifetimes, id);
                     p.object_contact = true;
                     let prop_immobile = response.immobile[1];
+                    impact.drag_crash |= !response.immobile[0] && damage.totals_drag_car(vehicle.body());
                     damage.arm = vehicle.body().rotation().transpose() * (hit.point - vehicle.body().position);
                     damage.closing_speed = response.reaction.closing_speed.abs();
                     damage.shock_force = response.reaction.impulse;

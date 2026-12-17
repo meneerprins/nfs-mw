@@ -252,3 +252,24 @@ fn plain_list_is_unchanged() {
     let rows = items(&career, Tab::Owned);
     assert_eq!(choices(rows.clone(), &career, false), rows, "the career's own list keeps every car");
 }
+
+#[test]
+fn the_car_switcher_wraps_both_ways() {
+    assert_eq!(wrap_step(8, 9, true), 0, "after the ninth car comes the first");
+    assert_eq!(wrap_step(0, 9, false), 8, "before the first car comes the last");
+    assert_eq!(wrap_step(3, 9, true), 4);
+    assert_eq!(wrap_step(0, 1, true), 0, "a single car stays put");
+    assert_eq!(wrap_step(0, 0, false), 0);
+}
+
+#[test]
+fn sale_refuses_the_last_driveable_car_and_an_impounded_car() {
+    use super::super::car_lot::{Start, sell_start};
+    let mut c = career();
+    assert_eq!(sell_start(&c, HANDLE), Start::Nothing, "prologue");
+    c.settings.stage = 15;
+    add_owned(&mut c, 1, 8);
+    c.stable.career_for_handle_mut(8).unwrap().enter_impound(ImpoundState::LimitReached);
+    assert_eq!(sell_start(&c, HANDLE), Start::Refused(Text::Game(blackbox_text::label_hash("CL_LAST_CAR"))));
+    assert_eq!(sell_start(&c, 8), Start::Refused(Text::Game(blackbox_text::label_hash("CS_NO_DELETE_IMPOUNDED_CAR"))));
+}

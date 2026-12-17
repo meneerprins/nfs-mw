@@ -72,7 +72,28 @@ impl CareerData {
         );
         let heat = pursuit::career_heat(&attributes);
         let ranks = rank_thresholds::rank_thresholds(&frontend);
-        Ok(CareerData::from_parts(gameplay, &cars, heat, ranks))
+        let mut data = CareerData::from_parts(gameplay, &cars, heat, ranks);
+        // Pink slips refer to installed preset rides, not saleable car-lot collections.
+        if let Ok(tables) = nfsmw_data::car::CarTables::load(dir) {
+            let rivals = (2..=15).map(|rank| format!("BL{rank}"));
+            for name in rivals.chain([super::FINAL_PRESET.to_owned()]) {
+                let Some(ride) = tables.preset(&name) else { continue };
+                let Some(mut car) = data
+                    .cars
+                    .iter()
+                    .find(|c| c.frontend_key == ride.fe_key as u32)
+                    .or_else(|| data.cars.iter().find(|c| c.vehicle_key == ride.vehicle_key as u32))
+                    .cloned()
+                else {
+                    continue;
+                };
+                car.handle = blackbox_hash::bstring_hash(&ride.preset_name);
+                car.for_sale = false;
+                car.name = name;
+                data.cars.push(car);
+            }
+        }
+        Ok(data)
     }
 
     /// The career tables of the install, read once per session: the same `Arc` while the files they come from are

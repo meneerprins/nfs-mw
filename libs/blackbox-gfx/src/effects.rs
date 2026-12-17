@@ -29,11 +29,18 @@ pub struct FlameVolume {
     pub to_world: Mat4,
     pub time: f32,
     pub seed: f32,
-    /// Blue ignition root, heating through white into a warm yellow tail.
+    /// Sustained nitrous jet or its displaced gas, as opposed to a warm flash.
     pub blue: bool,
     /// Emission multiplier, independent of coverage.
     pub intensity: f32,
     pub appearance: FlameAppearance,
+}
+
+/// A detached pocket of gas that expands and rolls away from its source.
+#[derive(Debug, Clone, Copy)]
+pub struct FlameBillow {
+    pub origin: Vec3,
+    pub phase: f32,
 }
 
 /// Per-volume tint, optical density and tip displacement in normalized local space.
@@ -45,6 +52,8 @@ pub struct FlameAppearance {
     pub turbulence: f32,
     /// Warm flash shading with a luminous core; zero retains the reference lookup.
     pub hot_core: f32,
+    /// Absent for continuous jets and backfires.
+    pub billow: Option<FlameBillow>,
     /// Combined tip displacement. The first 35% stays straight; the rest bends quadratically.
     pub bend: Vec3,
     /// Optional contact plane in local coordinates, with signed distance in world metres.
@@ -65,6 +74,7 @@ impl Default for FlameAppearance {
             density: 1.0,
             turbulence: 1.0,
             hot_core: 0.0,
+            billow: None,
             bend: Vec3::ZERO,
             contact_plane: Vec4::ZERO,
             radial_scale: 1.0,

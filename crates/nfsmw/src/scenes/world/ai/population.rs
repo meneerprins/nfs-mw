@@ -14,6 +14,7 @@ use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::space;
 use crate::viewer::camera::Lens;
 
+mod attempt;
 mod cops;
 mod guests;
 pub(super) use guests::view_distance;
@@ -190,54 +191,13 @@ impl TrafficWorld {
         }
         if let Some(pattern) = self.patterns.as_ref().and_then(|p| p.current()) {
             self.timers.advance_population(tick, density, &pattern.rules, self.policy.common_rate_percent);
+            self.instances.advance(tick);
         }
 
-        if self.population_slots(focus) >= self.target {
+        if self.traffic_slots(focus) >= self.target {
             return;
         }
-        let Some(pattern) = self.patterns.as_ref().and_then(|p| p.current()).cloned() else { return };
-        let census = Cars { cars: &self.cars, models: &self.models, others: self.other_slots(focus) as u32 };
-        let Some(pick) =
-            self.timers.next_population(&pattern.rules, self.target as u32, &census, self.policy.common_fill)
-        else {
-            return;
-        };
-        let name = pattern.rules[pick].name.clone();
-        let Some(model) = self.models.iter().position(|m| m.name.eq_ignore_ascii_case(&name)) else {
-            self.request(ModelRequest::Traffic(name));
-            return;
-        };
-        if self.spawn_one(Pick::Traffic(model), pattern.cruise, focus, collision, surfaces) {
-            self.timers.spawned(&pattern.rules, &name);
-            if let Some(placed) = self.cars.last().filter(|c| !c.name.eq_ignore_ascii_case(&name)) {
-                self.timers.spawned(&pattern.rules, &placed.name);
-                self.population_stats.trim_substitutions += 1;
-            }
-        }
-    }
-
-    /// Keep the scheduled family and all of its population limits when exchanging two paint/trim variants.
-    pub(super) fn trim_for_lane(&self, scheduled: usize, at: Vec3, focus: Focus) -> usize {
-        let model = &self.models[scheduled];
-        let Some(family) = self.trims.of(&model.name) else { return scheduled };
-        let nearby = |name: &str| {
-            self.cars.iter().any(|car| {
-                car.name.eq_ignore_ascii_case(name) && car.physics_position().distance_squared(at) <= 85.0_f32.powi(2)
-            })
-        };
-        if model.trailer.is_some() || !nearby(&model.name) {
-            return scheduled;
-        }
-        let Some(pattern) = self.patterns.as_ref().and_then(Patterns::current) else { return scheduled };
-        let census = Cars { cars: &self.cars, models: &self.models, others: self.other_slots(focus) as u32 };
-        let index =
-            self.timers.alternate(&pattern.rules, self.target as u32, &census, self.policy.common_fill, |name| {
-                family.iter().any(|id| id.eq_ignore_ascii_case(name))
-                    && !nearby(name)
-                    && self.models.iter().any(|model| model.name.eq_ignore_ascii_case(name) && model.trailer.is_none())
-            });
-        let Some(rule) = index.map(|i| &pattern.rules[i]) else { return scheduled };
-        self.models.iter().position(|m| m.name.eq_ignore_ascii_case(&rule.name)).unwrap_or(scheduled)
+        self.add_traffic(focus, collision, surfaces);
     }
 
     fn start_pattern(&mut self) {
@@ -308,6 +268,7 @@ impl TrafficWorld {
         // A co-op guest's view keeps a traffic car as the lead's does; the police follow the lead's.
         let guests = self.guest_views();
         let views = || std::iter::once(&view).chain(&guests);
+        let mut left = Vec::new();
         self.cars.retain_mut(|car| {
             if car.is_racer() {
                 return car.is_finite();
@@ -326,9 +287,11 @@ impl TrafficWorld {
             let keep = car.is_finite() && views().any(valid);
             if !keep {
                 log::debug!("traffic retired: {} at {:?}; finite={}, unseen={:.1}s, distance={:.0}m, airborne={:.1}s, idle={:.1}s", car.name, car.position(), car.is_finite(), car.offscreen_time(), view.away(car.position()), car.airborne_time(), car.idle_time());
+                left.push((car.name.clone(), 1 + usize::from(car.trailer().is_some())));
             }
             keep
         });
+        self.park_instances(left);
     }
 }
 

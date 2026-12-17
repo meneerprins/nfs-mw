@@ -213,7 +213,7 @@ The fields are written in a different order from their memory order. `Set` is th
 | 0x4034 | 4 | 0x00 | **current car handle** | handle of an FECarRecord in the stable (section 4). On a new career it is the hash of the preset name `M3GTRCAREERSTART`; `0x38A3C42C` |
 | 0x4038 | 1 | 0x08 | **stage** | the Blacklist rank being challenged: 16 before the Blacklist (prologue), 15 down to 1. Values seen: 15, 1, 15 |
 | 0x4039 | 4 | 0x0C | **cash** | matches the editor's money offset **[community + verified]** |
-| 0x403D | 2 | 0x10 | unknown | 0 in two saves, 30,372 in `mwo` **[unconfirmed]** |
+| 0x403D | 2 | 0x10 | adaptive difficulty | signed word divided by 32767, clamped to [-1, 1] **[exe + verified]**, see [career AI](../provenance/career-racer-matching.md) |
 | 0x403F | 4 | 0x04 | **flags** | section 3.3 |
 | 0x4043 | 600 | 0x12 | SMS table | 150 x 4 bytes |
 | 0x429B | 2 | 0x26A | SMS counter | the next delivery sequence number |

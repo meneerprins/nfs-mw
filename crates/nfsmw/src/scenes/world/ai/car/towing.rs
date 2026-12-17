@@ -100,6 +100,9 @@ impl AiCar {
         detail: Option<&crate::scenes::world::drive::DetailView>,
         out: &mut Vec<Instance>,
     ) {
+        if self.reset_hidden() {
+            return;
+        }
         let revealed = self.sim.events.as_ref().map(|e| e.revealed_slots()).unwrap_or_default();
         let first = out.len();
         self.rig.instances_detail(

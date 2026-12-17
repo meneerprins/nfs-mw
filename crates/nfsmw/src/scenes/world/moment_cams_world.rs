@@ -14,6 +14,8 @@ use crate::viewer::camera::Lens;
 #[derive(Default)]
 pub(super) struct MomentShots {
     pub cams: MomentCams,
+    /// Moment recordings the world asked for besides the shots' own (`WorldScene::post_moment`).
+    posts: Vec<crate::audio::WorldEffectAudio>,
     /// The player's car had a wheel down at the last step (the takeoff is the step it has none).
     grounded: bool,
     pursued: bool,
@@ -97,6 +99,7 @@ impl WorldScene {
         let open = |kind: MomentKind| !speedbreaker && self.moment_allowed(kind);
         let (open_pursuit, open_jumps, open_crashes) =
             (open(MomentKind::Pursuit), open(MomentKind::Jumps), open(MomentKind::Crashes));
+        let totalled = self.totalled_drag() && self.extra_options_allowed();
         let mut starts = Vec::new();
         if started && open_pursuit && self.race_allows_pursuit_shot() {
             self.moment_shots.pursuit_wait = Some(0.0);
@@ -112,7 +115,7 @@ impl WorldScene {
         if self.moment_shots.pursuit_wait.is_some() && !waiting {
             self.moment_shots.pursuit_wait = None;
         }
-        if takeoff && open_jumps && !self.moment_shots.cams.car_shot() {
+        if !totalled && takeoff && open_jumps && !self.moment_shots.cams.car_shot() {
             let zone = self.camera_environment.regions.first_of_kind_at(JUMP_ZONE, car.position.truncate()).is_some();
             let flight = flight.and_then(|(start, gravity)| {
                 let start = space::to_render(start.to_array());
@@ -123,7 +126,13 @@ impl WorldScene {
                 starts.push(Start::Jump(rules::jump_secs(flight.airtime)));
             }
         }
-        if open_crashes && self.crash_coming(&car, grounded) {
+        // The destruction cut belongs to the race outcome, even with optional moment cameras off.
+        if totalled {
+            self.moment_shots.pursuit_wait = None;
+            if !self.moment_shots.cams.totalled() {
+                starts.push(Start::Totalled);
+            }
+        } else if open_crashes && self.crash_coming(&car, grounded) {
             starts.push(Start::Crash { roadblock: true });
         }
         // The camera and the cops in its sight matter only to a shot that starts now or is about to look for a cop.
@@ -138,7 +147,7 @@ impl WorldScene {
         };
         let cops: Vec<Vec3> = cops.into_iter().filter(|&cop| Scene::clear(&world, lens.eye, cop)).collect();
         // The pursuit shot starts once a cop it can look at is there, and not under a fade.
-        if waiting && !faded && !cops.is_empty() && open_pursuit {
+        if waiting && !faded && !cops.is_empty() && open_pursuit && !totalled {
             self.moment_shots.pursuit_wait = None;
             starts.insert(0, Start::Pursuit);
         }
@@ -193,21 +202,28 @@ impl WorldScene {
         Some(crate::viewer::camera::original::native_lens(sample, aspect))
     }
 
-    /// The shots' moment sounds, at the player's car.
+    /// The shots' moment sounds, which follow the player's car, and the posted ones.
     pub(super) fn take_moment_cam_sounds(&mut self) -> Vec<crate::audio::WorldEffectAudio> {
-        let sounds = self.moment_shots.cams.take_sounds();
-        let Some(drive) = self.players.lead() else { return Vec::new() };
-        let position = drive.pose().position;
-        sounds
-            .into_iter()
-            .map(|key| crate::audio::WorldEffectAudio {
-                effect: 0,
-                zone: nfsmw_data::sound::CollisionZone::Default,
-                position,
-                magnitude: 1.0,
-                moment: Some(blackbox_attrib::vlt_hash(key)),
-            })
-            .collect()
+        let shots = self.moment_shots.cams.take_sounds().into_iter().map(|key| moment(key, None));
+        let posts = std::mem::take(&mut self.moment_shots.posts);
+        shots.chain(posts).collect()
+    }
+
+    /// Streams moment recording `key` at `place`, or along with the player's car without one.
+    pub(super) fn post_moment(&mut self, key: &str, place: Option<Vec3>) {
+        self.moment_shots.posts.push(moment(key, place));
+    }
+}
+
+/// The sound request of moment `key`. A request without a place is sent from the world's origin, which the moment stream
+/// reads as "at the player's car" (`docs/specs/scenery-effect-audio.md`).
+fn moment(key: &str, place: Option<Vec3>) -> crate::audio::WorldEffectAudio {
+    crate::audio::WorldEffectAudio {
+        effect: 0,
+        zone: nfsmw_data::sound::CollisionZone::Default,
+        position: place.unwrap_or(Vec3::ZERO),
+        magnitude: 1.0,
+        moment: Some(blackbox_attrib::vlt_hash(key)),
     }
 }
 

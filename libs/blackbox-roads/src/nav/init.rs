@@ -140,22 +140,35 @@ impl RoadNav {
         self.place(net, segment, node_ind, lane, t);
     }
 
+    /// The eligible lanes in this direction, before the random traffic lane draw.
+    pub fn spawn_lanes(net: &RoadNetwork, segment: u16, node_ind: crate::NodeInd) -> Vec<usize> {
+        let seg = net.segment(segment);
+        if seg.is_decision() || seg.has(flags::NO_TRAFFIC) || (seg.is_one_way() && node_ind == 0) {
+            return Vec::new();
+        }
+        forward_traffic_lanes(&travel_profile(net, segment, node_ind, true))
+    }
+
     /// Whether a traffic car may be spawned where the cursor is: the segment is a plain road where traffic
     /// is allowed, not a one-way entered against its direction, and has a traffic lane in the direction of
     /// travel. When it can, the cursor becomes a traffic cursor in a random one of those lanes.
     pub fn can_traffic_spawn(&mut self, net: &RoadNetwork, rng: &mut impl RandomSource) -> bool {
-        let seg = net.segment(self.segment);
-        if seg.is_decision() || seg.has(flags::NO_TRAFFIC) || (seg.is_one_way() && self.node_ind == 0) {
-            return false;
-        }
-        let lanes = forward_traffic_lanes(&travel_profile(net, self.segment, self.node_ind, false));
+        let lanes = Self::spawn_lanes(net, self.segment, self.node_ind);
         if lanes.is_empty() {
             return false;
         }
         let lane = lanes[rng.index(lanes.len())];
         *self = Self { kind: NavKind::Traffic, lane_type: LaneType::Traffic, ..self.clone() };
         self.filter = SegmentFilter { traffic: true, ..SegmentFilter::default() };
-        self.place(net, self.segment, self.node_ind, lane, self.t);
+        // An immediate change uses the arrival lane's physical offset at both
+        // ends. The same index may describe a different zone at the start.
+        self.lane = lane;
+        self.dead_end = false;
+        let offset = travel_profile(net, self.segment, self.node_ind, true).signed_offset(lane);
+        self.line = crate::lane::lane_line_at_offsets(net, self.segment, self.node_ind, offset, offset);
+        self.lane_offset = None;
+        self.bound_starts = None;
+        self.evaluate();
         true
     }
 

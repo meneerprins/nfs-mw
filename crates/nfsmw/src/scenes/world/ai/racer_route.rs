@@ -12,6 +12,23 @@ const JOIN_RISE: f32 = 3.0;
 /// How far along the route past its nearest point a racer off the route aims to join it again.
 const REJOIN_AHEAD: f32 = 80.0;
 
+/// An off-path search put the car on another road. If that road also leads
+/// through this gate, take it to the merge instead of trying to cross back.
+pub(super) fn recover_branch(
+    net: &RoadNetwork,
+    route: &Route,
+    leg: usize,
+    alternatives: &[(usize, blackbox_roads::LegPath)],
+    segment: u16,
+) -> Option<Route> {
+    let current = route.legs.get(leg)?;
+    if route.steps[current.steps.clone()].iter().any(|step| step.segment == segment) {
+        return None;
+    }
+    let branch = alternatives.iter().find(|(index, path)| *index == leg && path.segments.contains(&segment))?;
+    Some(route.spliced(net, std::slice::from_ref(branch)))
+}
+
 /// How a racer took up its route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Follow {
@@ -82,6 +99,29 @@ mod tests {
         let at = blackbox_roads::centre_line(net, segment, 1).position(t);
         nav.init_at_segment(net, segment, t, at, heading, false);
         nav
+    }
+
+    #[test]
+    fn a_car_on_the_other_branch_continues_to_the_merge_and_keeps_the_next_leg() {
+        let mut net = network();
+        let other = net.segments.len() as u16;
+        net.segments.push(net.segments[0].clone());
+        net.nodes[0].segments.push(other);
+        net.nodes[1].segments.push(other);
+        let mut builder = RouteBuilder::new(&net);
+        let mut path = LegPath { segments: vec![0, 1], from_t: 0.1, goal: (1, 0.4) };
+        builder.push(goal(10.0), goal(140.0), Some(&path));
+        builder.push(goal(140.0), goal(190.0), Some(&LegPath { segments: vec![1], from_t: 0.4, goal: (1, 0.9) }));
+        let route = builder.finish();
+        path.segments[0] = other;
+        let ways = [(0, path)];
+        let recovered = recover_branch(&net, &route, 0, &ways, other).unwrap();
+        assert_eq!(recovered.leg_path(0).unwrap().segments, [other, 1]);
+        assert_eq!(recovered.leg_path(1).unwrap().segments, [1]);
+        assert_eq!(route.leg_path(0).unwrap().segments, [0, 1]);
+        assert!(recover_branch(&net, &route, 0, &ways, 1).is_none());
+        assert!(recover_branch(&net, &route, 0, &ways, 2).is_none());
+        assert!(recover_branch(&net, &route, 1, &ways, other).is_none());
     }
 
     #[test]

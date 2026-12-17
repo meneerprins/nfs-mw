@@ -71,6 +71,8 @@ mod state_hash;
 mod support_lifecycle;
 mod support_placement;
 mod target_road;
+mod traffic_race_budget;
+mod traffic_race_population;
 mod visibility;
 
 /// The frames the model is still loading for, and the length of each frame in simulated seconds.

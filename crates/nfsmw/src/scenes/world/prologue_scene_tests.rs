@@ -87,9 +87,8 @@ fn installed_second_razor_launch_through_world() {
     let (mut scene, mut renderer) = prologue_world();
     let rules = scene.session_rules();
     scene.set_session_rules(SessionRules { race_screens: false, ..rules });
-    // This uses the same production race constructor as the career queue, with
-    // the already loaded prologue BMW taking the place of a saved career car.
-    scene.start_race("16.2.1", RaceOptions { career: true, ..Default::default() }).expect("second Razor race");
+    // Route the race through the actual forced-car preparation.
+    assert!(scene.queue_career_event("16.2.1"));
     let mut input = ActionState::default();
     input.update_for_test(&crate::input::Bindings::default(), &[bevy_input::keyboard::KeyCode::ArrowUp], &[], false);
     let mut green = false;
@@ -106,6 +105,14 @@ fn installed_second_razor_launch_through_world() {
         let (_, _, speed) = traffic.racers().find(|(id, ..)| *id == 1).expect("Razor's car");
         let (_, driver) = traffic.racers_driving().find(|(id, _)| *id == 1).expect("Razor's controls");
         let elapsed = engine.elapsed();
+        if !green {
+            let player = scene.players.lead().unwrap();
+            let vehicle = player.sound_car.as_deref().expect("forced story vehicle");
+            let spec = &scene.physics.car(vehicle).unwrap().spec;
+            let hp =
+                *spec.engine.torque.last().unwrap() * spec.engine.max_rpm / 5252.0 * (1.0 + spec.induction.high_boost);
+            assert!((hp - 323.78).abs() < 0.1, "the story car and the unrestricted BMW have different engines");
+        }
         if !green || (!five && elapsed >= 5.0) {
             eprintln!(
                 "Razor t={elapsed:.3} s speed={speed:.2} m/s rpm={:.0} gear={} gas={:.2} brake={:.2} target={:.2} torque={:.0}",
@@ -113,8 +120,11 @@ fn installed_second_razor_launch_through_world() {
             );
         }
         green = true;
-        if elapsed >= 5.0 {
-            assert!(speed.is_finite() && speed > 0.0, "Razor is physically driving at five seconds");
+        if !five && elapsed >= 5.0 {
+            // The PC launch reached 30.86 m/s at 4.92 s, requesting 31.05.
+            // Leave room for staging phase, profile bonus and driver input.
+            assert!((speed - 30.86).abs() < 4.0, "Razor at five seconds: {speed} m/s");
+            assert!((driver.target_speed - 31.05).abs() < 3.0, "unexpected target speed: {}", driver.target_speed);
             assert!(!driver.stand_in, "Razor must still be using full physics at five seconds");
             five = true;
         }

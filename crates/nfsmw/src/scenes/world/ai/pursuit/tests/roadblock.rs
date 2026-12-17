@@ -10,6 +10,8 @@ use super::*;
 use crate::scenes::world::ai::PlayerView;
 use crate::scenes::world::ai::roadblock::Cause;
 
+mod dispatch;
+
 fn view_at(z: f32) -> PlayerView {
     PlayerView {
         nos_input: false,
@@ -38,6 +40,7 @@ fn build(world: &mut TrafficWorld, cause: Cause) -> Result<usize, String> {
 }
 
 fn run(world: &mut TrafficWorld, dt: f32, z: f32) {
+    world.roadblocks.tick_lottery(dt);
     world.update_roadblocks(dt, view_at(z), &floor(), None, &SurfaceTable::default());
 }
 

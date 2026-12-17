@@ -111,3 +111,11 @@ a position shifted by one screen width or height, and the nearest wrapped candid
    hold repeats after 320 then every 120 ticks; accept goes to `current`'s `BUTTON_PRESSED` response.
 2. `nfsmw view-screen MainMenu.fng --ui-script ...` and a screenshot per step (see the menus spec).
 3. Against the running original (not done): log the messages a package receives for a held direction.
+
+### Host-controlled choices
+
+The remake leaves keyboard list repeats at the package cadence. For controller lists the
+first repeat is after half a second, then every fifth of a second. These are usability
+choices. In marker selection and confirmation dialogs, one direction press selects one
+item. The host chooses the target, so the package must not also move by geometry or
+activate an unused placeholder. Alerts retain only the middle Continue action.

@@ -1,6 +1,6 @@
 //! The win photo (`InGamePhotoMaster.fng`): the screen after a race win (the Lua graph's `ShowWinningPostRaceScreen`), and
 //! the photo of a speed trap in free roam. One group of the package is shown by the kind of result: `SPRINT_GROUP`,
-//! `RIVAL_GROUP` (used here for drag races), `TOLL_BOOTH_GROUP` or `SPEEDTRAP_GROUP`. The frozen world behind it is the
+//! `RIVAL_GROUP` (career bosses), `TOLL_BOOTH_GROUP` or `SPEEDTRAP_GROUP`. The frozen world behind it is the
 //! photo. After a race win the buttons are Race Stats (the standings page of `post_race/`), Restart (which asks OK or
 //! Cancel first) and Continue; after a trap only Continue. `docs/provenance/race-mode.md` section 10 has what is known of the package.
 
@@ -105,42 +105,46 @@ impl PhotoLogic {
     }
 
     fn group(&self) -> u32 {
-        match self.photo.kind {
-            PhotoKind::Sprint => SPRINT_GROUP,
-            PhotoKind::Drag => RIVAL_GROUP,
-            PhotoKind::Tollbooth => TOLL_BOOTH_GROUP,
-            PhotoKind::SpeedTrap => SPEEDTRAP_GROUP,
+        if self.photo.kind == PhotoKind::SpeedTrap {
+            return SPEEDTRAP_GROUP;
+        }
+        // The rival frame and the drag frame slope in opposite directions.
+        match self.photo.picture.or_else(|| self.photo.kind.default_picture()) {
+            Some("PHOTOFINISH_RIVAL") => RIVAL_GROUP,
+            Some("PHOTOFINISH_TOOBOOTH") => TOLL_BOOTH_GROUP,
+            _ => SPRINT_GROUP,
         }
     }
 
     fn fill(&self, cx: &mut Cx) {
         let p = &self.photo;
         let units = cx.settings.speed_units;
-        // `CASH: 10,000`, as the original writes it (read live on its win photo).
-        let cash = format!("{}: {}", i18n::game_or_error(CASH_WORD), grouped(i64::from(p.cash)));
-        match p.kind {
-            PhotoKind::Sprint => {
-                cx.text_object(SPRINT_CASH, &cash);
-                cx.text_object(SPRINT_TIME, &format!("{} @ {}", race_clock(p.time), speed(p.speed, units)));
-            }
-            PhotoKind::Drag => {
-                cx.text_object(RIVAL_CASH, &cash);
-                let secs = format!("{:.1}", p.time);
-                let time = t!("results-photo-drag-time", secs = secs, speed = speed(p.speed, units));
-                cx.text_object(RIVAL_TIME, &time);
-            }
-            PhotoKind::Tollbooth => {
-                cx.text_object(TOLL_SPEED, &speed(p.speed, units));
-                cx.text_object(TOLL_TIME, &clock(p.time_left));
-                cx.text_object(TOLL_CASH, &cash);
-                cx.text_object(TOLL_BONUS, &format!("+{}", clock_short(p.bonus_secs)));
-            }
-            PhotoKind::SpeedTrap => {
-                cx.text_object(TRAP_SPEED, &speed(p.speed, units));
+        let (cash, time) = match self.group() {
+            SPEEDTRAP_GROUP => {
+                cx.text_object(TRAP_SPEED, &speed_number(p.speed, units));
                 let bounty = grouped(i64::from(p.bounty));
                 let line = blackbox_text::printf::fill(&i18n::game_or_error(BOUNTY_TEMPLATE), &[bounty.as_str()]);
                 cx.text_object(TRAP_BOUNTY, &line);
+                return;
             }
+            TOLL_BOOTH_GROUP => {
+                cx.text_object(TOLL_SPEED, &speed(p.speed, units));
+                cx.text_object(TOLL_BONUS, &format!("+{}", race_clock(p.time_left)));
+                (TOLL_CASH, TOLL_TIME)
+            }
+            RIVAL_GROUP => (RIVAL_CASH, RIVAL_TIME),
+            _ => (SPRINT_CASH, SPRINT_TIME),
+        };
+        let value = speed(p.speed, units);
+        let line = match p.kind {
+            PhotoKind::SpeedTotal => format!("{}: {value}", i18n::game_or_error(0x7F54_569D)),
+            _ => t!("results-photo-time-and-speed", time = race_clock(p.time), speed = value),
+        };
+        cx.text_object(time, &line);
+        if p.cash > 0 {
+            cx.text_object(cash, &format!("{}: {}", i18n::game_or_error(CASH_WORD), grouped(i64::from(p.cash))));
+        } else {
+            cx.text_object(cash, "");
         }
     }
 
@@ -179,6 +183,12 @@ impl PhotoLogic {
         for group in [SPRINT_GROUP, RIVAL_GROUP, TOLL_BOOTH_GROUP, SPEEDTRAP_GROUP] {
             cx.hide(group, group != shown);
         }
+        // The entrance scripts can reveal their example prize again after start.
+        if self.photo.cash == 0 {
+            for label in [SPRINT_CASH, RIVAL_CASH, TOLL_CASH] {
+                cx.hide(label, true);
+            }
+        }
         cx.hide(CAMERA_FRAME, self.photo.kind != PhotoKind::SpeedTrap);
         cx.hide(PICTURE, !self.picture);
         // These zero-length group APPEAR scripts leave their host alpha at zero.
@@ -191,22 +201,15 @@ impl PhotoLogic {
     }
 }
 
-/// `m:ss:cc`, the package's time text (`1:20:50`).
-fn clock(secs: f32) -> String {
-    let hundredths = (secs.max(0.0) * 100.0).round() as u64;
-    format!("{}:{:02}:{:02}", hundredths / 6000, (hundredths / 100) % 60, hundredths % 100)
-}
-
-/// The race time of the win photo as the original writes it: `m:ss.cc` with the minutes two wide (` 1:27.88`, read live).
+/// The clock omits minutes on a sub-minute run. The PC timer truncates to hundredths.
 fn race_clock(secs: f32) -> String {
-    let hundredths = (secs.max(0.0) * 100.0).round() as u64;
-    format!("{:2}:{:02}.{:02}", hundredths / 6000, (hundredths / 100) % 60, hundredths % 100)
-}
-
-/// `m:ss`, for the tollbooth bonus.
-fn clock_short(secs: f32) -> String {
-    let whole = secs.max(0.0).round() as u64;
-    format!("{}:{:02}", whole / 60, whole % 60)
+    let ticks = (secs.max(0.0) * 100.0) as u64;
+    let seconds = (ticks / 100) % 60;
+    let fraction = ticks % 100;
+    match ticks / 6000 {
+        0 => format!("{seconds}.{fraction:02}"),
+        minutes => format!("{minutes:2}:{seconds:02}.{fraction:02}"),
+    }
 }
 
 /// A speed in the player's unit, with the unit's word.
@@ -295,10 +298,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_package_times_read_minutes_seconds_hundredths() {
-        assert_eq!(clock(80.5), "1:20:50");
-        assert_eq!(clock(0.0), "0:00:00");
-        assert_eq!(clock_short(35.0), "0:35");
+    fn short_drag_times_keep_the_hundredths_and_have_no_minutes() {
+        assert_eq!(race_clock(22.928), "22.92");
+        assert_eq!(race_clock(59.999), "59.99");
+        assert_eq!(race_clock(60.0), " 1:00.00");
     }
 
     #[test]
@@ -314,11 +317,21 @@ mod tests {
     }
 
     #[test]
-    fn each_kind_takes_its_own_group() {
+    fn the_photos_layout_follows_its_frame() {
+        use crate::viewer::photo_picture;
+        for kind in [PhotoKind::Sprint, PhotoKind::Drag, PhotoKind::SpeedTotal, PhotoKind::Tollbooth] {
+            for boss in [false, true] {
+                let picture = photo_picture(None, kind, boss);
+                let logic = PhotoLogic::for_trap(PhotoReport { kind, picture, ..PhotoReport::sample() });
+                let expected = match (boss, kind) {
+                    (true, _) => RIVAL_GROUP,
+                    (false, PhotoKind::Tollbooth) => TOLL_BOOTH_GROUP,
+                    _ => SPRINT_GROUP,
+                };
+                assert_eq!(logic.group(), expected);
+            }
+        }
         let photo = |kind| PhotoLogic::for_trap(PhotoReport { kind, ..PhotoReport::sample() });
-        assert_eq!(photo(PhotoKind::Sprint).group(), SPRINT_GROUP);
-        assert_eq!(photo(PhotoKind::Drag).group(), RIVAL_GROUP);
-        assert_eq!(photo(PhotoKind::Tollbooth).group(), TOLL_BOOTH_GROUP);
         assert_eq!(photo(PhotoKind::SpeedTrap).group(), SPEEDTRAP_GROUP);
     }
 }

@@ -16,8 +16,8 @@ use crate::frontend::ids::screen::DIALOG;
 use crate::frontend::logic::{Command, Env};
 use crate::frontend::world_map::overlay::WorldMapOverlay;
 use crate::hud::{
-    AUTO_SHOP, AUTO_SHOP_TINT, CAR_LOT, CAR_LOT_TINT, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_SPEEDTRAP,
-    RACE_SPRINT, RACE_TOLLBOOTH, ROADBLOCK, SAFE_HOUSE, SAFE_HOUSE_TINT,
+    AUTO_SHOP, AUTO_SHOP_TINT, CAR_LOT, CAR_LOT_TINT, RACE_CIRCUIT, RACE_DRAG, RACE_KNOCKOUT, RACE_RIVAL,
+    RACE_SPEEDTRAP, RACE_SPRINT, RACE_TOLLBOOTH, ROADBLOCK, SAFE_HOUSE, SAFE_HOUSE_TINT, SPEED_CAMERA,
 };
 use crate::i18n::{Args, t};
 use crate::input::{Action, ActionState, Bindings, InputDevice};
@@ -78,7 +78,7 @@ pub fn hints(bindings: &Bindings, device: InputDevice) -> Vec<MenuHint> {
 }
 
 /// Every icon file [`icon_name`] can return, so the themed legend can register them as textures up front.
-pub const MAP_ICON_FILES: [&str; 9] = [
+pub const MAP_ICON_FILES: [&str; 10] = [
     "Minimap_Icon_Car.tga",
     "Minimap_Icon_Chop_Shop.tga",
     "Minimap_Icon_Car_Lot.tga",
@@ -86,6 +86,7 @@ pub const MAP_ICON_FILES: [&str; 9] = [
     "Minimap_Icon_Speedtrap.tga",
     "Minimap_Icon_Circuit.tga",
     "Minimap_Icon_Event.tga",
+    "Minimap_Icon_Event_Rival.tga",
     HELICOPTER_ICON,
     CHECKPOINT_ICON,
 ];
@@ -103,8 +104,8 @@ pub fn icon_name(style: &str) -> &'static str {
         AUTO_SHOP => "Minimap_Icon_Chop_Shop.tga",
         CAR_LOT => "Minimap_Icon_Car_Lot.tga",
         SAFE_HOUSE => "Minimap_Icon_Safe_House.tga",
-        RACE_SPEEDTRAP => "Minimap_Icon_Speedtrap.tga",
-        RACE_CIRCUIT => "Minimap_Icon_Circuit.tga",
+        RACE_RIVAL => "Minimap_Icon_Event_Rival.tga",
+        SPEED_CAMERA => "Minimap_Icon_Speedtrap.tga",
         _ => "Minimap_Icon_Event.tga",
     }
 }
@@ -138,6 +139,8 @@ pub fn style_name(style: &str) -> String {
         AUTO_SHOP => "map-style-auto-shop",
         CAR_LOT => "map-style-car-lot",
         SAFE_HOUSE => "map-style-safe-house",
+        SPEED_CAMERA => return crate::i18n::game_or_error(0xcf51_ce4c),
+        RACE_RIVAL => return crate::i18n::game_or_error(0xc9f9_ef7b),
         RACE_SPRINT => "map-style-sprint",
         RACE_DRAG => "map-style-drag",
         RACE_CIRCUIT => "map-style-circuit",
@@ -261,7 +264,18 @@ mod tests {
 
     #[test]
     fn every_style_has_a_map_icon_file() {
-        for style in [AUTO_SHOP, CAR_LOT, SAFE_HOUSE, RACE_SPRINT, RACE_SPEEDTRAP, RACE_CIRCUIT, RACE_DRAG] {
+        for style in [
+            AUTO_SHOP,
+            CAR_LOT,
+            SAFE_HOUSE,
+            RACE_SPRINT,
+            RACE_SPEEDTRAP,
+            RACE_CIRCUIT,
+            RACE_DRAG,
+            RACE_RIVAL,
+            SPEED_CAMERA,
+        ] {
+            assert!(MAP_ICON_FILES.contains(&icon_name(style)));
             assert!(icon_name(style).starts_with("Minimap_Icon_") && icon_name(style).ends_with(".tga"), "{style}");
         }
     }

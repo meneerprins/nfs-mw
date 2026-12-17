@@ -42,6 +42,8 @@ pub struct Running {
     pub order: Arc<[usize]>,
     pub current_button: Option<usize>,
     pub input_enabled: bool,
+    /// Host-managed choices receive a direction once and explicitly set their own focus.
+    pub manual_navigation: bool,
     /// Objects flagged as buttons, in file order.
     pub buttons: Vec<usize>,
     /// The package takes pad input.
@@ -113,6 +115,7 @@ impl Running {
             order: order.into(),
             current_button: None,
             input_enabled: true,
+            manual_navigation: false,
             buttons,
             control: true,
             start_equals_accept: false,

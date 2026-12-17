@@ -1,7 +1,6 @@
 //! Native customization saves plus versioned extensions for RGB and mod fields.
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use blackbox_gfx::RenderBackend;
-use nfsmw_data::car::CarTables;
 
 use super::{WorldScene, records};
 use crate::career::ProfileDir;
@@ -105,19 +104,15 @@ impl WorldScene {
         };
         let Some((alias, handle, folder, Some(record))) = saved else { return Ok(()) };
         self.discover_garage_parts(&folder)?;
-        let tables = CarTables::load(&self.dir)?;
-        let mut selection = records::read(&record, &tables, &folder, &self.garage)?;
-        if let Some(profiles) = &self.career.profiles {
-            match extension(profiles, &alias, handle, &record, &self.garage) {
-                Ok(Some(mut saved)) => {
-                    ensure!(saved.car == folder, "The saved garage extension belongs to a different car");
-                    saved.inherit_native_color_parts(&selection);
-                    selection = saved;
-                }
-                Ok(None) => {}
-                Err(error) => log::warn!("garage extension unavailable: {error:#}"),
-            }
-        }
+        let selection = super::career_preview_selection(
+            &self.dir,
+            &self.garage,
+            &folder,
+            &alias,
+            handle,
+            &record,
+            self.career.profiles.as_ref(),
+        )?;
         // Loading a profile is not fitting a new purchase and must not cool its heat.
         self.career.garage =
             Some(super::session::ShopSession { baseline: self.garage.applied.clone(), handle: Some(handle), yaw: 2.4 });

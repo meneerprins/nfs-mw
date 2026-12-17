@@ -83,6 +83,7 @@ mod label {
     pub const SPEEDTRAP: u32 = 0xEE1E_DC76;
     pub const NONE: u32 = 0x0FC1_BF40;
     pub const KNOCKED_OUT: u32 = 0x5D82_DBA2;
+    pub const TOTALLED: u32 = 0xB7B7_5185;
     pub const MPH: u32 = 0x8569_AB44;
     pub const KMH: u32 = 0x8569_A25F;
     pub const TOP_SPEED: u32 = 0x0EF3_4382;
@@ -210,6 +211,7 @@ fn standings(report: &RaceReport, family: Family, units: SpeedUnits) -> Table {
             let last = match family {
                 Family::Trap => speed_cell(accumulated(racer), units),
                 _ if racer.knocked_out => Cell::Label(label::KNOCKED_OUT),
+                _ if racer.totalled => Cell::Label(label::TOTALLED),
                 _ => time_cell(racer.time),
             };
             [Cell::Text(racer.place.to_string()), Cell::Text(racer.name.clone()), last]
@@ -267,8 +269,10 @@ fn statistic_rows(report: &RaceReport, family: Family, racer: &ReportRacer, unit
             vec![
                 row(sixty, time_cell(racer.stats.sixty_at)),
                 row(quarter, time_cell(racer.stats.quarter_at)),
-                // The shift rating is not read, so no count is kept.
-                row(label::PERFECT_SHIFTS, Cell::Label(label::NONE)),
+                row(
+                    label::PERFECT_SHIFTS,
+                    racer.stats.perfect_shifts.map_or(Cell::Label(label::NONE), |n| Cell::Text(n.to_string())),
+                ),
                 behind,
                 collisions,
             ]

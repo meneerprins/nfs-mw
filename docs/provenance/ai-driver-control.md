@@ -45,3 +45,48 @@ Planned modules: an AI driver layer (controllers, speed governor, action selecti
   - The adaptive controller's "term in turn" uses sim time rather than the wall clock.
   - The acceleration table is built by a headless full-throttle run (the original's builder is not available).
   - The catch-up cheat consumers inside the simple (cop) chassis are not ported (inactive in the shipped data).
+
+### Race navigation and grid setup
+
+The PC racecar start, race action navigation and off-path checks were read for their geometric rules,
+branch conditions, style selection and trail spacing. The style names are also documented in the
+CC0 reference's simulation types. An isolated PC standing start with three opponents showed the
+initial ordinary advance and the stationary aim point at GO. These observations informed section 1
+of the driver speed spec. No translated instructions or game inputs are included here.
+
+### Race action sample order
+
+Read the PC vehicle speed getter, the simulation cache refresh and the consumers in the race
+action and pedal controller. During two isolated career sprint runs, a career circuit and a
+six-opponent Quick Race, compared the first opponent's stored action speed against the velocity
+before each driving step. Across the 2–110 s window 12,975 of 12,976 synchronized positive-speed
+samples matched the previous step within 0.002 m/s. The pedal calculation itself tracks the
+current step. This comparison checks the clock ordering at 60 Hz. Other rates remain extrapolations.
+
+### Speed traps, drag and straight roads
+
+Checked the PC speed trap predicate, nitrous decision, speed cap and acceleration tables.
+The trap boost requires a deficit of at least five metres per second before a burst, with a
+separate test while burning. The occlusion gate is confined to the start branch. Drag uses
+the full matched top speed before skill scaling and a higher low-skill acceleration factor.
+The straight-road finite fallback is a remake guard for degenerate grip data. The PC
+instructions do not explicitly handle a zero denominator.
+
+### Pedal feedback timing
+
+Compared the original driver outputs to a four-sample controller reconstruction using both the
+body speed at the driving callback and its preceding sample. For the first opponent in the
+faster career sprint, the contemporaneous reading reproduces the signed pedal to about 0.002
+mean absolute error. The preceding sample gives about 0.14. The remake's pre-integration driver
+instead read one sample earlier relative to the body response. The correction places the race
+opponent driver after body advance and before the shared contact and wheel response passes.
+Human input, traffic and police retain their separate scheduling.
+
+### Rejoining a split road
+
+In a PC six-opponent sprint the race marked both sides of a divided road through the
+same checkpoint. Four drivers continued down one side, two and the player down the
+other. A remake trace found a driver blown wide at the fork searching backwards across
+the median toward its original branch. Continuing on an already entered, prevalidated
+alternative is a local recovery rule. The PC run demonstrates legal routes and does
+not establish that its drivers use this exact recovery algorithm.

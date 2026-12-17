@@ -4,7 +4,7 @@
 //! `docs/specs/world-markers.md`.
 
 use glam::Vec3;
-use nfsmw_data::gameplay::{ActivityKind, GameplayData};
+use nfsmw_data::gameplay::{ActivityKind, GameplayData, Race};
 
 use super::space;
 use crate::modding::content::interior::ModInterior;
@@ -62,6 +62,15 @@ pub struct EntryZones {
     pub career_start: Option<Vec3>,
 }
 
+/// Shared by the road, GPS and map icons. Only data sets without triggers use a grid fallback.
+pub(super) fn race_entry_sphere(data: &GameplayData, race: &Race) -> Option<(Vec3, f32)> {
+    if data.engages.is_empty() {
+        return Some((race.start?.position, RACE_RADIUS));
+    }
+    let entry = data.engages.iter().find(|entry| entry.target == race.key)?;
+    Some((entry.position, entry.radius))
+}
+
 impl EntryZones {
     /// The zones of the loaded gameplay data: places, then race engage triggers.
     pub fn from_data(data: &GameplayData) -> Self {
@@ -81,12 +90,7 @@ impl EntryZones {
             }
         });
         let races = data.races.iter().filter_map(|race| {
-            let engage = data.engages.iter().find(|entry| entry.target == race.key);
-            let (position, radius) = match engage {
-                Some(entry) => (entry.position, entry.radius),
-                None if data.engages.is_empty() => (race.start?.position, RACE_RADIUS),
-                None => return None,
-            };
+            let (position, radius) = race_entry_sphere(data, race)?;
             Some(Zone {
                 kind: ZoneKind::Race,
                 race_type: race.race_type,

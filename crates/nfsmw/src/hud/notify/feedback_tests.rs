@@ -205,3 +205,15 @@ fn the_pad_rumbles_only_with_haptics_on() {
     assert!(TAP.0.weak_motor > 0.0 && TAP.0.strong_motor == 0.0, "a light tap is the weak motor");
     assert!(THUMP.0.strong_motor > TAP.0.weak_motor && THUMP.1 > TAP.1, "a thump is stronger and longer");
 }
+
+#[test]
+fn a_camera_miss_uses_one_custom_chip() {
+    let mut notifications = HudNotifications::default();
+    let miss = HudEvent::SpeedTrap { kmh: 124.0, passed: false };
+    step(&mut notifications, 1, vec![miss]);
+    step(&mut notifications, 1, vec![miss]);
+    let view = notifications.view(SpeedUnits::Metric, true);
+    assert!(view.notices.is_empty());
+    let chip = view.chip.unwrap();
+    assert_eq!((chip.kind, chip.count, chip.text.as_str()), (ChipKind::SpeedTrap, 1, "Speed trap: too slow"));
+}

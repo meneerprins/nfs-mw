@@ -59,6 +59,7 @@ pub struct Confirm {
     pub on_no: Option<Box<Command>>,
     /// The first answer has the focus when the dialog opens (the second has it otherwise).
     pub focus_yes: bool,
+    pub cancel: bool,
     /// The dialog's header and picture; none leaves the package's own.
     pub look: Option<Look>,
 }
@@ -74,8 +75,15 @@ impl Confirm {
             on_yes: Box::new(on_yes),
             on_no: None,
             focus_yes: false,
+            cancel: false,
             look: None,
         }
+    }
+
+    /// A third, initially selected Cancel button for two actions that both spend money.
+    pub fn with_cancel(mut self) -> Self {
+        self.cancel = true;
+        self
     }
 
     /// Gives the dialog a header and a picture.
@@ -139,8 +147,7 @@ impl Confirm {
 }
 
 /// The objects of `Dialog.fng` (by name hash, as the package's dump shows them): the question, and the answer buttons.
-/// The dialog shows two answers: Yes in the middle (Button 1) and No on the right (Button 2). Button 3 on the left stays
-/// hidden, so that the package's left and right moves between the two answers.
+/// The left holder is used only for a three-way choice. The right holder always opens on the safe answer.
 const TITLE: u32 = 0x42ad_b44c;
 pub(super) const MESSAGE: u32 = 0x1e26_40fa;
 pub(super) const YES_BUTTON: u32 = 0xf936_3f30;
@@ -162,31 +169,18 @@ pub struct ConfirmLogic {
     /// Whether a list look (Remastered or Custom) draws this dialog as a panel (`Cx::list_look`), and whether Yes has
     /// the focus.
     vertical: bool,
-    yes: bool,
+    selected: usize,
     last_sound_button: Option<u32>,
 }
 
 impl ConfirmLogic {
     pub fn new(confirm: Confirm) -> Self {
-        Self { confirm, vertical: false, yes: false, last_sound_button: None }
-    }
-
-    fn answer(&self, cx: &mut Cx, yes: bool) {
-        cx.send(Command::Pop);
-        if yes {
-            cx.send((*self.confirm.on_yes).clone());
-            return;
-        }
-        if let Some(no) = &self.confirm.on_no {
-            cx.send((**no).clone());
-        }
-    }
-
-    /// The holder of the answer that has the focus when the dialog opens.
-    fn first_holder(&self) -> u32 {
-        if self.confirm.focus_yes { YES_HOLDER } else { NO_HOLDER }
+        Self { confirm, vertical: false, selected: 1, last_sound_button: None }
     }
 }
+
+#[path = "confirm_answers.rs"]
+mod answers;
 
 /// Sets an object's text to a [`Text`]; a game string the table lacks leaves the object as the package has it.
 pub(super) fn set_text(cx: &mut Cx, name: u32, text: &Text) {
@@ -201,14 +195,11 @@ fn by_guid(cx: &Cx, guid: u32) -> Option<ObjectRef> {
     Some(ObjectRef { package: cx.package, index })
 }
 
-fn yes_is_focused(cx: &Cx) -> bool {
-    let (Some(yes), Some(focus)) = (by_guid(cx, YES_HOLDER), cx.rt.current_button(cx.package)) else { return false };
-    yes == focus
-}
-
 /// Makes a holder the current button.
 fn focus(cx: &mut Cx, guid: u32) {
-    if let Some(o) = by_guid(cx, guid) {
+    if let Some(o) = by_guid(cx, guid)
+        && cx.rt.current_button(cx.package) != Some(o)
+    {
         cx.rt.focus_button(o);
     }
 }
@@ -230,7 +221,9 @@ impl ScreenLogic for ConfirmLogic {
 
     fn start(&mut self, cx: &mut Cx) {
         self.vertical = cx.list_look();
-        cx.hide(UNUSED_BUTTON, true);
+        cx.rt.set_manual_navigation(cx.package, true);
+        self.selected = if self.confirm.focus_yes { 0 } else { self.holders().len() - 1 };
+        cx.hide(UNUSED_BUTTON, !self.confirm.cancel);
         match &self.confirm.title {
             Some(title) => set_text(cx, TITLE, title),
             None => {
@@ -247,17 +240,23 @@ impl ScreenLogic for ConfirmLogic {
             }
         }
         set_text(cx, MESSAGE, &self.confirm.message);
-        set_text(cx, YES_BUTTON, &self.confirm.yes);
-        set_text(cx, NO_BUTTON, &self.confirm.no);
+        if self.confirm.cancel {
+            set_text(cx, UNUSED_BUTTON, &self.confirm.yes);
+            set_text(cx, YES_BUTTON, &self.confirm.no);
+            set_text(cx, NO_BUTTON, &Text::Game(CANCEL));
+        } else {
+            set_text(cx, YES_BUTTON, &self.confirm.yes);
+            set_text(cx, NO_BUTTON, &self.confirm.no);
+        }
         if let Some(o) = by_guid(cx, UNUSED_HOLDER) {
-            cx.rt.set_hidden(o, true);
+            cx.rt.set_hidden(o, !self.confirm.cancel);
         }
         focus(cx, self.first_holder());
     }
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         self.vertical = cx.list_look();
-        self.yes = yes_is_focused(cx);
+        self.selected = self.focused(cx);
     }
 
     fn vertical(&self) -> bool {
@@ -271,10 +270,10 @@ impl ScreenLogic for ConfirmLogic {
 
     fn pick_row(&mut self, cx: &mut Cx, row: usize, pick: Pick) {
         match pick {
-            Pick::Hover => focus(cx, if row == 0 { YES_HOLDER } else { NO_HOLDER }),
+            Pick::Hover => self.select(cx, row),
             Pick::Press(..) => {
                 crate::audio::menu::request(blackbox_feng::ids::BUTTON_PRESSED);
-                self.answer(cx, row == 0);
+                self.answer(cx, row);
             }
         }
     }
@@ -285,11 +284,15 @@ impl ScreenLogic for ConfirmLogic {
         }
         let resolve = |text: &Text| text.resolve().unwrap_or_default();
         let c = &self.confirm;
+        let mut entries = vec![MenuEntry::plain(resolve(&c.yes), true), MenuEntry::plain(resolve(&c.no), true)];
+        if c.cancel {
+            entries.push(MenuEntry::plain(resolve(&Text::Game(CANCEL)), true));
+        }
         Some(MenuList {
             title: c.title.as_ref().map(resolve).unwrap_or_default(),
             message: resolve(&c.message),
-            entries: vec![MenuEntry::plain(resolve(&c.yes), true), MenuEntry::plain(resolve(&c.no), true)],
-            selected: if self.yes { 0 } else { 1 },
+            entries,
+            selected: self.selected,
             first: 0,
             hints: Vec::new(),
             style: MenuStyle::Dialog,
@@ -299,28 +302,14 @@ impl ScreenLogic for ConfirmLogic {
         })
     }
 
-    /// The focus follows the pointer over the two answers, so the one under it shows as selected before a click.
     fn hover(&mut self, cx: &mut Cx, point: glam::Vec2) {
-        if self.vertical {
-            return;
-        }
-        let (Some(yes), Some(no)) = (by_guid(cx, YES_HOLDER), by_guid(cx, NO_HOLDER)) else { return };
-        if let Some(hit) = cx.rt.object_at(&[yes, no], point) {
-            cx.rt.focus_button(hit);
-        }
+        self.point_at(cx, point);
     }
 
-    /// A click answers the dialog only on Yes or No. The dialog takes every click, so one that misses both does nothing
-    /// and does not reach the screen or the map under it.
     fn click(&mut self, cx: &mut Cx, point: glam::Vec2) -> bool {
-        if self.vertical {
-            return true;
-        }
-        let (Some(yes), Some(no)) = (by_guid(cx, YES_HOLDER), by_guid(cx, NO_HOLDER)) else { return true };
-        if let Some(hit) = cx.rt.object_at(&[yes, no], point) {
-            cx.rt.focus_button(hit);
+        if let Some(row) = self.point_at(cx, point) {
             crate::audio::menu::request(blackbox_feng::ids::BUTTON_PRESSED);
-            self.answer(cx, hit == yes);
+            self.answer(cx, row);
         }
         true
     }
@@ -328,13 +317,13 @@ impl ScreenLogic for ConfirmLogic {
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
             ANSWERED => {
-                let yes = yes_is_focused(cx);
-                self.answer(cx, yes);
+                self.answer(cx, self.focused(cx));
             }
             // The package sets its own focus when it has appeared, after `start`: the first answer takes it back.
             ids::INIT_COMPLETE => focus(cx, self.first_holder()),
-            PAD_LEFT => focus(cx, YES_HOLDER),
-            PAD_RIGHT => focus(cx, NO_HOLDER),
+            // Only configured answers participate. At either edge the current choice stays focused.
+            PAD_LEFT => self.select(cx, self.selected.saturating_sub(1)),
+            PAD_RIGHT => self.select(cx, self.selected + 1),
             PAD_BACK => cx.send(Command::Pop),
             _ => {}
         }
@@ -377,6 +366,7 @@ pub struct AlertLogic {
 
 /// Sets `Dialog.fng` up as a notice: the middle button alone, labelled Continue, with the focus on it.
 pub(super) fn prepare_notice(cx: &mut Cx) {
+    cx.rt.set_manual_navigation(cx.package, true);
     set_text(cx, YES_BUTTON, &Text::Game(CONTINUE));
     keep_notice(cx);
 }
@@ -431,6 +421,7 @@ impl ScreenLogic for AlertLogic {
 
     fn tick(&mut self, cx: &mut Cx, _dt: f32) {
         self.vertical = cx.list_look();
+        keep_notice(cx);
     }
 
     fn vertical(&self) -> bool {

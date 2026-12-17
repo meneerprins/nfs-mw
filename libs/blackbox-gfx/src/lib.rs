@@ -51,8 +51,8 @@ pub use caps::{
 pub use capture::{RgbaImage, ViewCaptureUi};
 pub use display::{DisplaySettings, DisplayStatus, HdrMode};
 pub use effects::{
-    DEFAULT_SOFT_DISTANCE, EffectLayer, EffectVertex, FlameAppearance, FlameVolume, FogShelter, LightHaze, MarkerRing,
-    TexturedEffect,
+    DEFAULT_SOFT_DISTANCE, EffectLayer, EffectVertex, FlameAppearance, FlameBillow, FlameVolume, FogShelter, LightHaze,
+    MarkerRing, TexturedEffect,
 };
 pub use error::RenderError;
 pub use focus::{FocusFilter, ScreenGrade};

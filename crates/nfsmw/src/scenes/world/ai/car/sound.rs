@@ -26,6 +26,7 @@ impl AiCar {
         let body = self.sim.body();
         crate::audio::traffic::TrafficEmitter {
             id: self.render_id,
+            body: self.sim.sound_identity(),
             profile: self.audio_profile,
             position: space::to_render(body.position.to_array()),
             forward: space::to_render((body.orientation * glam::Vec3::Z).to_array()),
@@ -47,6 +48,7 @@ impl AiCar {
         let car = self.name.split(':').next().unwrap_or(&self.name).to_ascii_lowercase();
         Some(crate::audio::traffic::RacerEmitter {
             id: self.render_id,
+            body: self.sim.sound_identity(),
             car,
             position: space::to_render(body.position.to_array()),
             forward: space::to_render((body.orientation * glam::Vec3::Z).to_array()),

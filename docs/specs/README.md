@@ -65,7 +65,8 @@ dynamic mixer: [dynamic-mixer.md](dynamic-mixer.md) (evaluating a mixer map) and
 the sputters, the sweeteners); the radio: [music-graph.md](music-graph.md) (the PathFinder graph of `MW_Music.mpf`,
 the song events and the play lists) and [interactive-music.md](interactive-music.md) (the pursuit sets, the game state that
 drives them, the cross-fades); speech: [speech.md](speech.md) (the dispatch queue, when a line may be said,
-the recordings) and [speech-sentences.md](speech-sentences.md) (which recordings say a line for its parameters); [exhaust-flames.md](exhaust-flames.md) (the tail-pipe particle effects for nitrous and gear changes); the HUD minimap: [hud-minimap.md](hud-minimap.md) (the projection, the tiles around the player, the turning, the missing speed zoom) [race-minimap.md](race-minimap.md) (the map file of a running race: the event's baked route tiles, read on demand) and [hud-cop-blips.md](hud-cop-blips.md) (the police car icon: white when normal, the blue and red light bar in a pursuit), [hud-milestone-board.md](hud-milestone-board.md) (the pursuit HUD's milestone icons and progress line); the user interface: [feng-runtime.md](feng-runtime.md) (scripts, messages,
+the recordings) and [speech-sentences.md](speech-sentences.md) (which recordings say a line for its parameters); the levels of music, speech and cut-scene audio:
+[stream-levels.md](stream-levels.md); [exhaust-flames.md](exhaust-flames.md) (the tail-pipe particle effects for nitrous and gear changes); the HUD minimap: [hud-minimap.md](hud-minimap.md) (the projection, the tiles around the player, the turning, the missing speed zoom) [race-minimap.md](race-minimap.md) (the map file of a running race: the event's baked route tiles, read on demand) and [hud-cop-blips.md](hud-cop-blips.md) (the police car icon: white when normal, the blue and red light bar in a pursuit), [hud-milestone-board.md](hud-milestone-board.md) (the pursuit HUD's milestone icons and progress line); the user interface: [feng-runtime.md](feng-runtime.md) (scripts, messages,
 drawing), [feng-input.md](feng-input.md) (pad messages, focus, navigation) and [frontend-menus.md](frontend-menus.md)
 (the screens, the option rows, the game flow).
 
@@ -186,6 +187,9 @@ remaining clock, geometry, context and live-comparison limits.
 - [ai-pursuit-support.md](ai-pursuit-support.md): the support cars of a pursuit: heavy SUVs (ram, roadblock) and the cross cars.
 - [ai-traffic-obstacles.md](ai-traffic-obstacles.md): what an ordinary traffic car does when a car, wreck, roadblock or the
   player is in its lane, and how it recovers when stuck.
+- [traffic-race-driving.md](traffic-race-driving.md): opponents in the traffic budget, who a traffic car notices, stopped cars
+- [traffic-race-population.md](traffic-race-population.md): traffic on the race's roads only, the reset at a race start, idle
+  vehicles and the instance limit.
 - [busted-sequence.md](busted-sequence.md): from the busted meter filling to the career screen (arrest scene, packages, choices).
 - [busted-aftermath.md](busted-aftermath.md): after the ticket: the impound notices, the career car select, the release, the game over and the return to free roam.
 - [career-cooling.md](career-cooling.md): the `fecooling` table, paint cooling of the car's heat and the heat meter.

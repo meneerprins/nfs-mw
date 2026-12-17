@@ -21,6 +21,9 @@ pub(super) const NO_COP_SPAWN_ZONE: u32 = 13;
 #[derive(Default)]
 pub(super) struct CopManager {
     lockout: f32,
+    /// The fixed manager services pursuit and roadblock requests on alternate
+    /// physics ticks. This phase persists when an individual chase ends.
+    between_runs: bool,
     /// A race with no police is on: no cop spawns or stays, and no lockout timer or 911 call lifts it.
     barred: bool,
     /// A race script prevents new police while allowing existing vehicles to continue.
@@ -35,6 +38,14 @@ pub(super) struct CopManager {
 }
 
 impl CopManager {
+    pub(super) fn advance_dispatch(&mut self) {
+        self.between_runs = !self.between_runs;
+    }
+
+    pub(super) fn dispatch_due(&self) -> bool {
+        !self.between_runs
+    }
+
     /// Starts the session's lockout (the game's load path; a bare world used in tests has none).
     pub fn start_session(&mut self) {
         self.lockout = LOCKOUT_START;

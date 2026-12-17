@@ -191,6 +191,8 @@ impl Frontend {
     /// Back out of the car lot a free-roam zone opened: the world starts again at that zone.
     pub(super) fn leave_car_lot(&mut self, host: &mut Host, env: &mut Env) {
         self.save_settings(env.changed);
+        self.quick_car = Some(self.profile_car());
+        self.free_roam_autosave(nfsmw_career::savefile::Trigger::RoamingStart);
         self.safe_house_start.pending = true;
         self.origin = QuitTo::Career;
         self.start_free_roam(LoadingScreen::Tips, host, env);

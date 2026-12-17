@@ -43,6 +43,8 @@ pub struct CarState {
     pub gear: i32,
     /// The throttle pedal, 0 to 1.
     pub throttle: f32,
+    /// Estimated hot gas flow relative to full throttle at redline without boost.
+    pub exhaust_load: f32,
     /// The nitrous burns: the pipes flame blue for as long as it does.
     pub nitrous: bool,
 }
@@ -461,6 +463,7 @@ impl ExhaustFlames {
         self.geometry(camera, forward, layer);
         if let State::Ready(active) = &self.state {
             active.enhanced.contact(world, layer, start);
+            active.enhanced.embers(&active.pipes, world, camera, forward, layer);
         }
     }
 

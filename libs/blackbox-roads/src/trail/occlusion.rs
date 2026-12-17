@@ -49,6 +49,11 @@ impl Occlusion {
     pub fn occluded(&self) -> bool {
         self.road != 0 || self.avoidable != 0
     }
+
+    /// The curvature calculation projects velocity toward the adjusted aim point.
+    pub fn speed_along_aim(&self, car: &Body) -> f32 {
+        xz(car.velocity).dot(xz(self.position - car.position).normalize_or_zero())
+    }
 }
 
 /// Finds the steering target of `car` on `trail`, with the cursor at `cursor` heading along `cursor_forward` and
@@ -122,13 +127,13 @@ pub fn update_occluded_position(
         true => out.avoidable = side,
         false => out.road = side,
     }
-    out.from_behind = flags & CUT_BEHIND != 0;
-    out.apex = Vec3::new(apex.x, cursor.y, apex.y);
-    out.apex_width = local[cookie].width();
-    if let Some(b) = blocker {
-        out.trail_speed = b.trail_speed;
-        let toward = (apex - car2).try_normalize().unwrap_or(Vec2::Y);
-        out.closing_speed = xz(car.velocity).dot(toward) - b.trail_speed;
+    out.from_behind = out.avoidable != 0 && flags & CUT_BEHIND != 0;
+    out.apex = Vec3::new(apex.x, local[cookie].centre.y, apex.y);
+    out.apex_width = local[cookie].width().abs();
+    if out.avoidable != 0 {
+        out.trail_speed = blocker.map_or(0.0, |b| b.trail_speed);
+        let toward = (apex - car2).normalize_or_zero();
+        out.closing_speed = xz(car.velocity).dot(toward) - out.trail_speed;
     }
     out.position = aim_point(car2, apex, xz(cursor), &out, car);
     Some(out)
@@ -164,18 +169,7 @@ fn sweep(cookies: &[Cookie], car: Vec2, cursor: Vec3) -> Option<(i8, Vec2, usize
     let first = cookies.first()?;
     let (mut left, mut right) = (first.left - car, first.right - car);
     let (mut left_apex, mut right_apex) = ((first.left, 0), (first.right, 0));
-    let mut blocked: Option<(i8, Vec2, usize)> = None;
-    let mut test = |centre: Vec2, left: Vec2, right: Vec2, left_apex: (Vec2, usize), right_apex: (Vec2, usize)| {
-        let to = centre - car;
-        let result = match () {
-            _ if cross(left, to) > 0.0 => Some((-1, left_apex.0, left_apex.1)),
-            _ if cross(right, to) < 0.0 => Some((1, right_apex.0, right_apex.1)),
-            _ => None,
-        };
-        if result.is_some() {
-            blocked = result;
-        }
-    };
+    let mut blocked = None;
     for (k, c) in cookies.iter().enumerate().skip(1) {
         let (to_left, to_right) = (c.left - car, c.right - car);
         if cross(left, to_left) < 0.0 {
@@ -184,14 +178,25 @@ fn sweep(cookies: &[Cookie], car: Vec2, cursor: Vec3) -> Option<(i8, Vec2, usize
         if cross(right, to_right) > 0.0 {
             (right, right_apex) = (to_right, (c.right, k));
         }
-        test(xz(c.centre), left, right, left_apex, right_apex);
+        let to = xz(c.centre) - car;
+        if cross(left, to) > 0.0 {
+            blocked = Some((-1, left_apex.0, left_apex.1));
+        } else if cross(right, to) < 0.0 {
+            blocked = Some((1, right_apex.0, right_apex.1));
+        }
         if cross(left, right) > 0.0 {
-            break;
+            return blocked;
         }
     }
-    // The cursor itself is the last point that has to be visible.
-    test(xz(cursor), left, right, left_apex, right_apex);
-    blocked
+    // A visible cursor supersedes an earlier centre outside the shrinking corridor.
+    let to = xz(cursor) - car;
+    if cross(left, to) > 0.0 {
+        Some((-1, left_apex.0, left_apex.1))
+    } else if cross(right, to) < 0.0 {
+        Some((1, right_apex.0, right_apex.1))
+    } else {
+        None
+    }
 }
 
 /// The point to steer at when the view is blocked: the cursor reflected through the apex, projected on the
@@ -201,11 +206,11 @@ fn aim_point(car: Vec2, apex: Vec2, cursor: Vec2, o: &Occlusion, body: &Body) ->
     let cursor_to_apex = (apex - cursor).try_normalize().unwrap_or(Vec2::NEG_Y);
     let bisector = (car_to_apex + cursor_to_apex).try_normalize().unwrap_or(cursor_to_apex);
     let desired = apex + cursor_to_apex * (car - apex).length();
-    let mut length = (desired - apex).dot(bisector);
-    let width = o.apex_width.max(0.1);
+    let width = o.apex_width;
+    let mut length = (desired - apex).dot(bisector).min(width);
     if o.avoidable != 0 {
-        let own = xz(body.velocity).dot((apex - car).try_normalize().unwrap_or(Vec2::Y)).abs().max(1e-3);
-        let ratio = (o.closing_speed / (2.0 * own)).clamp(0.0, 1.0);
+        let span = 2.0 * xz(body.velocity).dot(car_to_apex);
+        let ratio = if span > 1e-6 { (o.closing_speed / span).clamp(0.0, 1.0) } else { 0.0 };
         length = (length * 2.0 * ratio).min(width);
     }
     let p = apex + bisector * length.clamp(0.0, width);

@@ -93,3 +93,37 @@
   per-tick scroll flag and value-change check express the same conditions.
 - Movie state source (2026-11-19, ours): only a scene playing a movie with
   sound counts as a movie for the front-end cue mute (AUDIO-030).
+
+## HUD cues and the radar click
+
+Read on 2026-12-16 in the PC 1.3 binary (SHA-256 80774c2e…); no run of the original was made for this section.
+
+- The generic sound switch was run over every sound post the installed packages author (100 hashes) and compared with
+  the rewrite's table. One entry was missing: `5C928AC2` gives 14. An earlier private recording of the original's
+  prologue shows trigger 14 half a second after the card opens, once.
+- Meter flip: the pursuit board update at `0x0057AEE0`. Engage prompt: the zone trigger handlers at `0x00569370`,
+  `0x0057BD10` and `0x0057BDE0`. The trigger player at `0x004B9900` holds the extra mixer input of trigger 19.
+- Radar: the detector update at `0x00566170` sends misc sound 0 where it restarts its timer, and the receiver at
+  `0x004B9810` replaces the held instance and fills its five words. `MAPOUTPUT.mxb` and its three variants give
+  output 3 its base and preset. The PC detector target setter also publishes
+  the range argument to the master-volume controller, which writes the fraction
+  scaled by 32767 to slot 10. The normal map reads this slot with control 15
+  and feeds the result to the HUD channel for output 3.
+- The CC0 `dbalatoni13/nfsmw` `FePursuitBoard.cpp`, `FeMenuZoneTrigger.cpp` and `FeRadarDetector.cpp` show the same
+  conditions.
+
+### Boot, Options and race pause
+
+The PC UI sound call was recorded alongside menu selection changes. The Options category
+was entered twice, scrolled both ways and left with Back. The profile entry and title
+requests were also sampled on several independent boots. The PC mixer was measured
+before Windows session mute using short stereo energy windows only. In both career and
+custom races the paused intervals away from menu transitions were silent, with the
+simulation clock held, and the navigation cues remained audible. The mixer's individual
+channel playheads were not observed directly. Holding each gameplay track is a local
+implementation of this behaviour.
+
+The PC pending SMS update calls the engage widget through its interface after delivery. Starting the phone
+indicator animation reaches the same common sound request as entering a zone. The sound player also
+pulses mixer input 4 on trigger 19. In the installed output map, event 31 of state zero uses this input.
+No other event, control, submix or output master in any of the thirteen states takes this event as input.

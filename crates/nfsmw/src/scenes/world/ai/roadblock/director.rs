@@ -7,6 +7,7 @@ use blackbox_collision::CollisionWorld;
 use blackbox_pursuit::roadblock::request::Ask;
 use blackbox_pursuit::roadblock::standing::{self, Car};
 use blackbox_pursuit::support::Strategy;
+use blackbox_roads::RandomSource;
 use glam::Vec3;
 use nfsmw_data::car::physics::SurfaceTable;
 
@@ -15,9 +16,6 @@ use super::state::HeavyRequest;
 use crate::scenes::world::ai::{PlayerView, TrafficWorld};
 use crate::scenes::world::props::PropWorld;
 use crate::scenes::world::space;
-
-/// The cop manager runs its roadblock logic this often, seconds.
-const RUN_PERIOD: f32 = 2.0 * crate::scenes::world::drive::STEP;
 
 impl TrafficWorld {
     /// Advances the roadblocks by `dt` seconds of simulated time. `props` is the prop world (the sawhorses live there).
@@ -31,7 +29,6 @@ impl TrafficWorld {
     ) {
         let target = Vec3::from_array(space::to_physics(view.position));
         let pursuing = self.is_pursuing();
-        self.roadblocks.dispatcher.tick(dt);
         if self.police.take_roadblock_request() {
             let level = self.police.level().unwrap_or(1);
             let big_suv = self.police.big_suv_chance(level, Strategy::HeavyRoadblock);
@@ -40,9 +37,7 @@ impl TrafficWorld {
         }
         self.roadblocks.age_heavy(dt);
         self.roadblocks_watch(dt, target, pursuing);
-        self.roadblocks.clock += dt;
-        if self.roadblocks.clock >= RUN_PERIOD {
-            self.roadblocks.clock = 0.0;
+        if self.cops.dispatch_due() {
             self.roadblocks_release();
             if pursuing && !self.cops.new_pursuits_suppressed() {
                 self.roadblocks_request(view, collision, props, surfaces);
@@ -208,8 +203,9 @@ impl TrafficWorld {
             in_sight: self.police.is_perp_in_sight(),
             last_known_distance: last_known,
         };
-        let rolls = [self.rng_unit(), self.rng_unit()];
-        if !self.roadblocks.dispatcher.poll(&ask, &self.police.roadblock_odds(level), rolls) {
+        let odds = self.police.roadblock_odds(level);
+        let rng = &mut self.rng.roadblock;
+        if !self.roadblocks.dispatcher.poll_with(&ask, &odds, || [rng.next_f32(), rng.next_f32()]) {
             return;
         }
         match self.build_roadblock(Cause::Lottery, view, collision, props, surfaces) {
@@ -219,11 +215,5 @@ impl TrafficWorld {
             }
             Err(e) => log::debug!("roadblock request waits: {e}"),
         }
-    }
-
-    /// A uniform number in `0..1` from the world's generator.
-    fn rng_unit(&mut self) -> f32 {
-        use blackbox_roads::RandomSource;
-        self.rng.roadblock.next_f32()
     }
 }

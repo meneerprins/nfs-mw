@@ -19,7 +19,7 @@ use super::busted_overlay::{BustedOverlay, OVERLAY_PACKAGE};
 use super::event_tiles::{EventTiles, install_loader};
 use super::frame_cache::{FrameCache, TreeKey};
 use super::map_source::{MapSource, resolve_stem};
-use super::message_card::{CARD_PACKAGE, MessageCard};
+use super::message_card::{CARD_PACKAGE, MessageCard, play_posts};
 use super::minimap::MinimapBinding;
 use super::notify::{HudNotifications, intense};
 use super::radio::RadioHud;
@@ -238,7 +238,7 @@ fn sync(
         state.visible = false;
     }
     // The unit is the player's setting, not the scene's: every HUD look reads it from here.
-    state.use_mph = settings.speed_units == SpeedUnits::Imperial;
+    state.apply_units(settings.speed_units == SpeedUnits::Imperial);
     // World-space markers project into the window the HUD is drawn over, in the presenter's logical pixels.
     if let (Some(camera), Ok(window)) = (state.camera.as_mut(), windows.single()) {
         camera.viewport = [window.width(), window.height()];
@@ -340,7 +340,7 @@ fn present(
     if let Some(card) = hud.card.as_ref().and_then(MessageCard::shown) {
         drawn.shown();
         hud.runtime.update(time.delta_secs());
-        let _ = hud.runtime.take_outgoing();
+        play_posts(&mut hud.runtime);
         let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
         presenter.0.present(&hud.runtime.tree(card), &assets.0, screen, &mut out);
         return;
@@ -350,7 +350,7 @@ fn present(
         if let Some(overlay) = hud.overlay.as_ref().and_then(BustedOverlay::shown) {
             drawn.shown();
             hud.runtime.update(time.delta_secs());
-            let _ = hud.runtime.take_outgoing();
+            play_posts(&mut hud.runtime);
             let screen =
                 Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
             presenter.0.present(&hud.runtime.tree(overlay), &assets.0, screen, &mut out);
@@ -389,7 +389,7 @@ fn present(
     if let Some(trax) = hud.trax.as_ref() {
         trax.keep_text(&mut hud.runtime);
     }
-    let _ = hud.runtime.take_outgoing();
+    play_posts(&mut hud.runtime);
     let screen = Screen { width: window.width(), height: window.height(), pixels_per_point: window.scale_factor() };
     let frame = themes.frame();
     // The card places itself from the HUD layout, so it takes the feed, not the viewport.

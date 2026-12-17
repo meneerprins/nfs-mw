@@ -47,6 +47,7 @@ struct Key {
     fonts: custom_fonts::Active,
     signed_in: bool,
     covered_photo: bool,
+    covered_sheet: bool,
     /// The window's width over its height, for the dim panel's stretch (bits of the f32).
     aspect: u32,
 }
@@ -96,6 +97,7 @@ impl Screens {
             device,
             fonts: custom_fonts::active(),
             signed_in: CareerHandle::shared().is_loaded(),
+            covered_sheet: self.stack.last().is_some_and(|top| prompts::sheets::covered(&screen.name, &top.name)),
             covered_photo: screen.name.eq_ignore_ascii_case(super::super::ids::screen::PHOTO)
                 && self.stack.last().is_some_and(|top| top.id != screen.id),
             aspect: self.aspect.to_bits(),
@@ -127,6 +129,10 @@ impl Screens {
                     def.and_then(|d| d.objects.get(node.index)).filter(|o| o.guid == node.guid).map_or(0, |o| o.flags)
                 };
                 prompts::package_footer::apply(tree, flags, &screen.name, key.footer, bindings, device)
+            }
+            (false, false) if key.covered_sheet => {
+                prompts::sheets::cover(tree);
+                Vec::new()
             }
             (false, false) => prompts::decorate(tree, &screen.name, key.footer, bindings, device, &self.assets),
         };
@@ -213,6 +219,7 @@ mod tests {
             fonts: custom_fonts::active(),
             signed_in: false,
             covered_photo: false,
+            covered_sheet: false,
             aspect: 0,
         }
     }

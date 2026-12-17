@@ -61,12 +61,27 @@ where
     let mut manager = wrap(manager);
     let sfx = manager.add_sub_track(TrackBuilder::new())?;
     let world = manager.add_sub_track(TrackBuilder::new())?;
-    let mut music_builder = TrackBuilder::new();
-    let music_filter = music_builder.add_effect(filter::MusicFilterBuilder);
-    let music = manager.add_sub_track(music_builder)?;
+    let MusicTracks { music, songs, pursuit_music, music_filter } = music_tracks(&mut manager)?;
     let engine = manager.add_sub_track(TrackBuilder::new())?;
     let hud = manager.add_sub_track(TrackBuilder::new())?;
-    Ok(Output { manager, sfx, world, music, music_filter, engine, hud, wet })
+    Ok(Output { manager, sfx, world, music, songs, pursuit_music, music_filter, engine, hud, wet })
+}
+
+/// The music group and the two tracks inside it.
+pub(super) struct MusicTracks {
+    pub music: TrackHandle,
+    pub songs: TrackHandle,
+    pub pursuit_music: TrackHandle,
+    pub music_filter: filter::CutoffHandle,
+}
+
+pub(super) fn music_tracks(manager: &mut OutputManager) -> Result<MusicTracks, String> {
+    let mut builder = TrackBuilder::new();
+    let music_filter = builder.add_effect(filter::MusicFilterBuilder);
+    let mut music = manager.add_sub_track(builder)?;
+    let songs = music.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
+    let pursuit_music = music.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
+    Ok(MusicTracks { music, songs, pursuit_music, music_filter })
 }
 
 impl Output {

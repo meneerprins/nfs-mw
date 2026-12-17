@@ -109,3 +109,27 @@ fn stopping_drops_the_shot_and_its_slow_motion() {
     assert_eq!(cams.sim_speed(), 1.0);
     assert!(cams.take_cut());
 }
+
+#[test]
+fn the_wreck_has_one_two_second_cut_and_no_extra_crash_sound() {
+    let facts = facts(&[]);
+    let mut cams = MomentCams::default();
+    for frame in 0..195 {
+        cams.start(Start::Totalled, &facts);
+        cams.update(STEP, &facts);
+        if frame < 119 {
+            assert!(cams.playing() && cams.hides_hud());
+            assert_eq!(cams.sim_speed(), 0.2);
+        } else if frame > 121 {
+            assert!(!cams.playing() && !cams.hides_hud());
+        }
+    }
+    assert!(cams.take_sounds().is_empty());
+    assert!((0.69..0.74).contains(&cams.sim_speed()));
+    cams.end_totalled();
+    assert_eq!(cams.sim_speed(), 1.0, "restart discards the return blend");
+    cams.start(Start::Totalled, &facts);
+    assert!(cams.hides_hud());
+    cams.end_totalled();
+    assert!(!cams.playing());
+}

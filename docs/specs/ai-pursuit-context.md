@@ -55,3 +55,14 @@ The generated `pursuitlevels` schema stores `CollapseInnerRadius` and
 tuning fields consumed here are `Float`. Readers must decode the stored type
 before converting an integer radius to runtime metres; accepting a float or
 falling back to a default would hide an invalid or missing field.
+
+## Restart
+
+Restarting from a running race or from its results cancels the previous pursuit
+before another grid is set up. Discard its sightings, escape progress, pending
+spawns, arrest, helicopter, roadblocks, spikes and pending support. Keep the
+car's saved heat and the race's selected settings. Reset the ordinary race
+police lockout to 60 seconds and the challenge lockout to zero. A scripted chase
+or a chosen heat level can start police explicitly. A longer timeout in an
+ordinary race is a simulation setting. It does not set the length of a visible
+cooldown bar in that race. See [the HUD rules](hud-pursuit-state.md).

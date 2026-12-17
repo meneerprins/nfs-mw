@@ -3,7 +3,7 @@
 //!
 //! Every shape is quads: a solid mark is a `Rounded` disc or square, a hollow one a ring of `Polyline` strokes. A mark
 //! outside the ellipse is not drawn, and one in the soft edge fades with the roads, except the marks that stay in view
-//! (the next checkpoint, the route's end): those are held just inside the edge.
+//! (the next checkpoint, cameras and the route's end). A distant camera fades on the rim.
 
 use blackbox_ui::{
     Clip, Component, Image, LayoutCx, LineCap, LineJoin, Polyline, Polylines, Rect, Rounded, Skin, Tokens, UiTree,
@@ -115,6 +115,11 @@ pub fn draw_marks(
     for mark in marks {
         let projected = stage.view.to_screen(mark.at);
         let (at, edge) = match mark.kind.pinned() {
+            true if mark.kind == MarkKind::SpeedTrap => {
+                let centre = stage.view.centre;
+                let radii = ((projected - centre) / stage.radii.max(Vec2::splat(f32::EPSILON))).length();
+                (pin(projected, centre, stage.radii), blackbox_minimap::rim_alpha(radii))
+            }
             true => (pin(projected, stage.view.centre, stage.radii), 1.0),
             false => (projected, stage.clip.fade(projected, stage.band)),
         };
