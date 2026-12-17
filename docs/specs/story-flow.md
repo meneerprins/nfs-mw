@@ -284,6 +284,10 @@ Tags: **[verified]** (CSE 7.1; CS 1.2 state list; CF 6; Lua for the states, F-17
 Race bin 16 has an entry activity `drive_to_safe_house` (names, this pass: `race_bin_16/drive_to_safe_house` with
 child `gpstarget`). The bin waits for the activity to finish (CS 3.2).
 
+**[ours]** The first career car needs road collision before driving. A single slow streaming update can
+exhaust the wall-clock timeout before collision arrives. For an initial career placement, use the normal
+fallback only after both the time and update budgets expire. A ready world places the car immediately.
+
 | State | Entry actions | Transitions |
 |---|---|---|
 | initial | Cops off. If the activity's `AutoActivateGPS` (`0x29B9C312`) is set, go to activate_gps; else driving. The bin's copy: if `SkipCareerIntro` is false, send message 15 (`EAddSMS`). | activate_gps or driving |

@@ -257,8 +257,8 @@ Still open:
   from action names, strings or incomplete static coverage.
 - Complete original task timing, inactive-instance reuse and full actor-budget
   accounting. The deterministic fixed-tick adapter is not original timing parity.
-- Measure the current launch-speed floor and remaining physical/controller
-  differences before changing them; removing it blindly can pin stopped cars.
+- Measure the remaining physical and controller differences. The launch-speed floor is gone; stopped cars stay stopped, as
+  in the original ([traffic-race-driving.md](traffic-race-driving.md) section 3).
 
 Numeric routine tests, synthetic driver checks and installed-data tests must
 be reported separately from actual original/remake driving observations.

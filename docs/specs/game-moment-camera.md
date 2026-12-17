@@ -119,3 +119,17 @@ pursuit breaker's cut and any scripted scene, no shot starts; a scripted scene s
 - The jump and crash shots have unit tests only. The pursuit shot is checked in the installed city: a chase started
   beside two cops slows the world, looks at the cop for two seconds and recovers (`installed_breaker.rs`).
 - The slow motion's reader (above) and the cop camera keeping the slowed speed.
+
+## Drag wreck
+
+A local player's destructive drag collision starts the car-tracking shot for two real seconds at 20 percent
+simulation speed. It is independent of the optional crash cameras. Only the destruction sound plays for
+this cut. The HUD stays hidden until the camera returns. Return through the existing quarter-speed blend
+toward normal driving speed. Use the existing visibility check for a blocked lens. Restart, exit and
+abandon clear the shot and its remaining slowdown. A blown engine, an opponent's elimination and an
+ordinary race contact do not start this shot. Shared views and network sessions keep their own time scale.
+
+When a moment hides the driving instruments, provide an explicitly hidden HUD for the frame. An absent
+sample can retain the previous instruments or display the viewer's idle gauges. The same rule applies
+when looking back with the HUD disabled for that view. Preserve authored scene overlays and restore
+current telemetry as soon as the driving camera returns.

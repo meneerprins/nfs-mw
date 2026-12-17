@@ -191,3 +191,11 @@ Dialog screen but lost its drawn prompt after held Accept. The host now owns sub
 preventing the notice package from starting its dismiss animation before validation. Authored entrance/highlight
 scripts remain. Empty input stays silent; Back and valid submission retain their semantic sound triggers. This is
 an independently authored robustness policy; original invalid-name presentation has not been established.
+
+## Optional garage data on a different installation
+
+**[ours]** Replaying a career saved with additional parts on a clean installation exposed a missing spoiler
+in the optional garage extension. The road scene logged an unavailable extension and used the native selection.
+The menu stopped before assembling the car or loading the room. They now use one recovery rule, covered by the
+installed preview test with a valid native body kit and an unavailable spoiler. This is a compatibility policy
+for the remake's own extension. It makes no claim about how the original game interprets these files.

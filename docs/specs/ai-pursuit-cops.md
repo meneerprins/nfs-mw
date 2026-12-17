@@ -19,7 +19,7 @@ Everything here is **[decomp]** unless tagged. Times are seconds, distances metr
 
 ## 1. The cop manager
 
-A singleton activity, ticked at 0.5 of the sim rate with the real elapsed time. Each run, in this order:
+A singleton activity, ticked at 0.5 of the sim rate with twice the current simulation delta. Each run, in this order:
 
 1. decrement the **lockout timer** (also on non-main ticks);
 2. clear the "cop that wants a pursuit" slot;
@@ -293,8 +293,8 @@ the collapse starts or the player is out of sight. Details: [ai-pursuit-formatio
 
 ## 7. Roadblock requests (interface only)
 
-`RequestRoadBlock` runs every manager run: refused if busted, bailed, a roadblock exists or the roadblock timer is above 0;
-requires pursuit time over `MinimumSupportDelay`; sets the timer to 8 to 12 s; rolls `roadblockprobability` (player in
+`RequestRoadBlock` runs on manager passes without a latch. A bust, a bail, an existing roadblock or a nonnegative timer blocks it.
+Once `MinimumSupportDelay` has passed, it sets the timer to 8 to 12 s and rolls `roadblockprobability` (player in
 sight) or the search-mode probability `SearchModeRoadblockChance x (radius - d) / radius` (player out of sight) and, on
 success, arms a request: the next call that passes the timer (8 to 12 s later) returns `4`, which the manager latches until a
 roadblock was built (failure keeps retrying each run). Build parameters (distance 250 m ahead on the cop path, road width test, cars needed
@@ -364,11 +364,12 @@ Written after the code, to say what exists and what is approximated. Evidence ta
   unit (a forced or scripted start) places its first cop at once, and that cop's join starts the opening interval
   **[ours]**: the original always has an initiating unit, so this stands in for it. A patrol joins by its own sighting
   (`pursuit/patrol_join.rs`): the chase begins with the first patrol, in car order, that saw the player at its last sight
-  test, and on each manager run (each simulation step in the rewrite) the next patrol that sees the player joins,
+  test, and on each manager run (every second simulation tick) the next patrol that sees the player joins,
   in the opening and later in the chase alike. A patrol that does not see the player stays a patrol however near it is.
   The wave is not
-  scaled to the active-car limit; support cars are left out of the wave's car count. The quarter-second pursuit task step
-  of the original's timer is not modelled.
+  scaled to the active-car limit. Support cars are left out of the wave's car count.
+  The [dispatch clocks](ai-pursuit-reinforcement-lifecycle.md#dispatch-clocks) separate
+  placement opportunities from the four-tick countdown.
 - 911 dispatch is in ([ai-pursuit-heat](ai-pursuit-heat.md) section 5.3).
 - The forced start (`ai/pursuit/opening.rs`): a chase that starts with no unit places its first cop by the
   `SpawnPursuitCar` rule above, 80 m ahead facing the player after the F5 bounty jump. The steal of an off-screen cop when

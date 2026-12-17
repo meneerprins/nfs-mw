@@ -210,7 +210,7 @@ A message queued while the test is false waits (there is no timeout). **[exe]**
 1. the global game state is 6 (in game, not front end) and a few disabling globals are zero;
 2. the race-status object exists and its state is 0 (free roam, not racing);
 3. the front end may open an overlay (the test also refuses when the photo-mode screen or a fade screen is up);
-4. the speech event `cellcall` (204) is not queued or playing;
+4. the speech channel has no current `cellcall` (204) request. A pending request alone does not block delivery;
 5. the player's car exists, is not wrecked or loading, and a last interface check on the car returns zero (it
    reads as "no pursuit"; the exact name of those calls is **[unconfirmed]**).
 
@@ -221,8 +221,11 @@ branch). The list a player sees at a safe house is the same screen opened from t
 
 Opening the inbox over gameplay pushes a request that pauses the game, sets the audio flag `eSNDPAUSE_SMS_MESSAGE`
 through the screen messages `SMSMesPause` / `SMSMesUnPause`, and hides the autosave overlay's "incoming" widget
-(`HIDE_INCOMING` / `SHOW_INCOMING`). There is no HUD "new message" icon in the gameplay HUD; the only indicators are
-inside the inbox (section 4.2). **[exe]** (no other reference to the icon names was found)
+(`HIDE_INCOMING` / `SHOW_INCOMING`). A delivered batch also requests the phone logo on the engage HUD. On the
+next HUD update it takes the place of the usual engage indicator for six seconds and plays common cue 19 on
+entrance. This is separate from the unread icons in the inbox (section 4.2). **[exe]**
+The remake requests the sound once on delivery. The temporary logo and its restoration over an active zone
+remain unimplemented. **[ours]**
 
 ## 4. The inbox screens
 

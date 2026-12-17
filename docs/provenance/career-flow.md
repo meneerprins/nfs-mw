@@ -201,3 +201,42 @@ prompt and enables input in the installed package.
 script started 5.011 seconds after package load, and Accept switched to the movie. Earlier owner reference
 imagery identifies the tip as Engage Mechanic. The capture's later audio and package events continued after the
 video stopped providing fresh samples, so the package trace supplies the timing.
+
+### Safe house sale
+
+PC 1.3, Car Select message handler. At `0x007C217D` the PAD_BUTTON5 branch leads to
+the sale checks, followed at `0x007C234A` by halving the cost and formatting the offer
+with language label `0xB4A40135`. The button itself is CS_SELL_CAR. The confirmation path
+removes the car and refreshes the list (`0x007C1F89`). See career-car-lot section 4.
+
+Two PC 1.3 runs with independent copies of the same late-game profile, measured from settled front-end
+object text. Key 1 opened the offer for row 1 of 11. Cancel retained row 1 of 11. In a separate run,
+moving right once and pressing 1 showed an offer of 18,000. Confirming removed row 2 and selected
+row 1 of 10 with the original first car's bounty. This checks one replacement case only.
+
+### Rival events and reward cards
+
+The PC rival screen initializer selects a layout for two through five events, fills each leg by
+index and sends the corresponding crossout message for a win. The row binder uses the event's
+mode icon, mode name, track label and rival time. The marker initializer scans six pending rewards
+in four passes, then shuffles the first three. Its category table groups kinds 17�21, 13�16,
+8�12 and 1�7 respectively. The display routine switches the category icon, name and help to the
+specific reward on reveal, formats the remaining count and uses the prior rank for the background.
+The installed overview has a square and a PC key object next to the challenge title. The remake
+uses the current binding in that position. Evidence comes from the PC routines and installed
+screen and language packages. See [the sequence](../specs/story-flow-2.md#46-the-blacklist-sequence).
+
+### Imported garage and marker selection
+
+The installed marker package positions an inner bracket group relative to its container.
+Both layers can move independently. The host places the container at the selected card
+and neutralizes the inner offset. The observed save contained a flag-8 entry with the
+rival preset handle, a customization record with that preset identity, and no career index.
+See career-save sections 4.1 and 4.2 for the record layout. The independent owned copy
+and duplicate guard are the remake's policy for retaining the original bonus entry.
+
+The PC customization layout allows a preset identity alongside a complete part
+list. In the installed tables, one rival's spoiler does not have a usable
+attachment and another rival's windshield decal has no available position.
+Assembly tests exercise the fourteen claimable rival records against the
+installed geometry and the same catalog used for the shop. See garage-records.

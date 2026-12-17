@@ -122,7 +122,10 @@ player's arrow (57). Line widths are in HUD units times the HUD scale, the same 
   the player is at the route's alpha and the stretch already driven this lap at half of it; without the player's
   place on the route (no `race_info.remaining_m`) the whole lap is bright. Centered and Expanded both draw it.
 - **Race:** the next gate (`race_info.next_gate`) as a nav ring held inside the ellipse's edge when out of view; the
-  checkpoint, speed-trap and racer blips as dots.
+  checkpoint and racer blips use the package icons or fall back to dots. A speed-trap race
+  replaces the nav ring with the nearest eight remaining camera icons. Use the package's
+  race and free-roam camera variants and pin them to the ellipse with the minimap fade
+  measured along each ray (`hud-minimap.md` section 7).
 - **Places:** the discovered `HudState::markers`: race starts (accent diamond), safe houses (success square), shops
   and car lots (text dot). The route's end is a nav diamond, held in view like the next gate.
 - **Police**, by the fair-knowledge rules, from `HudState::police_intel` only (the cop blips are never read): sighted

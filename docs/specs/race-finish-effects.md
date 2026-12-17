@@ -53,8 +53,10 @@ own artwork.
 The backdrop is chosen by the race: its text field `0x038A3B53` (name unknown) names the texture, and the screen swaps the
 picture's texture for it when it opens. The four textures are `PHOTOFINISH_SPRINT` (gravel and leaves; 196 races),
 `PHOTOFINISH_DRAG` (cracked yellow paint; 12), `PHOTOFINISH_TOOBOOTH` (69; the texture the package ships) and
-`PHOTOFINISH_RIVAL` (the screen takes it, in place of the race's own name, when the game's race kind is 2 and a test
-on the race holds; the test was not read, so no photo here takes it **[unconfirmed]**). A race that names a texture the pack lacks (7 races
+`PHOTOFINISH_RIVAL`. A career boss event takes the rival picture regardless of the race discipline.
+The text group follows the picture. The tollbooth frame takes TOLL_BOOTH_GROUP, the rival frame takes
+RIVAL_GROUP and both sprint and drag frames take SPRINT_GROUP. Their title and results lines have different
+authored rotations. The cash line is hidden for Quick Race and zero prizes. **[decomp]** A race that names a texture the pack lacks (7 races
 name `PhotoFinish_Sprint.tga`) takes the kind's own in the rewrite; what the original draws there is **[unconfirmed]**.
 
 **Rewrite.** `PhotoReport::picture` carries the backdrop (`viewer::photo_picture`: the race's name when the pack has it,

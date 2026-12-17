@@ -262,6 +262,11 @@ The front end starts the stepper (first call, counter -1 to 0) when the request 
 set, the bio sets a counter of -1 to 4 and steps: step 5 plays `blacklist_15`, step 6 (stage 15) sets "opening seen"
 and opens the reputation overview (F-18).
 
+**[ours]** The runtime requests step 0 after the winning outro of the last linked race, before
+free-roam autosave. Carry the defeated rank into this read-only result screen. The bio and movie use
+the newly entered stage. This compensates for applying stage advance immediately at the race result.
+The exact request timing still needs a matched live capture.
+
 ### 4.7 The bin advance (rewrite rule) **[unconfirmed]**
 
 No script or native path was found that moves `CurrentBin` from N to N-1 (CB 5.3, CS 5). The rewrite uses:
@@ -420,3 +425,34 @@ is the one to build.
 | C-12 | Arrival order | CF 7.3 puts the autosave after the region screen. CSH 5.3 (corrected) puts it at step 3, before the bio. | Follow CSH 5.3 (section 4.6). |
 | C-13 | Loss path | CSE 1.2: a loss shows "the losing screen through raceover". CSE 1.1: `raceover` goes to postrace. | Settled (F-08): a loss stays in `raceover`; CSE 1.2 is right for offline play. |
 | C-14 | Barrier distance | CSE 4: the door call and the GPS happen when the car is within 500 m of `barrier_area`. Lua `notifysimtick`: the block runs when the distance is more than 500 m (the comparison operand order was read from the bytecode). | Follow the Lua until a reader checks the comparison in Ghidra. |
+
+### Rival screen contents
+
+The challenge shows the ordered boss events of the selected rank with the mode and track for
+each leg. A won leg receives its strike. The result uses the defeated rank. The six reward
+slots show bonus, visual, parts and performance categories in that order, shuffling the first
+three. The player can uncover two. The next bio uses the newly reached rank.
+See [PC screen evidence](../provenance/career-flow.md#rival-events-and-reward-cards).
+
+### Pink slips and existing presets
+
+A stable may already include every rival as an unlockable bonus preset (see career-car-lot
+section 6). Only a career-owned record counts as having won that car. When the source preset
+is present, create an independent career car and copy its customization into a free record.
+Keep the preset identity at byte 400 and the new customization index at byte 404. The source
+remains available to Quick Race. A repeated award must not create another owned copy.
+The remake keeps using the preset name hash directly when there is no template in the save.
+
+In the remake, a failed garage allocation, duplicate or full marker inventory removes
+the unavailable offer without spending a pick. Continue remains available when the
+remaining cards are exhausted. The original failure behavior is unconfirmed.
+
+### Final pursuit car award
+
+When the special setup applies and career flag 20 is clear, resolve the named BMW preset through the installed
+ride table, including its car type and performance package. Place that car at the rolling start. In career mode
+award the preset through the same owned-slot path as a rival reward. Select the resulting handle, store the
+preset equipment and set flag 20. A bonus template has a different identity from its garage copy. No money changes
+hands. A saved career with that flag already set keeps its chosen car on another run, even if the award was sold.
+Standalone play cannot change the career. Failed loads and refused garage entries must leave the flag clear.
+See [the race path notes](../provenance/race-play-path-parity.md).

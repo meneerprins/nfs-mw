@@ -23,28 +23,32 @@ The lookup's exact bytes are reviewed in the media fingerprint allowlist.
 The crate retains both license texts. New integration changes are:
 
 - Original marker +Z maps to the reference flame's +Y; dimensions suit car exhausts.
-- NOS keeps a blue root, then transitions through white to a warm yellow tail.
-  The gradient is applied inside the volume, before integration. Shift and
-  lift-off bursts retain the reference lookup's original warm colour.
-- Advected tip bending, pressure-driven length changes and brightness flicker
-  use the reference simplex noise. Each new NOS activation changes the stable
-  flow seed; holding NOS does not reseed it every frame. The root stays attached
-  while the outer flame changes shape. Geometry bounds include room for the tip.
-- NOS narrows at the nozzle and expands into a longer, denser turbulent body.
-  A compressed reference height lookup preserves the outer flame instead of
-  eroding it into a short pointed cone. Flow accelerates with vehicle speed;
-  activation and release timing remain independent of that visual flow rate.
-- NOS integrates emission with Beer-Lambert attenuation inside the volume.
-  Overlapping hot samples no longer add without bound in a rear view. The bright
-  white region is confined to the core; the reference lookup retains warm,
-  irregular outer edges. Backfire retains the original additive integration.
+- A white spindle is surrounded by a thin cyan reaction front and
+  honey-coloured filaments. Separate shift and lift-off flashes keep their own palette.
+  Ignition and release displace a short, expanding pocket of gas. The pocket
+  rolls downstream, lifts and breaks up, then fades even when NOS stays on.
+  A short tap cannot stack a second pocket over the first. The sampled radial lookup supplies emission density.
+  The more diffuse outer gas contributes light around the dense jet.
+- A common downstream coordinate transports the large eddies, shear and fine
+  detail. The nozzle stays fixed. Slow variations in pressure affect the whole
+  jet. Small fluctuations travel with the gas. Each ignition changes the seed.
+- The cosmetic load estimate combines throttle, rpm relative to idle and redline,
+  positive boost and gear changes. NOS pressure follows load, rising quickly
+  and decaying after release. A short memory of the previous load sets the size
+  of an existing shift or lift-off flash even after the throttle closes.
+  Boost alone never starts a flame. Garage previews use nominal full load.
+- Integrate the emitted light and attenuation together across each ray segment
+  to avoid overexposing the core on end-on views.
 - Actual NOS-burning and existing backfire events control activation. Exponential
   response uses simulation seconds, independent of render frame rate.
 - The unit box is intersected analytically; 24–64 integration samples cover only the
   visible interval. Completed reverse-Z scene depth clips every ray, including
   opaque surfaces inside the box. The camera can be inside the volume. Samples
   outside the height or conservative turbulent-radius bounds skip noise evaluation.
-- Additive emission is independent of opacity. Fog attenuates distant emission.
+- Bright scenery transmits through the gas according to its optical depth,
+  with coverage capped by the visible emission. This preserves the flame colour
+  over sunlit asphalt without dimming the world when brightness is zero.
+  Fog attenuates both terms. The pass preserves destination alpha.
   Separate per-view inverse matrices prevent mirror/capture camera contamination.
 - The flame body follows its exhaust marker. It does not leave sparse world-space
   particle samples behind a fast car. The original sprite simulation remains
@@ -55,18 +59,35 @@ revision `347d21543c58554f452fb8b4c9d4efa302fececf`, was evaluated for its layer
 rocket plume and deterministic comparison workflow. No code or assets were copied.
 The rocket plume was not selected as the car flame's visual target.
 
+## Heat, reflections and combustion
+
+- Capture a small region of the rendered scene before drawing the jets. Shift
+  the scenery behind the hot gas along moving eddies. Reject foreground
+  samples and let distortion outlive the luminous part of the gas. Use the
+  same region for local brightness adaptation. Unsupported targets retain
+  depth-clipped flames without refraction.
+- A brief pressure surge at ignition gives way to independent, continuous
+  outlet pulses. Gas disperses faster in crosswinds. Existing high-load shifts
+  and pops can shed a few cooling, gravity-affected particles.
+- The near-field lights aim back toward the outlet collars as well as down
+  the road. They use the renderer's material response for paint, reflective
+  metal and wet roads.
+
 ## Scope and checks
 
 F6 > Appearance > Exhaust exposes Default, Compact and Aggressive starting points,
 root/tail tints, length, width, brightness, density and motion controls. Edited
-values show Custom. Default uses root RGB 80/160/255 and tail RGB 212/175/140.
-All eight controls use release-relative percentages, defaulting to 100% in the
-centre of a 0–200% range. Their approved authoring baselines are length 64,
+values show Custom. Default uses root RGB 90/200/255 and tail RGB 247/228/172.
+Either previous exact default pair in legacy car presets follows the new default
+on load. Other saved colours are kept.
+The eight controls use release-relative percentages from 0 to 200.
+Default length is 130%, brightness 135%, flow 118%, turbulence 97% and
+motion response 115%. Width, density and curl start at 100%. Their approved authoring baselines are length 64,
 width 62, brightness 150, density 137, flow 155, turbulence 45, upward curl 27
 and motion response 200 in the earlier experimental scale. Resolution to those
 units happens only when producing the effect. Settings store the new relative
 percentages. Earlier experimental exhaust settings must be cleared rather than
-interpreted as relative values. Reset exhaust restores all controls to 100% and
+interpreted as relative values. Reset exhaust restores the default percentages and
 the baseline colours. Zero length, width, brightness or density hides the plume.
 Changes use the garage's live appearance transaction without
 respawning the car. Shape and motion use a shared `[exhaust_style]` settings
@@ -88,7 +109,7 @@ jet direction. Sharp turns increase that lag; it responds promptly and settles
 more gradually. Turn/bump displacement is capped at 55% of flame length, with
 the combined bend capped at 65%. The nozzle remains fixed. Proxy bounds grow
 without enlarging the visible flame.
-Speed adds a smooth length stretch capped at 20% and reduces upward lift.
+Speed adds a smooth length stretch capped at 12% and reduces upward lift.
 Side exits retain their original pipe direction at the root. Speed-dependent
 airflow perpendicular to each jet sweeps the outer plume rearward. Heat rise
 and this airflow share the same curve, rather than applying separate bend profiles.
@@ -110,14 +131,24 @@ and one-sided barrier backs. This is a local plane approximation, not a fluid so
 or multi-surface collision simulation; it depends on resident collision accuracy.
 A small flickering additive glow projects onto the contacted surface through a
 5x5 collision-sampled grid. Missing samples do not form triangles, reducing glow
-across edges and gaps. The patch follows the flame palette and proximity. This
-approximates light spill; it does not illuminate material properties, cast shadows,
-leave scorch marks or require hardware ray tracing. Scene depth still occludes it.
+across edges and gaps. The patch follows the flame palette and proximity. For a detached pocket, five
+rays trace from the pipe to the far face of the gas volume instead. A hit clips
+the gas without adding another surface patch.
+For unobstructed jets, two spare light slots can illuminate the road. If
+available, up to two more light the pipe rims and lower bodywork. Separated
+outlets take priority over adjacent tips. The transient cloud spends no light
+slots. These short-range lights follow the visible volume's position, size,
+palette and pressure. They spend no shadow slots and yield to existing lights.
 
-This is an appearance experiment, not a physical combustion simulation. It adds
-no new power, exhaust events, smoke, sparks, dynamic lights or heat distortion.
-Existing rain distortion is unchanged. Bloom is not required to construct the
-flame and its settings are not overridden by selecting this appearance.
+No engine power, fuel, sound triggers, bloom settings or rain effects change.
+The refraction pass uses a cropped colour copy and reverse-Z depth. Its
+offset is capped at four internal pixels. The effect fades with distance
+and disappears with zero turbulence. A driven shift or lift-off pop with
+sufficient recent load can shed a staggered spray of 8–12 embers on a shift
+or 5–8 on a lift. The jet spreads them through air moving in the car's wake.
+They cool under drag and gravity, and continue after the flash has died or
+nitrous has been reapplied. At most three sprays can coexist. Setting Backfire variation
+to zero disables embers. Stationary garage preview buttons never trigger them.
 
 ## Transient backfire appearance
 
@@ -127,14 +158,18 @@ unchanged; the original sprite path retains its original timing. Enhanced flashe
 have a fast attack, expansion, turbulent breakup and decay. Shift flashes are
 larger and longer than individual lift-off pops. Variation is seeded once per
 event and pipe, never regenerated per frame. At most three flashes overlap per
-pipe, and no extra crackles, smoke or sparks are invented. Held NOS suppresses
-new bursts. Existing NOS appearance and its release-relative baseline are unchanged.
+pipe. Held NOS suppresses new bursts. Displaced gas keeps a cool tint at
+ignition and becomes a translucent grey as it mixes with surrounding air.
+Its colour and opacity respond separately to the brightness behind it.
+The hot jet itself keeps the configured root and tail colours.
 
 The same licensed lookup and noise render each flash, with a warm luminous core,
 orange edges and a small cooler root. Airflow and turn lag affect the short outer
 plume; buoyant rise is weaker than for sustained NOS. Wall clipping and surface
 glow are reused. Physical and presentation clocks keep separate event timelines
-so Speedbreaker can show smooth, slowed flashes without advancing them twice.
+so Speedbreaker can show smooth, slowed flashes. A new burst enters the render
+timeline at its actual physics age. A shift or pop on the last tick of a long
+frame therefore gets its first sample without being aged by the entire frame.
 
 F6 > Appearance > Backfire supplies independent root/tail colours, size,
 brightness, duration and variation (100% defaults), plus one-shot shift and pop
@@ -149,7 +184,12 @@ checks visibility and opaque depth clipping. The ignored installed-game check
 `installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames`
 engages NOS through the real driving input and captures matched original/enhanced
 rear and side views of an upgraded M3 GTR. `NFSMW_EFFECTS_CAPTURE_DIR` optionally
-receives captures; `NFSMW_EXHAUST_SEQUENCE` adds a fixed-camera animated sequence.
+receives captures. `NFSMW_EXHAUST_SEQUENCE` adds a fixed-camera hold, shift and
+release. `NFSMW_EXHAUST_DRIVE_SEQUENCE` adds a chase run. `NFSMW_EXHAUST_4K`
+overrides the capture resolution to 3840x2160. `NFSMW_EXHAUST_DEFAULTS` uses
+factory exhaust sliders. `NFSMW_EXHAUST_WET` forces the wet road for static views. Use `NFSMW_EXHAUST_CAR` for a
+specific installed car folder and `NFSMW_EXHAUST_KIT` for a zero-based index
+into its non-stock body kits sorted by label.
 `NFSMW_EFFECTS_MODS_DIR` optionally opens the install through the normal mod loader
 and applies the selected profile's graphics, paint, sky, detail and world settings
 at 1920x1080. Set `BLACKBOX_PROFILE_DIR` to an isolated profile for comparisons;

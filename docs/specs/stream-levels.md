@@ -1,0 +1,76 @@
+# Levels of the streamed sounds
+
+Songs, pursuit music, radio speech, cut-scene audio and the moment recordings play outside the AEMS voices. The game
+still takes their levels from the dynamic mixer ([dynamic-mixer.md](dynamic-mixer.md)), so a cue and a song meet at the
+balance the map authors. Playing a stream at full level buries every cue and world effect.
+
+## 1. Authored levels **[exe] [install]**
+
+Object 1 of state 1 holds the music, object 1 of state 0 the speech, object 5 of state 0 the cut-scene stream. With
+every volume option at full and nothing else happening:
+
+| Stream | Output | Authored | Plays at |
+|---|---|---|---|
+| Song in the menus | music 0 | -11.33 dB | 27 % |
+| Song in a game | music 1 | -5.99 dB | 50 % |
+| Pursuit music | music 3 | -1.00 dB | 88 % |
+| Speech, dispatcher (voice 2) | speech 10 | -2.00 dB | 79/127 |
+| Speech, voice 1 | speech 11 | -5.77 dB | 51/127 |
+| Speech, voices 3 to 8 | speech 3 to 8 | -5.77 dB, voice 5 -7.99 dB | 51/127, 39/127 |
+| Phone calls and unnamed voices | speech 14 | -5.77 dB | 51/127 |
+| Cut scene before a race | cut scene 1 | -6.00 dB | 81/127 |
+| Cut scene of an arrest | cut scene 2 | -5.44 dB | 86/127 |
+
+Music outputs 4 and 5 hold the menu and the game ambience, which the rewrite does not play.
+
+Each kind converts its 15-bit output its own way:
+
+- Music: whole percent, `(q * 100) >> 15`, of the stream's level.
+- Speech: the same percent, used as a 7-bit voice level (`percent / 127`). A full line is therefore 2 dB under full.
+  The scheduled phone call with bucket mask 2 and line mask 64 (call 95)
+  doubles its 15-bit level, capped at 32767, before percentage conversion.
+  Apply the same selector to a replay of the call.
+- Cut scenes and moments: `q >> 8` limited to 100 and read as a percentage, then `percent * 127 / 100` as a 7-bit voice
+  level. An output of about -2 dB or more plays at full. Reading `q >> 8` as `n / 127` is 2 dB too quiet.
+
+## 2. What moves them **[install]**
+
+| Cause | Music | Other |
+|---|---|---|
+| A line of the police radio sounds | -5.55 dB times the event's `Clarity` / 10 | |
+| A phone call sounds | -8.22 dB, over about a second | cut scenes -6.44 dB |
+| A pursuit breaker's own recording starts (`pursuit_breaker_moments`) | -18.0 dB for about a second, back over 3 s | |
+
+The envelopes are the map's. "Sounds" is the busy test of the speech channel, which includes the silence an event
+enforces after its line.
+
+## 3. Channels on stereo output **[exe]**
+
+- A mono voice straight ahead gets the square root of one half on each side. This holds for the engine synthesiser and
+  for a mono speech line as it does for an effect.
+- A stereo recording has its channels at 90 degrees left and right: each plays in full on its side.
+- A six-channel recording (the cut-scene takes) is in the order left, centre, right, left rear, right rear, bass. Left and
+  left rear play in full on the left, right and right rear on the right, centre and bass at the square root of one half
+  on both. Four channels are two stereo pairs.
+
+## 4. This rewrite
+
+`crates/nfsmw/src/audio/stream_levels.rs` evaluates both states once a frame. The songs and the pursuit music each have a
+track inside the music group, so the music option, the low-pass of the Speedbreaker and a movie's sound in the same group
+are unaffected. The options stay on the groups: the mixer's own option inputs are left at full. The jukebox preview uses
+the level of the menus. Without a readable map every stream plays at full level.
+
+## 5. Shared vehicle and speech levels
+
+The installed map routes global events 1 (speech), 10 (speech effects), 14 (phone),
+15 (phone effects) and 33 (pursuit breaker) to different combinations of outputs.
+Use the same envelope positions and gains for the active player cars, rival engines,
+ambient vehicles, sirens and rotor when their own maps consume these events.
+A voice entering part-way through a line inherits its current attenuation. Each map
+decides which events actually affect its channels. **[ours]** The vehicle updates
+receive the latest complete stream frame, before the next stream evaluation.
+
+Still open are menu and game ambience, some state fades, the jump camera's and the visual pulse's
+reductions of the music, the panning and distance of
+speech, and the low-pass of a line. A positioned six-channel recording would be folded before it is panned; the game pans
+each channel. A PC energy meter confirmed audible menu cues and quiet gameplay pauses. Individual sources have not been compared by ear.

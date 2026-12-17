@@ -47,3 +47,20 @@ guards later extension recall after native parts change outside the remake.
 Validation: synthetic byte round trips, field offsets, invalid record indices,
 and preservation of neighboring records. Matched original-game save editing
 and runtime comparison remain separate checks.
+
+A career record can refer to another install's part indices. When an indexed part is missing
+or belongs to another vehicle or slot, use the stock choice for that slot in memory. Loading
+does not rewrite the record. A newly allocated slot starts with absent part indices and
+default performance and tuning, including when a previously sold car occupied it.
+
+### Owned preset cars
+
+An awarded car can have both a preset identity and a populated customization
+record. The identity still determines which car was won. The saved part choices
+determine how it is assembled in the safe house, the shop and on the road.
+Resolve a preset with no native parts from the matching installed car type once
+per read. A populated record, including one edited back to stock, takes priority.
+Do not pass a custom selection and a preset as two assembly modes at once.
+Ignore a part whose attachment is missing or a decal that has no position on
+the selected body when restoring a car. Validate new purchases as usual.
+These are compatibility rules for the remake.
