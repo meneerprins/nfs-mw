@@ -121,44 +121,20 @@ pub(in crate::car) fn compose(
     Ok(layer)
 }
 
-/// The body skin of `layer` (B G R A) over paint `rgb`: the layer blended by its alpha over the paint, opaque.
-pub(super) fn painted(layer: &Texture, rgb: [u8; 3]) -> Texture {
-    let bgr = [rgb[2], rgb[1], rgb[0]];
+/// The body skin of `layer` (B G R A) over paint `rgb`, as R G B A: the layer blended by its alpha over the paint. The
+/// skin is opaque, or with `coverage` keeps the layer's alpha beside the blended colour.
+pub(super) fn painted(layer: &Texture, rgb: [u8; 3], coverage: bool) -> Vec<u8> {
     let mut data = vec![0u8; layer.data.len()];
     in_bands(&mut data, 4, band_count(layer.data.len() / 4), |first, band| {
         let source = &layer.data[first * 4..];
         for (p, s) in band.as_chunks_mut::<4>().0.iter_mut().zip(source.as_chunks::<4>().0) {
             let a = u32::from(s[3]);
-            for (i, c) in bgr.into_iter().enumerate() {
-                p[i] = ((u32::from(s[i]) * a + u32::from(c) * (255 - a) + 127) / 255) as u8;
-            }
-            p[3] = 255;
+            let over = |s: u8, c: u8| ((u32::from(s) * a + u32::from(c) * (255 - a) + 127) / 255) as u8;
+            let alpha = if coverage { s[3] } else { 255 };
+            *p = [over(s[2], rgb[0]), over(s[1], rgb[1]), over(s[0], rgb[2]), alpha];
         }
     });
-    Texture { data, ..texture_header(layer) }
-}
-
-/// A copy of `skin` with the alpha of `layer`, a texture of the same size (B G R A both).
-pub(super) fn with_alpha_of(skin: &Texture, layer: &Texture) -> Texture {
-    let mut data = vec![0u8; skin.data.len()];
-    in_bands(&mut data, 4, band_count(skin.data.len() / 4), |first, band| {
-        let (skin, layer) = (&skin.data[first * 4..], &layer.data[first * 4..]);
-        let pixels = band.as_chunks_mut::<4>().0.iter_mut().zip(skin.as_chunks::<4>().0).zip(layer.as_chunks::<4>().0);
-        for ((p, s), l) in pixels {
-            *p = [s[0], s[1], s[2], l[3]];
-        }
-    });
-    Texture { data, ..texture_header(skin) }
-}
-
-/// A copy of `t`. The pixels of a big texture are copied in bands on several threads: a 4K layer is 64 MB, and copying
-/// it into fresh memory on one thread takes longer than blending it.
-pub(super) fn copy(t: &Texture) -> Texture {
-    let mut data = vec![0u8; t.data.len()];
-    in_bands(&mut data, 4, band_count(t.data.len() / 4), |first, band| {
-        band.copy_from_slice(&t.data[first * 4..first * 4 + band.len()]);
-    });
-    Texture { data, ..texture_header(t) }
+    data
 }
 
 /// `t` without its pixels and palette.

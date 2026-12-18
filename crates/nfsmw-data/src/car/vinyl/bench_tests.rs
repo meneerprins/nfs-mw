@@ -9,7 +9,7 @@ use game_install::GameDir;
 use super::super::customization::{Catalog, Category, Inventory, Selection};
 use super::super::{CarModel, CarTables, LoadOptions, PreviewCache, load_customized, load_customized_driving};
 use super::compose::tests::reference_compose;
-use super::{LAYER, names};
+use super::names;
 
 fn installed() -> Option<(GameDir, String)> {
     let mut dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR")?).ok()?;
@@ -85,15 +85,12 @@ fn installed_garage_preview_timing() {
             };
             let shown_ms = ms(start);
             let driving = driving.unwrap();
-            let layer = driving.textures.get(&bstring_hash(LAYER)).map(|t| t.width);
-            // The renderer uploads a painted skin decoded to RGBA (`blackbox_scene::upload_texture`).
+            let layer = driving.vinyl.as_ref().map(|t| t.width);
+            // The renderer uploads the painted skin.
             if step == 0 {
-                let skins: Vec<_> = driving.textures.values().filter(|t| t.name.ends_with("_SKIN1")).collect();
                 let start = Instant::now();
-                for skin in &skins {
-                    let _ = blackbox_tpk::decode_rgba8(skin);
-                }
-                println!("upload decode of {} skins: {:.1} ms", skins.len(), ms(start));
+                let skin = driving.vinyl_skin(false);
+                println!("painting the {:?} px skin: {:.1} ms", skin.map(|skin| skin.width), ms(start));
             }
             drop(shown.unwrap());
             println!("step {step}: driving {driving_ms:.1} ms, showroom {shown_ms:.1} ms, vinyl width {layer:?}");
@@ -117,6 +114,7 @@ fn same_textures(a: &CarModel, b: &CarModel, what: &str) {
     for (hash, texture) in &a.textures {
         assert!(b.textures.get(hash) == Some(texture), "{what}: {} differs", texture.name);
     }
+    assert!(a.vinyl == b.vinyl, "{what}: the vinyl differs");
 }
 
 /// The rebuild through a session cache, hit or missed, equals the rebuild without one; and the vinyl layer of the biggest
@@ -159,7 +157,7 @@ fn installed_cached_vinyl_rebuilds_equal_the_uncached_ones() {
             })
         });
         let reference = reference_compose(pick(wanted[0]), pick(wanted[1]), remap, colors);
-        assert_eq!(hit.textures[&bstring_hash(LAYER)].data, reference, "{name} ({width} px)");
+        assert_eq!(hit.vinyl.as_ref().unwrap().data, reference, "{name} ({width} px)");
         println!("{name}: {width} px, remap {remap}: equal");
         selection.parts[Category::Spoiler as usize] = None;
     }

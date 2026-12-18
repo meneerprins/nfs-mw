@@ -147,8 +147,7 @@ fn installed_pink_slip_models_assemble_in_the_safehouse_and_on_the_road() {
         let drive = nfsmw_data::car::load_customized_driving(&dir, folder, &options, &selection.parts).unwrap();
         assert!(drive.placements.iter().any(|part| part.slot == slot::BODY), "{name} driving body");
         if rank == 15 {
-            let vinyl = blackbox_hash::bstring_hash("__GARAGE_VINYL");
-            assert!(car.textures.contains_key(&vinyl) && drive.textures.contains_key(&vinyl));
+            assert!(car.vinyl.is_some() && drive.vinyl.is_some());
             assert!(selection.parts.parts[Category::Body as usize].is_some());
             // Imported aliases keep the original preset as a bonus entry. An owned
             // copy has its own numeric handle and a complete list of native indices.
@@ -164,7 +163,7 @@ fn installed_pink_slip_models_assemble_in_the_safehouse_and_on_the_road() {
             copy.record = Some(CarRecordRef { handle: 82, customization: Some(native), ..record });
             let (owned, _) = load(&dir, &Look::SafeHouse(copy)).unwrap().unwrap();
             assert_eq!(owned.name, "GTI");
-            assert!(owned.textures.contains_key(&vinyl));
+            assert!(owned.vinyl.is_some());
             assert_eq!(owned.placements.len(), car.placements.len());
         }
     }

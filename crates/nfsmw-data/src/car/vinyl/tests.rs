@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use blackbox_tpk::{PackForm, TextureSource, WriteOptions, mip_level_size, write_tpk_with};
+use blackbox_tpk::{PackForm, PixelFormat, TextureSource, WriteOptions, mip_level_size, write_tpk_with};
 
 use super::*;
 

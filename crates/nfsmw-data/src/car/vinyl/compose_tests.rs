@@ -58,15 +58,18 @@ pub(in crate::car::vinyl) fn reference_compose(
     rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()
 }
 
-/// The repaint as it was written before it ran in bands.
-fn reference_painted(layer: &Texture, rgb: [u8; 3]) -> Vec<u8> {
+/// The repaint as it was written before it ran in bands, then decoded for the upload: R G B A.
+fn reference_painted(layer: &Texture, rgb: [u8; 3], coverage: bool) -> Vec<u8> {
     let mut data = layer.data.clone();
     for p in data.as_chunks_mut::<4>().0 {
         let a = u32::from(p[3]);
         for (i, c) in rgb.into_iter().rev().enumerate() {
             p[i] = ((u32::from(p[i]) * a + u32::from(c) * (255 - a) + 127) / 255) as u8;
         }
-        p[3] = 255;
+        p.swap(0, 2);
+        if !coverage {
+            p[3] = 255;
+        }
     }
     data
 }
@@ -121,7 +124,9 @@ fn the_banded_layer_and_skin_equal_the_single_pass_ones() {
             assert_eq!((layer.width, layer.height, layer.format), (size, size, PixelFormat::Argb8888));
             assert_eq!(layer.alpha_usage, AlphaUsage::None);
             for rgb in [[10, 80, 200], [0, 0, 0], [255, 255, 255]] {
-                assert_eq!(painted(&layer, rgb).data, reference_painted(&layer, rgb));
+                for coverage in [false, true] {
+                    assert_eq!(painted(&layer, rgb, coverage), reference_painted(&layer, rgb, coverage));
+                }
             }
         }
     }
@@ -137,25 +142,4 @@ fn a_mismatched_or_unsupported_vinyl_is_refused() {
     assert!(compose(&bitmap, &mask, 4, COLORS, template.clone()).is_err());
     let unknown = texture(PixelFormat::Other(9), 8, 8, 5);
     assert!(compose(&unknown, &mask, 0, COLORS, template).is_err());
-}
-
-#[test]
-fn a_banded_copy_equals_a_clone() {
-    for (format, size) in [(PixelFormat::Argb8888, 512), (PixelFormat::P8, 16), (PixelFormat::Dxt1, 4)] {
-        let mut t = texture(format, size, size, 21);
-        t.flags = 2;
-        t.alpha_blend = 1;
-        assert_eq!(copy(&t), t, "{format:?}");
-    }
-}
-
-#[test]
-fn the_coated_skin_takes_the_layer_alpha_and_keeps_the_rest() {
-    let skin = texture(PixelFormat::Argb8888, 512, 512, 31);
-    let layer = texture(PixelFormat::Argb8888, 512, 512, 32);
-    let mut expected = skin.clone();
-    for (pixel, artwork) in expected.data.as_chunks_mut::<4>().0.iter_mut().zip(layer.data.as_chunks::<4>().0) {
-        pixel[3] = artwork[3];
-    }
-    assert_eq!(with_alpha_of(&skin, &layer), expected);
 }

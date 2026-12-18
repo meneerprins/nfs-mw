@@ -70,6 +70,8 @@ pub struct CarModel {
     pub textures: HashMap<u32, Texture>,
     pub swaps: TextureSwaps,
     pub paint: Option<Paint>,
+    /// The vinyl (or livery) over the body paint, as B G R A texels with its opacity (`CarModel::vinyl_skin`).
+    pub vinyl: Option<Arc<Texture>>,
     /// The selected stock/preset window tint's light material (original shading only).
     pub window_tint_material: Option<u32>,
     /// The assembled body uses generated paint textures, rather than a fixed livery.
@@ -298,6 +300,7 @@ fn load_with(
         textures,
         swaps,
         paint,
+        vinyl: None,
         window_tint_material,
         paintable: car_type.skinnable,
         light_materials: t.light_materials.iter().map(|m| (m.name_hash, m.clone())).collect(),
@@ -386,6 +389,7 @@ fn unassembled(dir: &GameDir, car: &str, solids: Vec<Solid>, options: &LoadOptio
         textures,
         swaps,
         paint: None,
+        vinyl: None,
         window_tint_material: None,
         paintable: false,
         light_materials: HashMap::new(),

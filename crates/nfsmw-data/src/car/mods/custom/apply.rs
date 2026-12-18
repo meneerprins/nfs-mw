@@ -1,6 +1,7 @@
 //! Putting the selected choices of a mod car's own customization on its assembled model.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail, ensure};
 use blackbox_hash::bstring_hash;
@@ -234,6 +235,5 @@ fn set_vinyl(
     let paint = model.paint.as_ref().context("a vinyl needs the body paint")?;
     let template = paint.texture(crate::car::vinyl::LAYER);
     let layer = crate::car::vinyl::compose(bitmap, mask, usize::from(vinyl.channels), colors, template)?;
-    model.textures.insert(layer.name_hash, layer);
-    crate::car::vinyl::repaint(model)
+    crate::car::vinyl::drape(model, Arc::new(layer))
 }

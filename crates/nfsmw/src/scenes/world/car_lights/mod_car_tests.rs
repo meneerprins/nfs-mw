@@ -70,6 +70,7 @@ fn model(solid: Solid) -> CarModel {
         textures: HashMap::new(),
         swaps: TextureSwaps::default(),
         paint: None,
+        vinyl: None,
         window_tint_material: None,
         paintable: false,
         light_materials: HashMap::new(),

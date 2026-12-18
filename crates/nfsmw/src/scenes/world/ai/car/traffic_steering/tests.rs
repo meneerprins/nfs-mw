@@ -101,6 +101,7 @@ fn fixture_with_tires(
         driving_lods: Default::default(),
         flare_profiles: Default::default(),
         name: "trafx".into(),
+        vinyl: None,
         window_tint_material: None,
         car_type: None,
         solids: HashMap::new(),

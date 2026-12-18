@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, ensure};
 use blackbox_carparts::{CarTypeInfo, Part};
 use blackbox_hash::bstring_hash;
-use blackbox_tpk::{AlphaUsage, PixelFormat, Texture};
+use blackbox_tpk::Texture;
 use game_install::GameDir;
 
 use super::preview_cache::{LayerKey, PreviewCache};
@@ -108,10 +108,7 @@ pub(super) fn apply(
             layer
         }
     };
-    let layer = Arc::try_unwrap(layer).unwrap_or_else(|kept| compose::copy(&kept));
-    model.textures.insert(layer.name_hash, layer);
-    let _trace = blackbox_trace::scope("Vinyl: repaint");
-    repaint(model)
+    drape(model, layer)
 }
 
 /// The vinyl layer of `part`, from the car's artwork.
@@ -140,54 +137,35 @@ fn layer(
     compose(&texture, &mask, remap, colors, super::Paint::of(t, part).texture(LAYER))
 }
 
-impl CarModel {
-    /// Pack authored vinyl coverage into the spare channel of the enhanced renderer's opaque body skin.
-    /// Keep the composited RGB and the original render data intact.
-    pub fn coated_vinyl_skin(&self, skin: &Texture) -> Option<Texture> {
-        if !skin.name.ends_with("_SKIN1")
-            || skin.name == "SPOILER_SKIN1"
-            || skin.format != PixelFormat::Argb8888
-            || skin.alpha_blend != 0
-            || skin.alpha_usage != AlphaUsage::None
-        {
-            return None;
-        }
-        let layer = self.textures.get(&bstring_hash(LAYER))?;
-        if (skin.width, skin.height, skin.data.len()) != (layer.width, layer.height, layer.data.len()) {
-            return None;
-        }
-        Some(compose::with_alpha_of(skin, layer))
-    }
-}
-
-pub(super) fn repaint(model: &mut CarModel) -> Result<()> {
-    let Some(layer) = model.textures.get(&bstring_hash(LAYER)) else {
-        return Ok(());
-    };
-    let rgb = model.paint.as_ref().context("vinyl requires body paint")?.rgb;
-    let skin = compose::painted(layer, rgb);
-    let names: Vec<_> = model
-        .textures
-        .values()
-        .filter(|t| t.name.ends_with("_SKIN1") && t.name != "SPOILER_SKIN1")
-        .map(|t| t.name.clone())
-        .collect();
-    // Each surface gets its own copy; the last one takes the painted skin itself.
-    let Some((last, rest)) = names.split_last() else {
-        return Ok(());
-    };
-    for name in rest {
-        insert_named(model, compose::copy(&skin), name);
-    }
-    insert_named(model, skin, last);
+/// Put `layer` over the body paint of `model`. It is drawn when the car is uploaded ([`CarModel::vinyl_skin`]).
+pub(super) fn drape(model: &mut CarModel, layer: Arc<Texture>) -> Result<()> {
+    ensure!(model.paint.is_some(), "a vinyl requires body paint");
+    model.vinyl = Some(layer);
     Ok(())
 }
 
-/// Add `skin` to the model's textures as the texture `name`.
-fn insert_named(model: &mut CarModel, mut skin: Texture, name: &str) {
-    skin.name_hash = bstring_hash(name);
-    skin.name = name.to_owned();
-    model.textures.insert(skin.name_hash, skin);
+/// The picture a car's paint surfaces show under a vinyl: RGBA8 texels, rows top to bottom.
+pub struct VinylSkin {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl CarModel {
+    /// Whether the body texture `t` is one of the paint surfaces the vinyl covers. The model's own texture of that name is
+    /// the plain paint; all of them show the same [`vinyl_skin`](Self::vinyl_skin).
+    pub fn wears_vinyl(&self, t: &Texture) -> bool {
+        self.vinyl.is_some() && t.name.ends_with("_SKIN1") && t.name != "SPOILER_SKIN1"
+    }
+
+    /// The vinyl over the body paint; `None` without a vinyl. Its alpha is opaque, or with `coverage` the vinyl's own
+    /// opacity, which the enhanced renderer reads to tell the vinyl from the paint around it.
+    pub fn vinyl_skin(&self, coverage: bool) -> Option<VinylSkin> {
+        let (layer, paint) = self.vinyl.as_ref().zip(self.paint.as_ref())?;
+        let _trace = blackbox_trace::scope("Vinyl: paint skin");
+        let rgba = compose::painted(layer, paint.rgb, coverage);
+        Some(VinylSkin { width: layer.width, height: layer.height, rgba })
+    }
 }
 
 #[cfg(test)]

@@ -299,22 +299,22 @@ fn installed_fixed_vinyls_recolor_without_losing_artwork_and_rim_paint_is_isolat
         selection.vinyl_colors = [Some([240, 30, 10]), Some([30, 230, 60]), None];
         catalog.validate(&selection).unwrap();
         let mut model = super::super::load_customized_driving(&dir, "COBALTSS", &options, &selection).unwrap();
-        let layer_hash = bstring_hash("__GARAGE_VINYL");
-        let layer = model.textures[&layer_hash].clone();
+        let layer = model.vinyl.clone().unwrap();
         assert!(layer.data.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
         model.set_body_color([10, 80, 200]).unwrap();
-        assert_eq!(model.textures[&layer_hash].data, layer.data, "recolor must retain artwork source");
-        let skins: Vec<_> =
-            model.textures.values().filter(|t| t.name.ends_with("_SKIN1") && t.name != "SPOILER_SKIN1").collect();
-        assert!(!skins.is_empty());
-        for skin in skins {
+        assert_eq!(model.vinyl.as_ref().unwrap().data, layer.data, "recolor must retain artwork source");
+        let worn: Vec<_> = model.textures.values().filter(|t| model.wears_vinyl(t)).map(|t| &t.name[..]).collect();
+        assert!(worn.contains(&"GLOBAL_SKIN1") && worn.contains(&"COBALTSS_SKIN1"), "{worn:?}");
+        assert!(!worn.contains(&"SPOILER_SKIN1"));
+        for coverage in [false, true] {
+            let skin = model.vinyl_skin(coverage).unwrap();
             assert_eq!((skin.width, skin.height), (layer.width, layer.height));
-            for (art, pixel) in layer.data.as_chunks::<4>().0.iter().zip(skin.data.as_chunks::<4>().0) {
+            for (art, pixel) in layer.data.as_chunks::<4>().0.iter().zip(skin.rgba.as_chunks::<4>().0) {
                 let a = u32::from(art[3]);
                 for (i, base) in [200u32, 80, 10].into_iter().enumerate() {
-                    assert_eq!(u32::from(pixel[i]), (u32::from(art[i]) * a + base * (255 - a) + 127) / 255);
+                    assert_eq!(u32::from(pixel[2 - i]), (u32::from(art[i]) * a + base * (255 - a) + 127) / 255);
                 }
-                assert_eq!(pixel[3], 255);
+                assert_eq!(pixel[3], if coverage { art[3] } else { 255 });
             }
         }
         println!("{} fixed vinyls, {} recolor channels checked", vinyls.len(), remap);
@@ -329,11 +329,10 @@ fn ui056_a_preset_keeps_its_own_vinyl_without_a_customization_selection() {
     let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
     let preset = super::super::LoadOptions { lod: 'A', all_parts: false, preset: Some("M3GTRCAREERSTART".into()) };
     let stock = super::super::LoadOptions { preset: None, ..preset.clone() };
-    let layer = bstring_hash("__GARAGE_VINYL");
     let with_preset = super::super::load(&dir, "BMWM3GTRE46", &preset).unwrap();
-    assert!(with_preset.textures.contains_key(&layer), "the career-start M3 GTR keeps its livery");
+    assert!(with_preset.vinyl.is_some(), "the career-start M3 GTR keeps its livery");
     let plain = super::super::load(&dir, "BMWM3GTRE46", &stock).unwrap();
-    assert!(!plain.textures.contains_key(&layer), "a stock assembly adds no vinyl");
+    assert!(plain.vinyl.is_none(), "a stock assembly adds no vinyl");
 }
 
 #[test]
