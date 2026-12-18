@@ -59,6 +59,19 @@ impl WorldScene {
             fov_degrees: fov,
             height: renderer.surface_size()[1],
         };
+        let sequence = super::super::impact_effects::SequenceView {
+            camera: position,
+            forward,
+            motion: glam::Vec3::ZERO,
+            tuning: self.impact_fx.enhanced.then(|| {
+                let mut tuning = self.tuning.spark_tuning;
+                if !self.vehicle_effects[0] {
+                    tuning.impact = 0;
+                }
+                tuning
+            }),
+        };
+        self.object_fx.spark_tuning = sequence.tuning;
         self.object_fx.maintain(renderer, &self.dir, self.physics.database());
         self.car_damage_fx.maintain(renderer, &self.dir);
         self.impact_fx.maintain(renderer, &self.dir);
@@ -95,9 +108,10 @@ impl WorldScene {
             layer.light_lenses.extend_from_slice(&street_lenses);
             layer.textured.extend(environment);
             self.ambient_fx.textured(position, forward, &mut layer.textured);
-            self.object_fx.textured(position, forward, &mut layer.textured);
+            self.object_fx.draw(sequence, &mut layer);
             self.car_damage_fx.textured(position, forward, &mut layer.textured);
             self.impact_fx.textured(forward, &mut layer.textured);
+            self.impact_fx.wall.draw(position, forward, glam::Vec3::ZERO, &mut layer);
             if let Some(traffic) = &self.traffic {
                 traffic.car_flares(flare_view, &mut layer.textured);
                 traffic.car_glows(self.tuning.turn_signals, position, forward, &mut layer.glows);
@@ -107,7 +121,7 @@ impl WorldScene {
             }
             rain.append(&mut layer);
             self.rain_splash.geometry(forward, &mut layer);
-            self.local_scratch.submit(renderer, &[]);
+            self.local_scratch.submit(renderer, &[], self.impact_fx.wall.spill(position));
             renderer.set_effects(&layer);
             self.rain_splash.reclaim(&mut layer);
             return;
@@ -150,6 +164,10 @@ impl WorldScene {
         if !trails_visible {
             drive.tail_trails.clear();
         }
+        let motion = match self.view {
+            View::Chase => rendered_pose.x_axis.truncate().normalize_or_zero() * drive.speed(),
+            _ => glam::Vec3::ZERO,
+        };
         let layer = drive.effects.build(position, forward);
         layer.light_fog = [fog_strength, weather];
         layer.fog_shelters = shelters;
@@ -203,7 +221,7 @@ impl WorldScene {
         );
         drive.vehicle_effects.textured(forward, &self.residency.shared.materials, &mut layer.textured);
         drive.flames.geometry_in_world(position, forward, self.residency.collision(), layer);
-        self.local_scratch.submit(renderer, &layer.flames);
+        self.local_scratch.submit(renderer, &layer.flames, self.impact_fx.wall.spill(position));
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.cop_flame_geometry(position, forward, self.residency.collision(), layer);
         }
@@ -211,9 +229,10 @@ impl WorldScene {
         self.heli_wash.textured(position, forward, &mut layer.textured);
         self.finish_flares.textured(position, forward, &mut layer.textured);
         self.ambient_fx.textured(position, forward, &mut layer.textured);
-        self.object_fx.textured(position, forward, &mut layer.textured);
+        self.object_fx.draw(super::super::impact_effects::SequenceView { motion, ..sequence }, layer);
         self.car_damage_fx.textured(position, forward, &mut layer.textured);
         self.impact_fx.textured(forward, &mut layer.textured);
+        self.impact_fx.wall.draw(position, forward, motion, layer);
         self.rain_splash.geometry(forward, layer);
         renderer.set_effects(layer);
         self.rain_splash.reclaim(layer);

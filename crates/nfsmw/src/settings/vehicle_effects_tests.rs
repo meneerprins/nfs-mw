@@ -19,10 +19,10 @@ fn enhanced_lamps_persist_and_only_change_custom_car_shading() {
 }
 
 #[test]
-fn optional_visuals_keep_pc_defaults_and_layer_independently() {
+fn enhanced_sparks_default_on_and_layer_independently() {
     let defaults = Settings::from(Partial::default());
-    assert!(!defaults.collision_sparks && !defaults.speed_trails);
-    assert_eq!(defaults.spark_style, SparkStyle::OriginalPc);
+    assert!(defaults.collision_sparks && !defaults.speed_trails);
+    assert_eq!(defaults.spark_style, SparkStyle::Enhanced);
     let file = file::parse("collision_sparks = true\nspeed_trails = true", "test");
     let environment = env::read(|key| match key {
         env::COLLISION_SPARKS => Some("off".into()),

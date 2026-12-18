@@ -367,7 +367,7 @@ fn syntax(key: &str) -> Option<&'static str> {
         "smoke_quality" => "<standard|high>",
         "smoke_color_mode" => "<off|solid|rainbow|speed|slip>",
         "smoke_color" => "<red|orange|yellow|green|cyan|blue|purple|pink|#rrggbb>",
-        "spark_style" => "<original-pc|restored-experimental>",
+        "spark_style" => "<original-pc|restored-experimental|enhanced>",
         "speed_trail_style" => "<streaks|car>",
         "transmission" => "<automatic|manual>",
         "camera_mode" => "<chase|dynamic-fov|bumper|hood|close|far|superfar|drift|pursuit|extra:MOD/VIEW>",

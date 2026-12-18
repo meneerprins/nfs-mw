@@ -85,7 +85,8 @@ impl PropWorld {
                     &mut self.sound_contacts,
                     &mut visuals,
                 );
-                for raw in visuals {
+                for mut raw in visuals {
+                    raw.own_surface = spec.base_surface;
                     effects::push(
                         &mut self.effect_contacts,
                         spec.sound_profile,
@@ -104,7 +105,8 @@ impl PropWorld {
             if let Some(contact) = contact
                 && let Some(spec) = &collider.shape.dynamics
             {
-                let raw = super::super::impact_effects::RawContact::ground(&contact, prop.rigid.linear_velocity);
+                let mut raw = super::super::impact_effects::RawContact::ground(&contact, prop.rigid.linear_velocity);
+                raw.own_surface = spec.base_surface;
                 effects::push(
                     &mut self.effect_contacts,
                     spec.sound_profile,

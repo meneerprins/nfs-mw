@@ -448,6 +448,7 @@ impl PropWorld {
                         response.notification_delta_v[1],
                         p.rigid.linear_velocity,
                     );
+                    raw.own_surface = spec.base_surface;
                     raw.detached = was_attached && !p.attached;
                     raw.detached_normal = hit.normal;
                     effects::push(

@@ -114,7 +114,7 @@ pub const BUILT_IN: [(&str, &str); 74] = [
     ("ao_depth_mips <on|off>", "depth-prefiltered AO or direct-depth reference"),
     ("ao_method <gtao|ssao|xegtao>", "select GTAO, hemisphere SSAO or XeGTAO spatial AO"),
     ("collision_sparks <on|off>", "change collision sparks"),
-    ("spark_style <original-pc|restored-experimental>", "select stock or experimental collision particles"),
+    ("spark_style <original-pc|restored-experimental|enhanced>", "select collision particle style"),
     ("speed_trails <on|off>", "change experimental high-speed effect"),
     ("speed_trail_style <streaks|car>", "choose the high-speed effect: view streaks or the car only"),
     ("exhaust_flames <on|off>", "change the tail-pipe flames (shift blow-off, lift-off backfire)"),

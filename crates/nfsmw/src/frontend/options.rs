@@ -382,11 +382,13 @@ impl Setting {
                     (false, _) => 0,
                     (true, crate::settings::SparkStyle::OriginalPc) => 1,
                     (true, crate::settings::SparkStyle::RestoredExperimental) => 2,
+                    (true, crate::settings::SparkStyle::Enhanced) => 3,
                 };
-                let next = cycle(at, 3, forward);
+                let next = cycle(at, 4, forward);
                 s.collision_sparks = next != 0;
                 s.spark_style = match next {
                     2 => crate::settings::SparkStyle::RestoredExperimental,
+                    3 => crate::settings::SparkStyle::Enhanced,
                     _ => crate::settings::SparkStyle::OriginalPc,
                 };
                 changed.collision_sparks = Some(s.collision_sparks);

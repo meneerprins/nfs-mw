@@ -5,7 +5,12 @@ use blackbox_gfx::{FlameVolume, LocalLight, RenderBackend};
 use glam::Vec3;
 
 impl Scratch {
-    pub(in crate::scenes::world) fn submit(&mut self, renderer: &mut dyn RenderBackend, jets: &[FlameVolume]) {
+    pub(in crate::scenes::world) fn submit(
+        &mut self,
+        renderer: &mut dyn RenderBackend,
+        jets: &[FlameVolume],
+        contact: Option<[LocalLight; 2]>,
+    ) {
         let count = self.lights.len();
         let spare = super::selection::remaining_slots(renderer.render_experiments().local_light_limit, count);
         if spare > 0
@@ -19,6 +24,8 @@ impl Scratch {
             let room = spare - (self.lights.len() - count);
             self.lights.extend(sources.into_iter().flatten().take(room).map(collar));
         }
+        let room = spare - (self.lights.len() - count);
+        self.lights.extend(contact.into_iter().flatten().take(room));
         renderer.set_local_lights(&self.lights);
         self.lights.truncate(count);
     }

@@ -16,8 +16,25 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, preview: &mut Opt
             ui,
             "Spark style",
             &mut settings.spark_style,
-            &[SparkStyle::OriginalPc, SparkStyle::RestoredExperimental],
+            &[SparkStyle::OriginalPc, SparkStyle::RestoredExperimental, SparkStyle::Enhanced],
         );
+        if settings.spark_style == SparkStyle::Enhanced {
+            ui.indent("enhanced_sparks", |ui| {
+                let t = &mut settings.spark_tuning;
+                for (value, label) in [
+                    (&mut t.impact, "Impact particles"),
+                    (&mut t.scrape, "Scrape particles"),
+                    (&mut t.length, "Spark length"),
+                    (&mut t.brightness, "Spark brightness"),
+                    (&mut t.light, "Contact lighting"),
+                ] {
+                    ui.add(egui::Slider::new(value, 0..=200).suffix("%").text(label));
+                }
+                if ui.button("Reset spark settings").clicked() {
+                    *t = Default::default();
+                }
+            });
+        }
     });
     ui.checkbox(&mut settings.speed_trails, "Speed trails (experimental)");
     ui.add_enabled_ui(settings.speed_trails, |ui| {

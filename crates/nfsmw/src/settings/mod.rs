@@ -29,7 +29,9 @@ mod exhaust_style;
 pub use exhaust_style::ExhaustStyle;
 mod backfire_style;
 pub use backfire_style::BackfireStyle;
+mod spark_tuning;
 mod tail_trail_style;
+pub use spark_tuning::SparkTuning;
 pub use tail_trail_style::{TailPreview, TailTrailStyle, TrailPreset, TrailShape};
 mod env;
 #[cfg(test)]
@@ -253,7 +255,7 @@ pub struct Settings {
     pub smoke_color: SmokeColor,
     /// Draw bounded, ground-following tire marks.
     pub skid_marks: bool,
-    /// Collision particles, using the selected stock or experimental style.
+    /// Collision particles, using the selected spark style.
     pub collision_sparks: bool,
     pub spark_style: SparkStyle,
     /// Experimental high-speed effect: on or off, and which effect (`speed_trail_style`).
@@ -268,6 +270,7 @@ pub struct Settings {
     pub enhanced_lamps: bool,
     pub exhaust_style: ExhaustStyle,
     pub backfire_style: BackfireStyle,
+    pub spark_tuning: SparkTuning,
     pub tail_trail_style: TailTrailStyle,
     /// Show turn signals on cars while steering (a rewrite extension, off by default).
     pub turn_signals: bool,

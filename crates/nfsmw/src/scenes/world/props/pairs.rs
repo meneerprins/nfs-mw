@@ -52,12 +52,13 @@ impl PropWorld {
                     let [ia, ib] = response.immobile;
                     pa.attached &= ia;
                     pb.attached &= ib;
-                    for (source, owner, life, rigid, surface, normal, velocity, delta, detached) in [
+                    for (source, owner, life, rigid, own, surface, normal, velocity, delta, detached) in [
                         (
                             sa.sound_profile,
                             ca.effect_owner,
                             &ca.effect_lifetime,
                             &pa.rigid,
+                            first.surface,
                             second.surface,
                             c.normal,
                             relative,
@@ -69,6 +70,7 @@ impl PropWorld {
                             cb.effect_owner,
                             &cb.effect_lifetime,
                             &pb.rigid,
+                            second.surface,
                             first.surface,
                             -c.normal,
                             -relative,
@@ -85,6 +87,7 @@ impl PropWorld {
                             delta,
                             rigid.linear_velocity,
                         );
+                        raw.own_surface = own;
                         raw.detached = detached;
                         raw.detached_normal = c.normal;
                         effects::push(&mut self.effect_contacts, source, owner, life, raw);

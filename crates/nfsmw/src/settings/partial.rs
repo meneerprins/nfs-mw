@@ -118,6 +118,7 @@ pub struct Partial {
     pub enhanced_lamps: Option<bool>,
     pub exhaust_style: Option<super::ExhaustStyle>,
     pub backfire_style: Option<super::BackfireStyle>,
+    pub spark_tuning: Option<super::SparkTuning>,
     pub tail_trail_style: Option<super::TailTrailStyle>,
     /// Show turn signals on cars while steering (`[Gameplay] ShowTurnSignals`); off by default.
     pub turn_signals: Option<bool>,
@@ -290,6 +291,7 @@ impl Partial {
             enhanced_lamps: self.enhanced_lamps.or(lower.enhanced_lamps),
             exhaust_style: self.exhaust_style.or(lower.exhaust_style),
             backfire_style: self.backfire_style.or(lower.backfire_style),
+            spark_tuning: self.spark_tuning.or(lower.spark_tuning),
             tail_trail_style: self.tail_trail_style.or(lower.tail_trail_style),
             turn_signals: self.turn_signals.or(lower.turn_signals),
             rider_gear: self.rider_gear.or(lower.rider_gear),

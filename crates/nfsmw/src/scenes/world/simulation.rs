@@ -373,7 +373,9 @@ impl WorldScene {
             visual_contacts.extend(traffic.take_impact_effects());
         }
         self.impact_fx.set_enabled(self.vehicle_effects[0]);
+        self.impact_fx.wall.tuning = self.tuning.spark_tuning;
         self.impact_fx.step(self.physics.database(), visual_contacts, local.position, dt);
+        self.impact_fx.wall.bounce(collision);
         world_sounds.extend(props.take_sound_contacts());
         if let Some(drive) = self.players.lead_mut() {
             drive.append_world_sound_contacts(world_sounds, player_advanced, dt);

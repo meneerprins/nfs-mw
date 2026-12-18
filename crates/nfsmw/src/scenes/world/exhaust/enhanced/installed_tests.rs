@@ -23,7 +23,7 @@ fn save(name: &str, image: &RgbaImage) {
 }
 
 fn capture(renderer: &mut Renderer, frame: &FrameParams, instances: &[Instance], layer: &EffectLayer) -> RgbaImage {
-    local_lights::Scratch::default().submit(renderer, &layer.flames);
+    local_lights::Scratch::default().submit(renderer, &layer.flames, None);
     renderer.set_effects(layer);
     renderer.render(frame, instances).unwrap();
     renderer.read_output().unwrap().unwrap()

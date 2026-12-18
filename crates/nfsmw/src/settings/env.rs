@@ -182,6 +182,7 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         enhanced_lamps: None,
         exhaust_style: None,
         backfire_style: None,
+        spark_tuning: None,
         tail_trail_style: None,
         turn_signals: None,
         rider_gear: value(&get, "NFSMW_RIDER_GEAR", parse_bool),
