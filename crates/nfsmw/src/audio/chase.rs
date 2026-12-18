@@ -137,6 +137,10 @@ impl Audio {
     /// The speech fields of the heat level, reading the database (and the speech tuning, once) on first use. Without the
     /// database the machine keeps the install's tuning and the level has no roadblocks and no 911.
     fn chase_level(&mut self, heat: u32) -> nfsmw_data::speech_chase::LevelSpeech {
+        // Asked every frame. The database is only needed for a level not read yet, and fetching it checks its file.
+        if let Some(level) = self.chase_data.known_level(heat) {
+            return level;
+        }
         let Ok(db) = self.database() else { return Default::default() };
         if let Some(tune) = self.chase_data.take_new_tune(&db) {
             self.chase_radio.set_tune(&tune);
