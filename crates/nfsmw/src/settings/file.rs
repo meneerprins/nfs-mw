@@ -138,6 +138,7 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         enhanced_lamps: field(&table, origin, "enhanced_lamps", boolean),
         exhaust_style: table.get("exhaust_style").and_then(super::exhaust_style::parse),
         backfire_style: table.get("backfire_style").and_then(super::backfire_style::parse),
+        spark_tuning: table.get("spark_tuning").and_then(super::spark_tuning::parse),
         tail_trail_style: table.get("tail_trail_style").and_then(super::tail_trail_style::parse),
         turn_signals: field(&table, origin, "turn_signals", boolean),
         rider_gear: field(&table, origin, "rider_gear", boolean),

@@ -5,7 +5,7 @@ use crate::settings::{Partial, Settings, SmokeQuality};
 
 #[test]
 fn optional_vehicle_effect_rows_cycle_stock_and_experimental_independently() {
-    use crate::settings::SparkStyle::{OriginalPc, RestoredExperimental};
+    use crate::settings::SparkStyle::{Enhanced, OriginalPc, RestoredExperimental};
     let rows = rows(Category::Video, &crate::settings::test_caps::native());
     let at = rows.iter().position(|row| row.setting == Setting::CollisionSparks).unwrap();
     assert_eq!(rows[at].title, Title::Key("options-collision-sparks"));
@@ -14,19 +14,20 @@ fn optional_vehicle_effect_rows_cycle_stock_and_experimental_independently() {
     assert_eq!(rows[trails].title, Title::Key("options-speed-trails"), "under Experimental, after the ordinary rows");
     assert!(trails > at);
     let initial = Settings::from(Partial {
+        collision_sparks: Some(false),
         hud: Some(false),
         tire_smoke: Some(false),
         smoke_quality: Some(SmokeQuality::High),
         ..Partial::default()
     });
     for (forward, modes) in [
-        (true, [OriginalPc, RestoredExperimental, OriginalPc]),
-        (false, [RestoredExperimental, OriginalPc, OriginalPc]),
+        (true, [OriginalPc, RestoredExperimental, Enhanced, OriginalPc]),
+        (false, [Enhanced, RestoredExperimental, OriginalPc, OriginalPc]),
     ] {
         let (mut settings, mut changed) = (initial, Partial::default());
         for (i, mode) in modes.into_iter().enumerate() {
             Setting::CollisionSparks.step(&mut settings, &mut changed, forward);
-            let enabled = i != 2;
+            let enabled = i != 3;
             assert_eq!(settings, Settings { collision_sparks: enabled, spark_style: mode, ..initial });
             assert_eq!(
                 changed,
@@ -88,6 +89,7 @@ fn vehicle_effects_main_and_pause_video_rows_show_toggle_and_save() {
     for (name, pause) in [(screen::OPTIONS, false), (screen::PAUSE_OPTIONS, true)] {
         let mut screens = Screens::new(Catalog::load(&dir, &SCREEN_FILES), assets.clone());
         let initial = Settings::from(Partial {
+            collision_sparks: Some(false),
             hud: Some(false),
             tire_smoke: Some(false),
             smoke_quality: Some(SmokeQuality::High),
@@ -126,10 +128,14 @@ fn vehicle_effects_main_and_pause_video_rows_show_toggle_and_save() {
                     (0, false),
                     (pad::RIGHT, true),
                     (pad::RIGHT, true),
+                    (pad::RIGHT, true),
                     (pad::RIGHT, false),
                     (pad::LEFT, true),
                     (pad::LEFT, true),
+                    (pad::LEFT, true),
                     (pad::LEFT, false),
+                    (pad::RIGHT, true),
+                    (pad::RIGHT, true),
                     (pad::RIGHT, true),
                 ],
                 _ => vec![(0, false), (pad::RIGHT, true), (pad::LEFT, false), (pad::RIGHT, true)],
@@ -160,15 +166,28 @@ fn vehicle_effects_main_and_pause_video_rows_show_toggle_and_save() {
                 press(&mut screens, &mut env, pad::DOWN);
                 run(&mut screens, &mut env, 0, 12);
                 assert_eq!(title_colour(&screens, slot - 1).0[3], 255, "{name}: deselected title settles normally");
+                // The Experimental section follows the ordinary video options. Its heading is not selectable.
+                let trails = rows(Category::Video, &env.caps)
+                    .iter()
+                    .position(|row| row.setting == Setting::SpeedTrails)
+                    .unwrap();
+                for _ in at + 1..trails {
+                    press(&mut screens, &mut env, pad::DOWN);
+                }
             }
         }
-        let expected = Settings { collision_sparks: true, speed_trails: true, ..initial };
+        let expected = Settings {
+            collision_sparks: true,
+            spark_style: crate::settings::SparkStyle::Enhanced,
+            speed_trails: true,
+            ..initial
+        };
         assert_eq!(*env.settings, expected, "{name}: other visual settings stay unchanged");
         assert_eq!(
             *env.changed,
             Partial {
                 collision_sparks: Some(true),
-                spark_style: Some(crate::settings::SparkStyle::OriginalPc),
+                spark_style: Some(crate::settings::SparkStyle::Enhanced),
                 speed_trails: Some(true),
                 ..Partial::default()
             }

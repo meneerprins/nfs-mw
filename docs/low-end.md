@@ -85,7 +85,7 @@ stands for these settings:
 | `ray_tracing` | `off` | `off` | `off` | `medium` | `off` |
 | `tire_smoke`, `skid_marks` | on | on | on | on | on |
 | `smoke_quality` | `standard` | `standard` | `high` | `high` | `standard` |
-| `collision_sparks` | off | off | on | on | off |
+| `collision_sparks` | off | off | on | on | on |
 | `speed_trails` | off | off | off | off | off |
 
 `ultra` is for the optional Bevy renderer. `taa` and ray tracing do not exist on the native renderer, which

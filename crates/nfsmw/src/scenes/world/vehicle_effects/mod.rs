@@ -12,7 +12,7 @@ pub(in crate::scenes::world) mod pc_sparks;
 mod pc_tests;
 mod sparks;
 mod spray;
-mod sweep;
+pub(in crate::scenes::world) mod sweep;
 #[cfg(test)]
 mod tests;
 mod trails;
@@ -153,7 +153,7 @@ impl VehicleEffects {
         self.trails.age(dt);
         if self.enabled[0] {
             match self.style {
-                crate::settings::SparkStyle::OriginalPc => {} // Source-owned contact manager emits stock groups.
+                crate::settings::SparkStyle::OriginalPc | crate::settings::SparkStyle::Enhanced => {} // Source-owned contact manager emits stock groups.
                 crate::settings::SparkStyle::RestoredExperimental => {
                     self.sparks.emit(contacts, &self.data.collision, velocity, &self.tuning, dt)
                 }

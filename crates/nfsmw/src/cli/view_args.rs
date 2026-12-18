@@ -262,10 +262,10 @@ pub struct ViewArgs {
     /// Disable skid marks.
     #[arg(long)]
     pub no_skid_marks: bool,
-    /// Enable optional impact/scrape sparks [env NFSMW_COLLISION_SPARKS; default off].
+    /// Enable optional impact/scrape sparks [env NFSMW_COLLISION_SPARKS; default on].
     #[arg(long, conflicts_with = "no_collision_sparks")]
     pub collision_sparks: bool,
-    /// Select original PC particles or the experimental restored streaks.
+    /// Select original PC, restored experimental or enhanced collision particles.
     #[arg(long)]
     pub spark_style: Option<crate::settings::SparkStyle>,
     /// Disable impact/scrape sparks.
