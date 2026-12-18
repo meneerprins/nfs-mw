@@ -300,4 +300,10 @@ pub trait RenderBackend {
 
     /// Live resource counts and buffer capacities.
     fn stats(&self) -> RenderStats;
+
+    /// What the GPU memory allocator holds now; `None` where the backend cannot tell. Walks every allocation, so it
+    /// is for occasional samples (the health history takes one a second), not for each frame.
+    fn memory_report(&self) -> Option<crate::GpuMemoryReport> {
+        None
+    }
 }

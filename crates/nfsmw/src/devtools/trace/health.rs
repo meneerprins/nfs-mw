@@ -48,6 +48,7 @@ fn monitor() -> Option<&'static Monitor> {
             let (send, receive) = mpsc::sync_channel(1);
             let history = Arc::new(Mutex::new(VecDeque::new()));
             let output = Arc::clone(&history);
+            let mut log = log_file();
             std::thread::Builder::new()
                 .name("performance-health".into())
                 .spawn(move || {
@@ -77,6 +78,9 @@ fn monitor() -> Option<&'static Monitor> {
                             recording: blackbox_trace::global().recording(),
                             resources: resources.clone(),
                         };
+                        if let Some(file) = &mut log {
+                            write_line(file, &snapshot);
+                        }
                         if let Ok(mut history) = output.lock() {
                             retain(&mut history, snapshot);
                         }
@@ -87,6 +91,26 @@ fn monitor() -> Option<&'static Monitor> {
         })
         .as_ref()
 }
+/// `NFSMW_HEALTH_LOG`: a JSON-lines file that gets every sample as it is taken, for unattended memory runs that cannot
+/// press F9. Replaced at start.
+fn log_file() -> Option<std::io::LineWriter<std::fs::File>> {
+    let path = std::env::var_os("NFSMW_HEALTH_LOG").filter(|path| !path.is_empty())?;
+    match std::fs::File::create(&path) {
+        Ok(file) => Some(std::io::LineWriter::new(file)),
+        Err(error) => {
+            log::warn!("health log {}: {error}", std::path::Path::new(&path).display());
+            None
+        }
+    }
+}
+
+fn write_line(file: &mut impl std::io::Write, s: &Snapshot) {
+    let memory: serde_json::Map<_, _> = s.memory.iter().map(|(name, value)| ((*name).into(), json!(value))).collect();
+    let line = json!({"unix_ms": s.unix_ms, "sample_id": s.sample, "memory": memory,
+        "resources": s.resources.as_ref().map(|r| &r.values)});
+    let _ = writeln!(file, "{line}");
+}
+
 fn retain(history: &mut VecDeque<Snapshot>, snapshot: Snapshot) {
     if history.len() == HISTORY {
         history.pop_front();
@@ -99,6 +123,7 @@ pub(super) fn observe(renderer: &dyn RenderBackend, host: &Host) {
     let stats = renderer.stats();
     let shadows = renderer.experiment_stats();
     let camera = host.scene.camera_readout();
+    let gpu = renderer.memory_report();
     let values = json!({
         "meshes": stats.meshes, "textures": stats.textures,
         "surface_effect_vertices": stats.effect_capacities[0],
@@ -112,6 +137,11 @@ pub(super) fn observe(renderer: &dyn RenderBackend, host: &Host) {
         "camera_position": camera.as_ref().map(|v| v.position),
         "camera_forward": camera.as_ref().map(|v| v.forward),
         "scene_changes": host.scene_changes,
+        "gpu_allocated_bytes": gpu.as_ref().map(|m| m.allocated_bytes),
+        "gpu_reserved_bytes": gpu.as_ref().map(|m| m.reserved_bytes),
+        "gpu_blocks": gpu.as_ref().map(|m| m.blocks),
+        "gpu_allocations": gpu.as_ref().map(|m| m.allocations),
+        "gpu_largest": gpu.as_ref().map(|m| &m.largest),
     });
     let _ = monitor.send.try_send(Resources { at: Instant::now(), values });
 }
@@ -138,6 +168,10 @@ pub(super) fn record(last: &mut u64) {
             "shadow_cached_cascades",
             "shadow_map_mib",
             "scene_changes",
+            "gpu_allocated_bytes",
+            "gpu_reserved_bytes",
+            "gpu_blocks",
+            "gpu_allocations",
         ]
         .into_iter()
         .filter_map(|name| Some((name, resources.values[name].as_f64()?)))
@@ -195,6 +229,25 @@ mod tests {
         assert!(samples.last().unwrap()["resource_age_ms"].as_f64().unwrap() >= 1000.0);
         #[cfg(windows)]
         assert!(samples.last().unwrap()["memory"]["private_commit_bytes"].as_f64().unwrap() > 0.0);
+    }
+    #[test]
+    fn a_health_log_line_holds_the_memory_counters_and_resources() {
+        let snapshot = Snapshot {
+            at: Instant::now(),
+            unix_ms: 7,
+            sample: 3,
+            memory: vec![("private_commit_bytes", 2048.0)],
+            recording: false,
+            resources: Some(Resources { at: Instant::now(), values: json!({"gpu_allocated_bytes": 5}) }),
+        };
+        let mut out = Vec::new();
+        write_line(&mut out, &snapshot);
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.lines().count(), 1);
+        let line: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(line["sample_id"], 3);
+        assert_eq!(line["memory"]["private_commit_bytes"], 2048.0);
+        assert_eq!(line["resources"]["gpu_allocated_bytes"], 5);
     }
     #[test]
     fn history_retains_only_the_latest_ten_minutes_of_samples() {

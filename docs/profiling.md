@@ -98,6 +98,17 @@ cargo build --release -p nfsmw --no-default-features --features renderer-bevy,fs
 The allocator is set in `crates/nfsmw/src/main.rs` with `#[global_allocator]`. It needs a C compiler (it builds
 the mimalloc C sources), so a target without one builds with the feature left out.
 
+A Windows GNU build also needs `crates/nfsmw/src/allocator.rs`. mimalloc registers its start and thread-exit hooks in a
+way only MSVC understands. Without them it never reuses the free memory of threads that ended, and the committed memory
+of the game grows by about half a gigabyte with every world load.
+
+## Memory over a session
+
+The trace's health history (one sample a second, the last ten minutes) holds the process memory counters and, on
+Vulkan, what the renderer's GPU allocator holds, with its largest labels. `NFSMW_HEALTH_LOG=<file>` writes every sample
+to a JSON-lines file as well, for long unattended runs. Compare the same place in the game before and after several
+world loads: commit peaks for a moment while a world uploads.
+
 The buffer grows on demand up to four million events, enough for longer high-FPS
 captures. A full capture can occupy several hundred MiB before JSON export.
 Overflow remains bounded and is disclosed in the saved trace metadata.
