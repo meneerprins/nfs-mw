@@ -16,6 +16,7 @@ impl WorldScene {
         let quote = self.garage_quote(&selection)?;
         // Complete all fallible assembly before charging or touching the native record.
         self.preview_garage_session(renderer, selection.clone())?;
+        self.dress_driven_car(renderer)?;
         let Some(handle) = session.handle else {
             let id =
                 crate::garage::my_cars::save_world_slot(&selection, self.garage.custom_slot.as_deref(), &self.garage)?;

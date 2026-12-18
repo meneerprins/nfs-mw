@@ -16,6 +16,7 @@ use crate::garage::{Car, Category, Model, Selection};
 mod camera;
 mod checkout;
 pub(super) mod command;
+mod driven;
 mod options;
 use crate::car_names as names;
 mod pause_tuning;
@@ -148,6 +149,8 @@ mod checkout_tests;
 #[cfg(test)]
 mod customization_tests;
 #[cfg(test)]
+mod driven_tests;
+#[cfg(test)]
 mod tests;
 
 impl WorldScene {
@@ -172,44 +175,11 @@ impl WorldScene {
         renderer: &mut dyn RenderBackend,
         selection: Selection,
     ) -> Result<()> {
-        self.discover_garage_parts(&selection.car)?;
-        selection.exhaust.validate()?;
-        self.garage.castrol_unlocked = crate::career::CareerHandle::shared()
-            .with_loaded(|career| career.settings.flags.contains(nfsmw_career::settings::Flags::BONUS_CAR_0X34498EB2))
-            .unwrap_or(false);
-        let entry =
-            self.garage.cars.iter().find(|car| car.folder == selection.car).context("car is not in the garage")?;
-        ensure!(entry.unavailable.is_none(), "{}", entry.unavailable.as_deref().unwrap_or_default());
-        entry.parts.as_ref().context("customization catalog unavailable")?.validate(&selection.parts)?;
-        selection.gauges.validate(entry.parts.as_ref().context("customization catalog unavailable")?)?;
-        let tunings = selection.tuning.normalized()?;
-        let changed_performance = selection.performance != self.garage.applied.performance;
-        let changed_parts = selection.parts != self.garage.applied.parts;
-        // A part of a car with components can change a number of its physics (a bike's exhaust or brake discs), so its parts count.
-        let with_components = car_mods::components::of(&entry.folder).is_some();
-        let physics = match changed_performance || selection.car != self.last_car || (with_components && changed_parts)
-        {
-            true => Some(self.physics.car_with_customization(
-                &entry.physics_name,
-                selection.performance,
-                &selection.parts,
-            )?),
-            false => None,
-        };
-        if let Some(physics) = &physics {
-            self.garage.gauge_max_rpm = physics.spec.engine.max_rpm;
-            self.garage.gauge_has_turbo =
-                physics.spec.induction.kind() != blackbox_vehicle::induction::InductionKind::None;
-        }
-        if physics.is_none()
-            && let Some(hud) = self.players.lead().and_then(|drive| drive.hud_state())
-        {
-            self.garage.gauge_max_rpm = hud.max_rpm;
-            self.garage.gauge_has_turbo = hud.has_turbo;
-        }
+        let worn = self.garage.worn().clone();
+        let driven::Checked { tunings, physics, changed_parts } = self.check_garage_selection(&selection, &worn)?;
         if selection.car == self.last_car
             && !changed_parts
-            && selection.color == self.garage.applied.color
+            && selection.color == worn.color
             && let Some(drive) = self.players.lead_mut()
         {
             if let Some(physics) = physics {
@@ -287,6 +257,7 @@ impl WorldScene {
         if let Some(drive) = self.players.lead_mut() {
             drive.set_tuning(selection.tuning, tunings);
         }
+        self.garage.worn = None;
         self.garage.applied = selection.clone();
         self.garage.draft = selection;
     }

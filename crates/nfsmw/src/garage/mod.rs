@@ -205,6 +205,8 @@ pub struct Model {
     pub category: Category,
     pub cars: Vec<Car>,
     pub applied: Selection,
+    /// What the driven car wears while `applied` is shown only on a showroom's car (`scenes/world/garage/driven.rs`).
+    pub(crate) worn: Option<Selection>,
     pub draft: Selection,
     pub filter: String,
     pub message: Option<Result<String, String>>,
@@ -222,6 +224,11 @@ pub enum PreviewUpdate {
 impl Model {
     pub fn selected(&self) -> Option<&Car> {
         self.cars.iter().find(|car| car.folder == self.draft.car)
+    }
+
+    /// The selection the driven car wears.
+    pub(crate) fn worn(&self) -> &Selection {
+        self.worn.as_ref().unwrap_or(&self.applied)
     }
 
     pub fn select(&mut self, car: String) {

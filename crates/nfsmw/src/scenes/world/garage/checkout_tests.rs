@@ -4,19 +4,28 @@ use crate::viewer::Scene;
 use nfsmw_career::settings::{Flags, NewCareer};
 use nfsmw_career::stable::{CarRecord, CareerRecord, CustomizationRecord};
 
-struct Scratch(std::path::PathBuf);
+pub(super) struct Scratch(std::path::PathBuf);
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
-#[test]
-#[ignore = "requires the installed game"]
-fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves() {
+/// A world with the car of a career just driven up to an auto shop, its profile in a folder of its own.
+pub(super) struct CareerShop {
+    pub scene: WorldScene,
+    pub renderer: crate::app::test_backend::NullBackend,
+    pub handle: CareerHandle,
+    pub profiles: ProfileDir,
+    pub baseline: Selection,
+    data: std::sync::Arc<CareerData>,
+    pub _scratch: Scratch,
+}
+
+pub(super) fn career_shop(name: &str) -> CareerShop {
     let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").expect("select an install")).unwrap();
     let scratch = Scratch(std::env::temp_dir().join(format!(
-        "garage-career-{}-{}",
+        "garage-career-{name}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
     )));
@@ -34,7 +43,8 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
         },
     )
     .unwrap();
-    let mut renderer = crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native());
+    let mut renderer =
+        crate::app::test_backend::NullBackend::new(crate::settings::test_caps::native()).with_mesh_tracking();
     scene.init(&mut renderer).unwrap();
     let baseline = Selection { car: "COBALTSS".into(), ..Default::default() };
     scene.apply_garage_selection(&mut renderer, baseline.clone()).unwrap();
@@ -60,6 +70,13 @@ fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves(
     let handle = CareerHandle::default();
     handle.set(career);
     scene.set_career(handle.clone(), Some(profiles.clone()));
+    CareerShop { scene, renderer, handle, profiles, baseline, data, _scratch: scratch }
+}
+
+#[test]
+#[ignore = "requires the installed game"]
+fn installed_career_garage_previews_purchases_reloads_and_keeps_f6_out_of_saves() {
+    let CareerShop { mut scene, mut renderer, handle, profiles, baseline, data, _scratch } = career_shop("checkout");
     let original = handle.with(|career| career.stable.clone()).unwrap();
     let file_before = profiles.read("GARAGETEST").unwrap();
     let mut desired = baseline.clone();

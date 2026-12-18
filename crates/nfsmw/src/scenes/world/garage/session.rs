@@ -102,17 +102,20 @@ impl WorldScene {
         let session = self.career.garage.as_ref().context("No garage session is open")?;
         ensure!(selection.car == session.baseline.car, "This shop customizes the current car");
         let shop = session.handle.is_some();
-        {
-            let _trace = blackbox_trace::scope("Garage preview: driven car");
-            self.apply_garage_selection(renderer, selection.clone())?;
+        match self.shows_only_the_showroom(&selection) {
+            true => {
+                let _trace = blackbox_trace::scope("Garage preview: showroom car");
+                self.preview_in_showroom(renderer, &selection)?;
+            }
+            false => {
+                let _trace = blackbox_trace::scope("Garage preview: driven car");
+                self.apply_garage_selection(renderer, selection.clone())?;
+                self.update_garage_backdrop(renderer, &selection)?;
+            }
         }
         // The rider on the bike in the shop wears what the cart holds (his gear is not the car's, so the scene does not read it).
         if shop {
             crate::garage::rider_gear::set_preview(Some(selection.gear.clone()));
-        }
-        {
-            let _trace = blackbox_trace::scope("Garage preview: showroom car");
-            self.update_garage_backdrop(renderer, &selection)?;
         }
         let _trace = blackbox_trace::scope("Garage preview: quote");
         self.refresh_garage_quote(&selection);
@@ -121,6 +124,7 @@ impl WorldScene {
 
     pub(in crate::scenes::world) fn cancel_garage_session(&mut self, renderer: &mut dyn RenderBackend) -> Result<()> {
         let Some(session) = self.career.garage.as_ref().cloned() else { return Ok(()) };
+        // The driven car still wears the baseline when only the showroom's car showed the previews; nothing is rebuilt then.
         // Keep the session alive through restoration, so rollback cannot cool or save the car.
         self.apply_garage_selection(renderer, session.baseline)?;
         crate::garage::rider_gear::set_preview(None);
