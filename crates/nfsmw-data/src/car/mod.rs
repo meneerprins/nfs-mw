@@ -164,7 +164,10 @@ fn load_with(
     let custom = mods::custom::of(car);
     let no_selection = customization::Selection::default();
     let stock_selection = if custom.is_some() { &no_selection } else { customization };
-    let own = read_solids(dir, car)?;
+    let own = {
+        let _trace = blackbox_trace::scope("Car load: geometry");
+        read_solids(dir, car)?
+    };
     let tables = if options.all_parts { None } else { Some(CarTables::load(dir)?) };
     let car_type = tables.as_ref().and_then(|t| t.car_type_for_folder(car));
     let (Some(t), Some(car_type)) = (tables.as_ref(), car_type) else {
@@ -263,7 +266,10 @@ fn load_with(
     let mut wanted = wanted_textures(pool.values().map(Arc::as_ref), &swaps);
     wanted.extend(flare_profiles.textures());
     wanted.extend(swaps.lamp_variants());
-    let mut textures = textures::load_with_shared(dir, car, &wanted, &shared_folders)?;
+    let mut textures = {
+        let _trace = blackbox_trace::scope("Car load: textures");
+        textures::load_with_shared(dir, car, &wanted, &shared_folders)?
+    };
     if let (true, Some(paint)) = (car_type.skinnable, &paint) {
         for name in paint::skin_placeholders(&car_type.base_model_name) {
             textures.insert(bstring_hash(&name), paint.texture(&name));
@@ -296,6 +302,7 @@ fn load_with(
         corners,
         wheel_setup: setup,
     };
+    let _trace = blackbox_trace::scope("Car load: customization");
     match custom {
         Some(own_parts) => mods::custom::apply::apply(dir, car, own_parts, customization, lod, &mut model)?,
         None => {

@@ -4,10 +4,13 @@ use std::collections::{HashMap, HashSet};
 use anyhow::{Context, Result, ensure};
 use blackbox_carparts::{CarTypeInfo, Part};
 use blackbox_hash::bstring_hash;
-use blackbox_tpk::{AlphaUsage, PixelFormat, Texture, decode_rgba8};
+use blackbox_tpk::{AlphaUsage, PixelFormat, Texture};
 use game_install::GameDir;
 
 use super::{CarModel, CarTables, Slots, slot};
+
+mod compose;
+pub(super) use compose::compose;
 
 pub(super) const LAYER: &str = "__GARAGE_VINYL";
 
@@ -17,7 +20,8 @@ fn names(t: &CarTables, car: &CarTypeInfo, part: &Part) -> (String, String) {
 }
 
 /// The vinyl artwork of `folder`, from the car's own `VINYLS.BIN` and `PREVINYL.BIN`. The artwork is drawn over the
-/// paint texture, so it is authored in the layout of the car's own paint surfaces.
+/// paint texture, so it is authored in the layout of the car's own paint surfaces. Only the wanted textures are read
+/// from the files (a replaced `VINYLS.BIN` can hold hundreds of megabytes of 4K artwork).
 pub(super) fn textures(dir: &GameDir, folder: &str, wanted: &HashSet<u32>) -> Result<HashMap<u32, Texture>> {
     let mut found = HashMap::new();
     for file in ["VINYLS.BIN", "PREVINYL.BIN"] {
@@ -25,8 +29,7 @@ pub(super) fn textures(dir: &GameDir, folder: &str, wanted: &HashSet<u32>) -> Re
         if !dir.exists(&path) {
             continue;
         }
-        let packs =
-            blackbox_tpk::read_texture_packs_filtered(&crate::read_unwrapped(dir, &path)?, |h| wanted.contains(&h))?;
+        let packs = crate::read_wanted_textures(dir, &path, |h| wanted.contains(&h))?;
         for texture in packs.into_iter().flat_map(|pack| pack.textures) {
             found.entry(texture.name_hash).or_insert(texture);
         }
@@ -59,7 +62,7 @@ pub(super) fn available(dir: &GameDir, folder: &str, t: &CarTables, car: &CarTyp
             let (a, b) = names(t, car, p);
             let pair = found.get(&bstring_hash(&a)).zip(found.get(&bstring_hash(&b)));
             pair.is_some_and(|(a, b)| {
-                a.width == b.width && a.height == b.height && decode_rgba8(a).is_some() && decode_rgba8(b).is_some()
+                a.width == b.width && a.height == b.height && compose::decodable(a) && compose::decodable(b)
             })
         })
         .map(|p| p.name_hash)
@@ -79,52 +82,41 @@ pub(super) fn apply(
         return Ok(());
     };
     ensure!(model.paintable, "this car has a fixed livery");
-    let (name, mask) = names(t, car, &part);
-    let found = textures(dir, folder, &HashSet::from([bstring_hash(&name), bstring_hash(&mask)]))?;
-    let texture = found.get(&bstring_hash(&name)).context("vinyl bitmap is missing")?;
-    let mask = found.get(&bstring_hash(&mask)).context("vinyl mask is missing")?;
     let colors: [[u8; 3]; 3] = std::array::from_fn(|i| {
         selection.vinyl_colors[i]
             .unwrap_or_else(|| slots[79 + i].map(|p| super::Paint::of(t, &p).rgb).unwrap_or([255; 3]))
     });
     let remap = t.parts.attribute(&part, "NUMREMAPCOLOURS").unwrap_or(0) as usize;
-    let layer = compose(texture, mask, remap, colors, super::Paint::of(t, &part).texture(LAYER))?;
+    let layer = layer(dir, folder, t, car, &part, remap, colors)?;
     model.textures.insert(layer.name_hash, layer);
+    let _trace = blackbox_trace::scope("Vinyl: repaint");
     repaint(model)
 }
 
-/// The vinyl layer: the bitmap weighed into `remap` colour channels (0 keeps the bitmap's own colours), with the mask as
-/// opacity, written over `layer`, a texture to take the result.
-pub(super) fn compose(
-    texture: &Texture,
-    mask: &Texture,
+/// The vinyl layer of `part`, from the car's artwork.
+fn layer(
+    dir: &GameDir,
+    folder: &str,
+    t: &CarTables,
+    car: &CarTypeInfo,
+    part: &Part,
     remap: usize,
     colors: [[u8; 3]; 3],
-    mut layer: Texture,
 ) -> Result<Texture> {
-    ensure!(texture.width == mask.width && texture.height == mask.height, "vinyl/mask dimensions differ");
-    let mut rgba = decode_rgba8(texture).context("vinyl pixels cannot be decoded")?;
-    let mask = decode_rgba8(mask).context("vinyl mask cannot be decoded")?;
-    ensure!(remap <= 3, "vinyl uses unsupported color weights");
-    for (pixel, mask) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(mask.as_chunks::<4>().0) {
-        if remap > 0 {
-            let weights = [pixel[0], pixel[1], pixel[2]];
-            for (channel, value) in pixel[..3].iter_mut().enumerate() {
-                *value = (0..remap)
-                    .map(|i| u32::from(weights[i]) * u32::from(colors[i][channel]))
-                    .sum::<u32>()
-                    .div_ceil(255)
-                    .min(255) as u8;
-            }
-        }
-        pixel[3] = mask[0];
-    }
-    layer.width = texture.width;
-    layer.height = texture.height;
-    layer.data = rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
-    layer.alpha_usage = AlphaUsage::None;
-    layer.format = PixelFormat::Argb8888;
-    Ok(layer)
+    let [name, mask] = <[String; 2]>::from(names(t, car, part)).map(|name| bstring_hash(&name));
+    // The bitmap and the mask are read (and inflated) side by side.
+    let (bitmaps, masks) = {
+        let _trace = blackbox_trace::scope("Vinyl: read artwork");
+        std::thread::scope(|scope| {
+            let masks = scope.spawn(|| textures(dir, folder, &HashSet::from([mask])));
+            let bitmaps = textures(dir, folder, &HashSet::from([name]));
+            (bitmaps, masks.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+        })
+    };
+    let texture = bitmaps?.remove(&name).context("vinyl bitmap is missing")?;
+    let mask = masks?.remove(&mask).context("vinyl mask is missing")?;
+    let _trace = blackbox_trace::scope("Vinyl: compose");
+    compose(&texture, &mask, remap, colors, super::Paint::of(t, part).texture(LAYER))
 }
 
 impl CarModel {
@@ -143,11 +135,7 @@ impl CarModel {
         if (skin.width, skin.height, skin.data.len()) != (layer.width, layer.height, layer.data.len()) {
             return None;
         }
-        let mut packed = skin.clone();
-        for (pixel, artwork) in packed.data.as_chunks_mut::<4>().0.iter_mut().zip(layer.data.as_chunks::<4>().0) {
-            pixel[3] = artwork[3];
-        }
-        Some(packed)
+        Some(compose::with_alpha_of(skin, layer))
     }
 }
 
@@ -156,25 +144,30 @@ pub(super) fn repaint(model: &mut CarModel) -> Result<()> {
         return Ok(());
     };
     let rgb = model.paint.as_ref().context("vinyl requires body paint")?.rgb;
-    let mut skin = layer.clone();
-    for p in skin.data.as_chunks_mut::<4>().0 {
-        let a = u32::from(p[3]);
-        for (i, c) in rgb.into_iter().rev().enumerate() {
-            p[i] = ((u32::from(p[i]) * a + u32::from(c) * (255 - a) + 127) / 255) as u8;
-        }
-        p[3] = 255;
-    }
+    let skin = compose::painted(layer, rgb);
     let names: Vec<_> = model
         .textures
         .values()
         .filter(|t| t.name.ends_with("_SKIN1") && t.name != "SPOILER_SKIN1")
         .map(|t| t.name.clone())
         .collect();
-    for name in names {
-        let mut skin = skin.clone();
-        skin.name_hash = bstring_hash(&name);
-        skin.name = name;
-        model.textures.insert(skin.name_hash, skin);
+    // Each surface gets its own copy; the last one takes the painted skin itself.
+    let Some((last, rest)) = names.split_last() else {
+        return Ok(());
+    };
+    for name in rest {
+        insert_named(model, compose::copy(&skin), name);
     }
+    insert_named(model, skin, last);
     Ok(())
 }
+
+/// Add `skin` to the model's textures as the texture `name`.
+fn insert_named(model: &mut CarModel, mut skin: Texture, name: &str) {
+    skin.name_hash = bstring_hash(name);
+    skin.name = name.to_owned();
+    model.textures.insert(skin.name_hash, skin);
+}
+
+#[cfg(test)]
+mod tests;
