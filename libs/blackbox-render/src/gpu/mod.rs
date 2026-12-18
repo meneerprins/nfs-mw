@@ -37,6 +37,7 @@ mod instances;
 mod lean_tests;
 #[cfg(test)]
 mod light_fog_view_tests;
+mod memory_report;
 mod meshes;
 mod normal;
 mod output;

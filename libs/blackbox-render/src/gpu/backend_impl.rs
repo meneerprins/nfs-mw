@@ -453,4 +453,8 @@ impl RenderBackend for Renderer {
             streak_capacity: self.streak_capacity(),
         }
     }
+
+    fn memory_report(&self) -> Option<blackbox_gfx::GpuMemoryReport> {
+        Renderer::memory_report(self)
+    }
 }
