@@ -49,9 +49,10 @@ fn installed_fixed_livery_traffic_gets_finish_without_changing_original_material
             let mut renderer = NullBackend::new(crate::settings::test_caps::native()).with_glossy_tracking();
             let materials = CarMaterials::upload_with_background_policy(&mut renderer, &model, mode, Vec3::Z, true);
             let hash = paint.light_material.expect("installed paint material");
-            let actual = renderer.glossy_materials[&materials.glossy[&hash]];
+            let actual = renderer.glossy_materials[&materials.glossy(Slot::Authored(hash)).unwrap()];
             assert_eq!(actual.background_actor, mode == CarShading::Glossy);
-            for (&key, handle) in &materials.glossy {
+            for (&slot, (_, handle)) in &materials.glossy {
+                let Slot::Authored(key) = slot else { continue };
                 if key == hash {
                     continue;
                 }

@@ -37,6 +37,7 @@ pub(super) fn fixture() -> (Drive, NullBackend) {
         textures: Default::default(),
         swaps: TextureSwaps::default(),
         paint: None,
+        vinyl: None,
         window_tint_material: None,
         paintable: false,
         light_materials: Default::default(),

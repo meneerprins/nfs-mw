@@ -27,7 +27,10 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
         };
     let locked = model.selection_locked
         && (!matches!(row, Row::Number(_)) || model.draft.parts.decals[3][6..8].iter().all(Option::is_some));
-    status(cx, installed, in_cart, locked);
+    let new = !locked
+        && super::choices::unlock_of(model, row, option)
+            .is_some_and(|(view, entity, level)| view.is_new(entity, level));
+    status(cx, installed, in_cart, locked, new);
 
     let Some(car) = model.selected() else { return };
     // A slot of the vehicle's own components is named by its components: the original's package texts are the 2005 cars'.
@@ -50,7 +53,9 @@ pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, basel
     comparison_bars(cx, model, baseline);
 }
 
-fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool) {
+/// The status markers of the focused choice: installed or in the cart on one marker, locked or new on the other
+/// (`docs/specs/garage-part-order.md`, "Unlock progress"). A new choice can also be installed.
+fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool, new: bool) {
     let status = cx.object(0xd058_2feb);
     if let Some(object) = status {
         cx.rt.set_hidden(object, !installed && !cart);
@@ -63,10 +68,12 @@ fn status(cx: &mut Cx, installed: bool, cart: bool, locked: bool) {
         }
     }
     if let Some(object) = cx.object(0xcffb_7033) {
-        cx.rt.set_hidden(object, !locked);
-        reveal_marker(cx, object, locked);
+        cx.rt.set_hidden(object, !locked && !new);
+        reveal_marker(cx, object, locked || new);
         if locked {
             cx.rt.set_texture(object, 0xf057_4bb2);
+        } else if new {
+            cx.rt.set_texture(object, 0xcffb_7033);
         }
     }
 }
@@ -96,7 +103,7 @@ pub(super) fn color_status(
 ) {
     let installed = color_matches(row, candidate, candidate_hash, baseline);
     let in_cart = !installed && color_matches(row, candidate, candidate_hash, cart);
-    status(cx, installed, in_cart, model.selection_locked);
+    status(cx, installed, in_cart, model.selection_locked, false);
 }
 
 fn color_matches(row: Row, rgb: [u8; 3], hash: Option<u32>, selection: &Selection) -> bool {

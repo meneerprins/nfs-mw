@@ -129,6 +129,15 @@ pub trait RenderBackend {
         false
     }
 
+    /// Give a texture made with [`create_texture`](Self::create_texture) in [`PixelFormat::Rgba8`](crate::PixelFormat::Rgba8)
+    /// with one level another picture of the same `size`: `rgba` (`width * height * 4` bytes, rows top to bottom). Everything
+    /// that draws the texture shows the new picture from the next frame on, also where the renderer keeps copies of it
+    /// (reflections), which [`update_texture`](Self::update_texture) leaves behind. Returns whether the picture was taken;
+    /// `false` (the default) changes nothing, and the caller makes a new texture.
+    fn replace_texture(&mut self, _handle: TextureHandle, _size: [u32; 2], _rgba: &[u8]) -> bool {
+        false
+    }
+
     /// Set the authored diffuse UV translation, in texture repeats.
     fn set_texture_uv_offset(&mut self, _texture: TextureHandle, _offset: [f32; 2]) {}
 
@@ -300,4 +309,10 @@ pub trait RenderBackend {
 
     /// Live resource counts and buffer capacities.
     fn stats(&self) -> RenderStats;
+
+    /// What the GPU memory allocator holds now; `None` where the backend cannot tell. Walks every allocation, so it
+    /// is for occasional samples (the health history takes one a second), not for each frame.
+    fn memory_report(&self) -> Option<crate::GpuMemoryReport> {
+        None
+    }
 }

@@ -82,7 +82,7 @@ impl Shading {
 }
 
 /// One draw call: a range of the mesh's indices with one texture.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DrawRange {
     pub first_index: u32,
     pub index_count: u32,

@@ -61,6 +61,8 @@ pub struct NullBackend {
     /// The live textures of a tracking backend, by handle, with their labels.
     pub texture_labels: std::collections::HashMap<TextureHandle, String>,
     pub texture_sizes: std::collections::HashMap<TextureHandle, [u32; 3]>,
+    /// How many times a live texture got another picture (`replace_texture`).
+    pub texture_replacements: usize,
     pub mesh_draws: std::collections::HashMap<MeshHandle, Vec<blackbox_gfx::DrawRange>>,
     pub mesh_tangents: std::collections::HashMap<MeshHandle, Vec<[f32; 4]>>,
     pub normal_descriptors:
@@ -116,6 +118,7 @@ impl NullBackend {
             mesh_labels: Default::default(),
             texture_labels: Default::default(),
             texture_sizes: Default::default(),
+            texture_replacements: 0,
             mesh_draws: Default::default(),
             mesh_tangents: Default::default(),
             normal_descriptors: Default::default(),
@@ -277,6 +280,11 @@ impl RenderBackend for NullBackend {
             counts.textures -= 1;
             counts.texture_destructions += 1;
         }
+    }
+    fn replace_texture(&mut self, handle: TextureHandle, [width, height]: [u32; 2], _rgba: &[u8]) -> bool {
+        let replaced = self.texture_sizes.get(&handle) == Some(&[width, height, 1]);
+        self.texture_replacements += usize::from(replaced);
+        replaced
     }
     fn redirect_texture(&mut self, from: TextureHandle, to: Option<TextureHandle>) {
         match to {

@@ -221,3 +221,77 @@ fn pass_b_customization_return_keeps_pose_then_moves_to_my_cars_without_intro() 
     }
     backdrop.close(&mut renderer);
 }
+
+#[test]
+#[ignore = "requires installed car and frontend room assets"]
+fn a_shown_assembly_is_kept_for_a_step_that_changes_no_part_or_colour() {
+    let (mut backdrop, mut renderer) = setup();
+    let options = LoadOptions { lod: 'A', all_parts: false, preset: None };
+    let dir = backdrop.scene.dir.clone().unwrap();
+    let shown = Selection { car: "BMWM3GTR".into(), ..Default::default() };
+    let model = nfsmw_data::car::load_customized(&dir, &shown.car, &options, &shown.parts).unwrap();
+    assert!(!backdrop.shows_assembly(&shown), "nothing is shown yet");
+    backdrop.show_assembly(&mut renderer, &shown, model, options.clone()).unwrap();
+    assert!(backdrop.shows_assembly(&shown));
+    // A HUD colour does not change the car; a body colour does.
+    let mut hud = shown.clone();
+    hud.gauges.backing = Some([10, 20, 30]);
+    assert!(backdrop.shows_assembly(&hud));
+    let painted = Selection { color: Some([200, 10, 10]), ..shown.clone() };
+    assert!(!backdrop.shows_assembly(&painted));
+    // A car shown any other way is not an assembly the backdrop knows.
+    let model = nfsmw_data::car::load_customized(&dir, &shown.car, &options, &shown.parts).unwrap();
+    backdrop.show_model(&mut renderer, model, options.clone()).unwrap();
+    assert!(!backdrop.shows_assembly(&shown));
+    let model = nfsmw_data::car::load_customized(&dir, &shown.car, &options, &shown.parts).unwrap();
+    backdrop.show_assembly(&mut renderer, &shown, model, options).unwrap();
+    backdrop.close(&mut renderer);
+    assert!(!backdrop.shows_assembly(&shown), "a closed backdrop shows nothing");
+}
+
+#[test]
+#[ignore = "requires installed car and frontend room assets"]
+fn a_step_on_the_same_car_keeps_the_picture_and_the_room_reflection() {
+    use blackbox_gfx::RenderBackend;
+    let (mut backdrop, renderer) = setup();
+    let mut renderer = renderer.with_reflection_tracking();
+    let mut graphics = *renderer.graphics();
+    graphics.reflections = blackbox_gfx::ReflectionQuality::High;
+    renderer.apply_graphics(&graphics);
+    // What the first frame after a step tells the renderer: a camera cut, and how many room faces to capture.
+    fn step(backdrop: &mut GarageBackdrop, renderer: &mut NullBackend) -> (bool, u32) {
+        backdrop.update(renderer, &crate::input::ActionState::default(), 1.0 / 60.0);
+        let refresh = renderer.reflection.as_ref().expect("the room is reflected").refresh;
+        (backdrop.frame(16.0 / 9.0).0.camera_cut, u32::from(refresh))
+    }
+    let stock = Selection { car: "BMWM3GTR".into(), ..Default::default() };
+    let painted = Selection { color: Some([200, 10, 10]), ..stock.clone() };
+    let other = Selection { car: "CARRERAGT".into(), ..Default::default() };
+    // My Cars keeps the uploaded previews.
+    show(&mut backdrop, &mut renderer, &stock);
+    let (cut, faces) = step(&mut backdrop, &mut renderer);
+    assert!(cut && faces != 0, "the garage opens with a cut and captures its room once");
+    show(&mut backdrop, &mut renderer, &painted);
+    assert_eq!(step(&mut backdrop, &mut renderer), (false, 0));
+    assert!(backdrop.restore_preview(&mut renderer, &stock));
+    assert_eq!(step(&mut backdrop, &mut renderer), (false, 0), "back to a parked preview of the same car");
+    show(&mut backdrop, &mut renderer, &other);
+    assert_eq!(step(&mut backdrop, &mut renderer), (true, 0), "another car is a cut; the room has not changed");
+    assert!(backdrop.restore_preview(&mut renderer, &painted));
+    assert_eq!(step(&mut backdrop, &mut renderer), (true, 0));
+    backdrop.close(&mut renderer);
+
+    // An auto shop rebuilds the car on show.
+    let dir = backdrop.scene.dir.clone().unwrap();
+    let options = LoadOptions { lod: 'A', all_parts: false, preset: None };
+    for (selection, cut) in [(&stock, true), (&painted, false), (&stock, false), (&other, true)] {
+        let mut model = nfsmw_data::car::load(&dir, &selection.car, &options).unwrap();
+        if let Some(color) = selection.color {
+            model.set_body_color(color).unwrap();
+        }
+        backdrop.show_assembly(&mut renderer, selection, model, options.clone()).unwrap();
+        assert_eq!(step(&mut backdrop, &mut renderer).0, cut, "{selection:?}");
+        assert_eq!(step(&mut backdrop, &mut renderer), (false, 0));
+    }
+    backdrop.close(&mut renderer);
+}

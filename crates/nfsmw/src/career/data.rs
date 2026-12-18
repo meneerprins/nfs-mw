@@ -54,6 +54,9 @@ pub struct CareerData {
     pub ranks: Option<RankThresholds>,
     /// The gameplay data the bins, milestones and traps came from (races, triggers, markers, types).
     pub gameplay: GameplayData,
+    /// The garage awards each Blacklist bin grants when it is entered (`docs/specs/garage-part-order.md`, "Unlock
+    /// progress"). Empty when the install has none or [`CareerData::from_parts`] built the tables.
+    pub shop_awards: Vec<nfsmw_data::car::shop_unlocks::Unlock>,
 }
 
 impl CareerData {
@@ -73,6 +76,10 @@ impl CareerData {
         let heat = pursuit::career_heat(&attributes);
         let ranks = rank_thresholds::rank_thresholds(&frontend);
         let mut data = CareerData::from_parts(gameplay, &cars, heat, ranks);
+        match nfsmw_data::car::shop_unlocks::load(dir) {
+            Ok(awards) => data.shop_awards = awards.to_vec(),
+            Err(e) => log::warn!("career: no garage awards for the Blacklist bins: {e:#}"),
+        }
         // Pink slips refer to installed preset rides, not saleable car-lot collections.
         if let Ok(tables) = nfsmw_data::car::CarTables::load(dir) {
             let rivals = (2..=15).map(|rank| format!("BL{rank}"));
@@ -113,7 +120,7 @@ impl CareerData {
         let milestones = gameplay.milestones.iter().filter_map(milestone_def).collect();
         let traps = gameplay.speed_traps.iter().filter_map(trap_def).collect();
         let cars: Vec<LotCar> = cars.iter().filter_map(lot_car).collect();
-        CareerData { bins, milestones, traps, cars, heat, ranks, gameplay }
+        CareerData { bins, milestones, traps, cars, heat, ranks, gameplay, shop_awards: Vec::new() }
     }
 }
 

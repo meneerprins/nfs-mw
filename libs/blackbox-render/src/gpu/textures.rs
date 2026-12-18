@@ -111,6 +111,21 @@ impl Renderer {
         true
     }
 
+    /// Give a one-level RGBA texture another picture of the same size; see `RenderBackend::replace_texture`. The texture,
+    /// its bind group and the meshes that draw it stay as they are.
+    pub fn replace_texture(&mut self, handle: TextureHandle, [width, height]: [u32; 2], rgba: &[u8]) -> bool {
+        let Some(view) = self.texture_views.get(&handle.raw()) else { return false };
+        let texture = view.texture();
+        if [texture.width(), texture.height(), texture.mip_level_count()] != [width, height, 1] {
+            return false;
+        }
+        let replaced = self.update_texture(handle, [0, 0, width, height], rgba);
+        if replaced && let Some(rt) = &mut self.ray_reflections {
+            rt.repaint_texture(handle.raw());
+        }
+        replaced
+    }
+
     pub fn set_texture_uv_offset(&mut self, handle: TextureHandle, offset: [f32; 2]) {
         self.write_texture_params(handle, |p| [p[0], p[1]] = offset);
     }

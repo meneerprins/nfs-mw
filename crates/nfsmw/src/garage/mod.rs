@@ -185,6 +185,12 @@ pub struct Model {
     pub pending_delete: bool,
     pub shop_error: Option<String>,
     pub selection_locked: bool,
+    /// The language label that explains the selection's lock (`CUSTOMIZATION_<category>_<level>`), shown in place of
+    /// `shop_error` when the install has it.
+    pub lock_blurb: Option<u32>,
+    /// The shop's unlock table (`docs/specs/garage-part-order.md`, "Unlock progress"): which choices the lists offer and
+    /// which are new. `None` lists every choice and marks none new.
+    pub unlocks: Option<nfsmw_career::economy::unlocks::View>,
     /// Focus for device-independent menu navigation.
     pub menu_row: usize,
     pub(super) menu_scroll: bool,
@@ -199,6 +205,8 @@ pub struct Model {
     pub category: Category,
     pub cars: Vec<Car>,
     pub applied: Selection,
+    /// What the driven car wears while `applied` is shown only on a showroom's car (`scenes/world/garage/driven.rs`).
+    pub(crate) worn: Option<Selection>,
     pub draft: Selection,
     pub filter: String,
     pub message: Option<Result<String, String>>,
@@ -216,6 +224,11 @@ pub enum PreviewUpdate {
 impl Model {
     pub fn selected(&self) -> Option<&Car> {
         self.cars.iter().find(|car| car.folder == self.draft.car)
+    }
+
+    /// The selection the driven car wears.
+    pub(crate) fn worn(&self) -> &Selection {
+        self.worn.as_ref().unwrap_or(&self.applied)
     }
 
     pub fn select(&mut self, car: String) {

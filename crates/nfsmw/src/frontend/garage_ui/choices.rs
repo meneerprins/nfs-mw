@@ -2,6 +2,7 @@
 
 use super::{Page, Section};
 use crate::garage::{Model, menu_rows::Row};
+use nfsmw_career::economy::unlocks::{Filter as UnlockFilter, View as UnlockView};
 use nfsmw_data::car::customization::Category as Part;
 use nfsmw_data::car::physics::PerformanceCategory as Hardware;
 
@@ -141,6 +142,38 @@ fn build(page: Page, model: &Model) -> Vec<Item> {
     }
 }
 
+/// The unlock view of the shop, the entity and the unlock level of `row`'s choice `option` (0 is stock), when the shop
+/// reads an unlock table. Only parts and performance packages have one.
+pub(super) fn unlock_of(model: &Model, row: Row, option: usize) -> Option<(UnlockView, u32, u8)> {
+    let mut view = model.unlocks.clone()?;
+    if let UnlockFilter::Career { .. } = view.filter {
+        view.filter = UnlockFilter::Career { backroom: model.backroom };
+    }
+    let car = model.selected()?;
+    let (entity, level) = match row {
+        Row::Part(part) => {
+            let catalog = car.parts.as_ref()?;
+            let choice = catalog.choices[part as usize].get(option.checked_sub(1)?)?;
+            let level = catalog.upgrade_levels.get(&choice.hash).copied().unwrap_or(0);
+            (nfsmw_data::car::shop::visual_entity(part), level)
+        }
+        Row::Performance(category) => {
+            let maximum = car.performance.categories[category as usize].max_level;
+            let level = nfsmw_data::car::shop::global_level(category, maximum, u8::try_from(option).ok()?).ok()?;
+            (nfsmw_data::car::shop::performance_entity(category), u8::try_from(level).ok()?)
+        }
+        _ => return None,
+    };
+    Some((view, entity, level))
+}
+
+/// Whether the list offers `row`'s choice `option`: unique parts once the career is beaten, and in the backroom only what
+/// it unlocks (`docs/specs/garage-part-order.md`, "Unlock progress").
+fn listed(model: &Model, row: Row, option: usize) -> bool {
+    !matches!(row, Row::Part(_))
+        || unlock_of(model, row, option).is_none_or(|(view, entity, level)| view.is_listed(entity, level))
+}
+
 fn options(row: Row, model: &Model) -> Vec<Item> {
     let (labels, _) = row.options(model);
     let (enabled, mut refused) = (row.enabled(model), crate::garage::menu_slots::blocked_all(model, row));
@@ -148,6 +181,7 @@ fn options(row: Row, model: &Model) -> Vec<Item> {
         .into_iter()
         .enumerate()
         .filter(|(index, _)| !matches!(row, Row::Performance(_) | Row::Junkman(_)) || *index > 0)
+        .filter(|(index, _)| listed(model, row, *index))
         .map(|(index, label)| {
             // A choice the vehicle's own rules refuse with what the cart holds cannot be picked, and says why.
             let blocked = refused.get_mut(index).and_then(Option::take);

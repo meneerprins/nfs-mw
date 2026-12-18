@@ -1,5 +1,5 @@
 //! Stable, material-independent selection for a bounded reflection texture cache.
-use super::mesh::Mesh;
+use super::{FastMap, mesh::Mesh};
 use blackbox_gfx::Instance;
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
@@ -30,7 +30,7 @@ fn ranked(scores: HashMap<usize, f32>, capacity: usize) -> HashSet<usize> {
     entries.into_iter().take(capacity).map(|(id, _)| id).collect()
 }
 pub(super) fn select<'a>(
-    meshes: &HashMap<usize, Mesh>,
+    meshes: &FastMap<usize, Mesh>,
     instances: impl Iterator<Item = &'a Instance>,
     views: &HashMap<usize, wgpu::TextureView>,
     camera: Vec3,

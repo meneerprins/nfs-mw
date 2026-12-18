@@ -123,3 +123,11 @@ pub(super) fn upload_solids(
     );
     (parts, cache.into_iter().filter_map(|((solid, _, _), mesh)| mesh.map(|m| (solid, m))).collect())
 }
+
+#[cfg(test)]
+impl super::CarRig {
+    /// The meshes the rig draws now: another set after each upload.
+    pub fn test_meshes(&self) -> Vec<MeshHandle> {
+        self.appearance.borrow().meshes.iter().map(|(_, mesh)| *mesh).collect()
+    }
+}

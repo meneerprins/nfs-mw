@@ -214,6 +214,7 @@ fn cop_model(renderer: &mut NullBackend, name: &str, player: Performance) -> Cop
         driving_lods: Default::default(),
         flare_profiles: Default::default(),
         name: name.into(),
+        vinyl: None,
         window_tint_material: None,
         car_type: None,
         solids: HashMap::new(),

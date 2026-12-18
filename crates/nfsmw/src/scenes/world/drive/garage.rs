@@ -17,6 +17,11 @@ impl Drive {
         self.rig.model()
     }
 
+    #[cfg(test)]
+    pub(in crate::scenes::world) fn test_meshes(&self) -> Vec<blackbox_gfx::MeshHandle> {
+        self.rig.test_meshes()
+    }
+
     pub(in crate::scenes::world) fn set_tuning(
         &mut self,
         selection: nfsmw_data::car::physics::tuning::TuningSelection,

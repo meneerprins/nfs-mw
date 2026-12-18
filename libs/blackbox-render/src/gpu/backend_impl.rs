@@ -306,6 +306,11 @@ impl RenderBackend for Renderer {
         Renderer::update_texture(self, handle, region, rgba)
     }
 
+    fn replace_texture(&mut self, handle: TextureHandle, size: [u32; 2], rgba: &[u8]) -> bool {
+        self.touch_scene();
+        Renderer::replace_texture(self, handle, size, rgba)
+    }
+
     fn set_texture_uv_offset(&mut self, texture: TextureHandle, offset: [f32; 2]) {
         self.touch_scene();
         Renderer::set_texture_uv_offset(self, texture, offset);
@@ -452,5 +457,9 @@ impl RenderBackend for Renderer {
             effect_capacities: self.effect_capacities(),
             streak_capacity: self.streak_capacity(),
         }
+    }
+
+    fn memory_report(&self) -> Option<blackbox_gfx::GpuMemoryReport> {
+        Renderer::memory_report(self)
     }
 }
