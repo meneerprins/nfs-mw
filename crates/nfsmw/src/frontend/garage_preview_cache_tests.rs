@@ -221,3 +221,30 @@ fn pass_b_customization_return_keeps_pose_then_moves_to_my_cars_without_intro() 
     }
     backdrop.close(&mut renderer);
 }
+
+#[test]
+#[ignore = "requires installed car and frontend room assets"]
+fn a_shown_assembly_is_kept_for_a_step_that_changes_no_part_or_colour() {
+    let (mut backdrop, mut renderer) = setup();
+    let options = LoadOptions { lod: 'A', all_parts: false, preset: None };
+    let dir = backdrop.scene.dir.clone().unwrap();
+    let shown = Selection { car: "BMWM3GTR".into(), ..Default::default() };
+    let model = nfsmw_data::car::load_customized(&dir, &shown.car, &options, &shown.parts).unwrap();
+    assert!(!backdrop.shows_assembly(&shown), "nothing is shown yet");
+    backdrop.show_assembly(&mut renderer, &shown, model, options.clone()).unwrap();
+    assert!(backdrop.shows_assembly(&shown));
+    // A HUD colour does not change the car; a body colour does.
+    let mut hud = shown.clone();
+    hud.gauges.backing = Some([10, 20, 30]);
+    assert!(backdrop.shows_assembly(&hud));
+    let painted = Selection { color: Some([200, 10, 10]), ..shown.clone() };
+    assert!(!backdrop.shows_assembly(&painted));
+    // A car shown any other way is not an assembly the backdrop knows.
+    let model = nfsmw_data::car::load_customized(&dir, &shown.car, &options, &shown.parts).unwrap();
+    backdrop.show_model(&mut renderer, model, options.clone()).unwrap();
+    assert!(!backdrop.shows_assembly(&shown));
+    let model = nfsmw_data::car::load_customized(&dir, &shown.car, &options, &shown.parts).unwrap();
+    backdrop.show_assembly(&mut renderer, &shown, model, options).unwrap();
+    backdrop.close(&mut renderer);
+    assert!(!backdrop.shows_assembly(&shown), "a closed backdrop shows nothing");
+}

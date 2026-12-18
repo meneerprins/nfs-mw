@@ -21,6 +21,7 @@ pub mod mods;
 mod paint;
 mod parts;
 pub mod physics;
+mod preview_cache;
 mod rim_paint;
 pub mod shop;
 pub mod shop_unlocks;
@@ -46,6 +47,7 @@ pub use blackbox_carparts::{LightMaterial, PresetRide};
 pub use ecar::{BikeMount, WheelSetup};
 pub use paint::{CARSKIN, Paint};
 pub use parts::is_stock_part;
+pub use preview_cache::PreviewCache;
 pub use stock::{Slots, preset_parts, stock_parts};
 pub use swaps::TextureSwaps;
 pub use tables::{CarTables, LAYOUT, slot};
@@ -122,7 +124,7 @@ pub fn load(dir: &GameDir, car: &str, options: &LoadOptions) -> Result<CarModel>
 /// Load a car for driving: the stock car plus its driver, who sits in the cockpit. The front end never
 /// draws the driver (docs/specs/car-assembly.md §5).
 pub fn load_driving(dir: &GameDir, car: &str, options: &LoadOptions) -> Result<CarModel> {
-    load_with(dir, car, options, &customization::Selection::default(), true)
+    load_with(dir, car, options, &customization::Selection::default(), true, None)
 }
 
 /// Load a customized car for driving, with its driver in the cockpit (see [`load_driving`]).
@@ -132,7 +134,7 @@ pub fn load_customized_driving(
     options: &LoadOptions,
     customization: &customization::Selection,
 ) -> Result<CarModel> {
-    load_with(dir, car, options, customization, true)
+    load_with(dir, car, options, customization, true, None)
 }
 
 /// Assemble compatible model replacements over stock parts, without editing the install.
@@ -142,7 +144,7 @@ pub fn load_customized(
     options: &LoadOptions,
     customization: &customization::Selection,
 ) -> Result<CarModel> {
-    load_with(dir, car, options, customization, false)
+    load_with(dir, car, options, customization, false, None)
 }
 
 fn load_with(
@@ -151,6 +153,7 @@ fn load_with(
     options: &LoadOptions,
     customization: &customization::Selection,
     driver: bool,
+    cache: Option<&PreviewCache>,
 ) -> Result<CarModel> {
     if !customization.is_stock() && (options.all_parts || options.preset.is_some()) {
         bail!("custom parts require stock assembly, without a preset or all-parts mode");
@@ -164,7 +167,10 @@ fn load_with(
     let custom = mods::custom::of(car);
     let no_selection = customization::Selection::default();
     let stock_selection = if custom.is_some() { &no_selection } else { customization };
-    let own = read_solids(dir, car)?;
+    let own = {
+        let _trace = blackbox_trace::scope("Car load: geometry");
+        read_solids(dir, car)?
+    };
     let tables = if options.all_parts { None } else { Some(CarTables::load(dir)?) };
     let car_type = tables.as_ref().and_then(|t| t.car_type_for_folder(car));
     let (Some(t), Some(car_type)) = (tables.as_ref(), car_type) else {
@@ -263,7 +269,10 @@ fn load_with(
     let mut wanted = wanted_textures(pool.values().map(Arc::as_ref), &swaps);
     wanted.extend(flare_profiles.textures());
     wanted.extend(swaps.lamp_variants());
-    let mut textures = textures::load_with_shared(dir, car, &wanted, &shared_folders)?;
+    let mut textures = {
+        let _trace = blackbox_trace::scope("Car load: textures");
+        textures::load_with_shared(dir, car, &wanted, &shared_folders)?
+    };
     if let (true, Some(paint)) = (car_type.skinnable, &paint) {
         for name in paint::skin_placeholders(&car_type.base_model_name) {
             textures.insert(bstring_hash(&name), paint.texture(&name));
@@ -296,6 +305,8 @@ fn load_with(
         corners,
         wheel_setup: setup,
     };
+    let _trace = blackbox_trace::scope("Car load: customization");
+    let artwork = vinyl::Artwork { dir, folder: car, cache };
     match custom {
         Some(own_parts) => mods::custom::apply::apply(dir, car, own_parts, customization, lod, &mut model)?,
         None => {
@@ -304,11 +315,11 @@ fn load_with(
                 rim_paint::apply(&mut model, t, &slots, customization.rim_color);
             }
             if customization.parts[customization::Category::Vinyl as usize].is_some() {
-                vinyl::apply(dir, car, t, car_type, &slots, customization, &mut model)?;
+                vinyl::apply(&artwork, t, car_type, &slots, customization, &mut model)?;
             } else if options.preset.is_some() && model.paintable {
                 // A preset carries its livery in its own part slots (the menu's career-start M3 GTR); the empty
                 // selection must not drop it. A missing bitmap leaves the painted car rather than no car.
-                if let Err(error) = vinyl::apply(dir, car, t, car_type, &slots, customization, &mut model) {
+                if let Err(error) = vinyl::apply(&artwork, t, car_type, &slots, customization, &mut model) {
                     log::warn!("{car}: the preset's vinyl is not applied: {error:#}");
                 }
             }

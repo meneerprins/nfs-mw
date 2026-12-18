@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use blackbox_gfx::RenderBackend;
-use nfsmw_data::car::LoadOptions;
+use nfsmw_data::car::{LoadOptions, PreviewCache};
 
 use super::WorldScene;
 use crate::frontend::{GarageBackdrop, GarageStage};
@@ -42,15 +42,17 @@ impl WorldScene {
             View::Backroom => GarageStage::Backroom,
         };
         let new = self.garage_backdrop.is_none();
+        let previews = self.career.garage.as_ref().map(|session| &session.previews);
         let model = match new {
-            true => Some(load_model(&self.dir, &self.garage.draft)?),
+            true => Some(load_model(&self.dir, &self.garage.draft, previews)?),
             false => None,
         };
         let mut backdrop = self.garage_backdrop.take().unwrap_or_else(|| GarageBackdrop::shop(self.dir.clone()));
         backdrop.set_car_shading(self.car_shading);
+        let draft = &self.garage.draft;
         let result = backdrop.set_stage(renderer, stage).and_then(|()| {
             if let Some(model) = model {
-                backdrop.show_model(renderer, model, options())?;
+                backdrop.show_assembly(renderer, draft, model, options())?;
             }
             Ok(())
         });
@@ -76,8 +78,14 @@ impl WorldScene {
         selection: &Selection,
     ) -> Result<()> {
         let Some(backdrop) = &mut self.garage_backdrop else { return Ok(()) };
-        let model = load_model(&self.dir, selection)?;
-        backdrop.show_model(renderer, model, options())
+        // A step that changes no part and no colour (a HUD colour, a performance part) shows the car it shows already.
+        if backdrop.shows_assembly(selection) {
+            return Ok(());
+        }
+        let previews = self.career.garage.as_ref().map(|session| &session.previews);
+        let model = load_model(&self.dir, selection, previews)?;
+        let _trace = blackbox_trace::scope("Garage showroom: car upload");
+        backdrop.show_assembly(renderer, selection, model, options())
     }
 
     pub(in crate::scenes::world) fn close_garage_backdrop(&mut self, renderer: &mut dyn RenderBackend) {
@@ -94,8 +102,16 @@ fn options() -> LoadOptions {
     LoadOptions { lod: 'A', all_parts: false, preset: None }
 }
 
-fn load_model(dir: &game_install::GameDir, selection: &Selection) -> Result<nfsmw_data::car::CarModel> {
-    let mut model = nfsmw_data::car::load_customized(dir, &selection.car, &options(), &selection.parts)?;
+fn load_model(
+    dir: &game_install::GameDir,
+    selection: &Selection,
+    previews: Option<&PreviewCache>,
+) -> Result<nfsmw_data::car::CarModel> {
+    let _trace = blackbox_trace::scope("Garage showroom: car rebuild");
+    let mut model = match previews {
+        Some(previews) => previews.load(dir, &selection.car, &options(), &selection.parts)?,
+        None => nfsmw_data::car::load_customized(dir, &selection.car, &options(), &selection.parts)?,
+    };
     if let Some(color) = selection.color {
         model.set_body_color(color)?;
     }

@@ -114,8 +114,7 @@ impl WorldScene {
             self.career.profiles.as_ref(),
         )?;
         // Loading a profile is not fitting a new purchase and must not cool its heat.
-        self.career.garage =
-            Some(super::session::ShopSession { baseline: self.garage.applied.clone(), handle: Some(handle), yaw: 2.4 });
+        self.career.garage = Some(super::session::ShopSession::new(self.garage.applied.clone(), Some(handle)));
         let result = self.apply_garage_selection(renderer, selection);
         self.career.garage = None;
         result
