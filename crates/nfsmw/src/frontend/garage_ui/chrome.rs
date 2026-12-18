@@ -45,7 +45,13 @@ pub(super) fn refresh(cx: &mut Cx, page: Page, model: &Model) {
         .as_deref()
         .or_else(|| model.message.as_ref().and_then(|m| m.as_ref().err().map(String::as_str)));
     cx.hide(0xebc3_e6b7, error.is_none());
-    cx.text_object(0xa629_8e25, error.unwrap_or_default());
+    // A lock is explained by the install's unlock text for the category and level, as the original does.
+    let blurb =
+        model.lock_blurb.filter(|label| model.selection_locked && crate::ui::Text::Game(*label).resolve().is_some());
+    match (blurb, cx.object(0xa629_8e25)) {
+        (Some(label), Some(object)) => cx.label(object, label),
+        _ => cx.text_object(0xa629_8e25, error.unwrap_or_default()),
+    }
     // Runtime text placeholders and the original's hidden global-sound/event objects are never user content.
     for hash in [0x8c4c_1d77, 0x8c4c_1d35, 0x8c4c_1cf3, 0x5b9d_88b9] {
         cx.hide(hash, true);

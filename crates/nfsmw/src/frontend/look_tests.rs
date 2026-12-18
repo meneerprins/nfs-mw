@@ -27,6 +27,7 @@ fn data(cars: Vec<LotCar>) -> Arc<CareerData> {
         heat: Default::default(),
         ranks: Default::default(),
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     })
 }
 

@@ -43,11 +43,14 @@ pub(in crate::frontend) fn bio_continue() -> Command {
 }
 
 /// The rival bio opens in the Blacklist sequence: at stage 16 the first visit enters bin 15 with the full bin entry
-/// (`enter_first_bin`: the stage byte, the bin's milestones and speed traps). True when bin 15 was entered, which tells the
-/// bio that its Accept is the first visit's.
+/// (`enter_first_bin`: the stage byte, the bin's milestones and speed traps; then its garage awards). True when bin 15
+/// was entered, which tells the bio that its Accept is the first visit's.
 pub(in crate::frontend) fn enter_first_bin_on_open() -> bool {
     let entered = CareerHandle::shared().with(|career| {
-        enter_first_bin(&mut career.settings, &mut career.blacklist, &mut career.milestones, &mut career.traps)
+        let outcome =
+            enter_first_bin(&mut career.settings, &mut career.blacklist, &mut career.milestones, &mut career.traps);
+        career.award_bins(&outcome.bins_entered);
+        outcome
     });
     let Some(outcome) = entered else { return false };
     if outcome.bins_entered.is_empty() {

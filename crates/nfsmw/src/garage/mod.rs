@@ -185,6 +185,12 @@ pub struct Model {
     pub pending_delete: bool,
     pub shop_error: Option<String>,
     pub selection_locked: bool,
+    /// The language label that explains the selection's lock (`CUSTOMIZATION_<category>_<level>`), shown in place of
+    /// `shop_error` when the install has it.
+    pub lock_blurb: Option<u32>,
+    /// The shop's unlock table (`docs/specs/garage-part-order.md`, "Unlock progress"): which choices the lists offer and
+    /// which are new. `None` lists every choice and marks none new.
+    pub unlocks: Option<nfsmw_career::economy::unlocks::View>,
     /// Focus for device-independent menu navigation.
     pub menu_row: usize,
     pub(super) menu_scroll: bool,

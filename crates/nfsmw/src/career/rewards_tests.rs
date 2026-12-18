@@ -46,6 +46,7 @@ fn career(cars: Vec<LotCar>) -> Career {
         heat: Default::default(),
         ranks: Default::default(),
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     };
     Career::new("mwo", Arc::new(data), &NewCareer::default()).unwrap()
 }

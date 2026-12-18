@@ -164,6 +164,9 @@ pub struct Catalog {
     pub rim_metadata: HashMap<u32, (u32, u32)>,
     /// Original low-five-bit customization group, including mod-defined groups.
     pub part_groups: HashMap<u32, u8>,
+    /// Installed UPGRADE_LEVEL of each listed part above level 0: the unlock level the shop checks, and level 7 marks the
+    /// unique parts a list hides until the career is beaten (`docs/specs/garage-part-order.md`).
+    pub upgrade_levels: HashMap<u32, u8>,
     pub gauge_skins: Vec<u8>,
     /// Native paint finish and spoken-colour language labels for cart descriptions.
     pub paint_names: HashMap<u32, (u32, u32)>,
@@ -263,9 +266,8 @@ impl Catalog {
         for category in Category::ALL {
             let slot = category.slot();
             let types: Vec<_> = t.slot_types.search_types(slot, car.type_name_hash).collect();
-            for part in t.parts.parts() {
+            for part in search_order(t, &types) {
                 if part.part_id != LAYOUT.slots[slot].part_id
-                    || !types.contains(&t.parts.type_name_hash(part))
                     || Some(part.name_hash) == stock[category as usize]
                     || (Category::MODELS.contains(&category)
                         && t.parts
@@ -357,6 +359,9 @@ impl Catalog {
                     carbon: t.parts.attribute(part, "CARBONFIBRE").is_some_and(|v| v != 0),
                 });
                 catalog.part_groups.insert(part.name_hash, part.group);
+                if part.upgrade_level > 0 {
+                    catalog.upgrade_levels.insert(part.name_hash, part.upgrade_level);
+                }
             }
         }
         catalog
@@ -424,6 +429,18 @@ impl Catalog {
             .into_iter()
             .any(|c| selection.parts[c as usize].or(self.stock[c as usize]) != self.stock[c as usize])
     }
+}
+
+/// The parts of the slot's search types in the order the original's shop lists them (`docs/specs/garage-part-order.md`):
+/// every part of the first search type, then every part of the second, each in database order (pack by pack, record
+/// by record).
+pub(super) fn search_order<'a>(
+    t: &'a CarTables,
+    types: &'a [u32],
+) -> impl Iterator<Item = &'a blackbox_carparts::Part> + 'a {
+    types.iter().flat_map(move |&type_hash| {
+        t.parts.parts().iter().filter(move |part| t.parts.type_name_hash(part) == type_hash)
+    })
 }
 
 fn rim_label(solid: &str) -> String {

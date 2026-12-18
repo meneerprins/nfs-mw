@@ -77,7 +77,7 @@ mod preview_load;
 mod slots;
 #[path = "garage_unlocks.rs"]
 mod unlocks;
-pub(crate) use unlocks::validate_selection;
+pub(crate) use unlocks::{lock_blurb, quick_view, validate_selection};
 
 impl Scene for GarageScene {
     fn title(&self) -> String {

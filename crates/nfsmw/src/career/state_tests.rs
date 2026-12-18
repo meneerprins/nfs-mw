@@ -30,6 +30,7 @@ fn data() -> Arc<CareerData> {
         heat: Default::default(),
         ranks: Default::default(),
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     })
 }
 
@@ -49,6 +50,7 @@ fn data_with_progress() -> Arc<CareerData> {
         heat: Default::default(),
         ranks: Default::default(),
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     })
 }
 

@@ -35,6 +35,8 @@ impl WorldScene {
             .career
             .handle
             .with(|career| -> Result<u32> {
+                // Bin entry grants the awards (`Career::award_bins`). A career saved before that rule was kept may lack
+                // some: they are raised here without NEW marks, which only bin entry sets.
                 let stage = career.stage();
                 for unlock in nfsmw_data::car::shop_unlocks::load(&self.dir)?
                     .iter()
@@ -48,7 +50,6 @@ impl WorldScene {
                         let current = career.settings.shop_unlocks[at + offset] as i8;
                         if unlock.level > current {
                             career.settings.shop_unlocks[at + offset] = unlock.level as u8;
-                            career.settings.shop_unlocks[at + offset + 1] = unlock.level as u8;
                         }
                     }
                 }
@@ -65,6 +66,9 @@ impl WorldScene {
                     car.vehicle_key == blackbox_attrib::vlt_hash(&entry.physics_name.to_ascii_lowercase()),
                     "The driven car is not the current owned career car"
                 );
+                // Opening the shop counts a visit: the fourth since an award clears its NEW mark.
+                let filter = nfsmw_career::economy::unlocks::Filter::Career { backroom: false };
+                nfsmw_career::economy::unlocks::mark_seen(&mut career.settings, filter);
                 Ok(handle)
             })
             .transpose()?;
