@@ -1,5 +1,6 @@
 //! Stable hit-data addresses, partial updates and rare capacity growth.
 use super::{
+    FastMap,
     atlas::Atlas,
     bindings::Bindings,
     mesh::{Mesh, Vertex},
@@ -12,7 +13,7 @@ struct Record {
 }
 #[derive(Default)]
 pub(super) struct Arena {
-    records: HashMap<usize, Record>,
+    records: FastMap<usize, Record>,
     vertices: Vec<Vertex>,
     triangles: Vec<[u32; 4]>,
     vertex_ranges: Ranges,

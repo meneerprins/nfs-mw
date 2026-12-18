@@ -1,11 +1,8 @@
 //! Shadow-only eligibility and alpha rules alongside the shared reflection geometry.
-use super::{Scene, mesh::Mesh};
+use super::{FastMap, Scene, mesh::Mesh};
 use blackbox_gfx::{
     BlendMode, FrameParams, Instance, MeshDesc, NormalMaterialDesc, NormalModel, RenderExperiments, Shading,
 };
-use std::collections::HashMap;
-
-type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 /// A vertex no draw has used yet in [`classify`].
 const UNSEEN: u8 = u8::MAX;

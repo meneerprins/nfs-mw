@@ -4,6 +4,7 @@ mod atlas;
 pub(super) mod bindings;
 mod cache;
 mod mesh;
+mod placements;
 mod preparing;
 mod ranges;
 mod shadow;
@@ -14,7 +15,10 @@ mod tests;
 
 use super::Renderer;
 use blackbox_gfx::{Instance, MeshDesc, Shading};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
+
+/// Looked up for every instance of every frame, with handles of our own as keys.
+type FastMap<K, V> = HashMap<K, V, foldhash::fast::FixedState>;
 
 pub(super) use bindings::Bindings;
 pub(super) use bindings::layout_entries;
@@ -28,7 +32,7 @@ pub(super) fn experimental_features(enabled: bool) -> wgpu::ExperimentalFeatures
     unsafe { wgpu::ExperimentalFeatures::enabled() }
 }
 pub(super) struct Scene {
-    meshes: HashMap<usize, mesh::Mesh>,
+    meshes: FastMap<usize, mesh::Mesh>,
     atlas: atlas::Atlas,
     detail: atlas::Atlas,
     /// The textures in the detail cache now, and the ones the last ranking wants there (`staging.rs`).
@@ -43,7 +47,7 @@ pub(super) struct Scene {
     selected: Vec<usize>,
     arena: arena::Arena,
     offscreen: Vec<Instance>,
-    previous: Vec<(usize, [u32; 16], bool, u8)>,
+    previous: Vec<(placements::Key, u8)>,
     shadow: Vec<Instance>,
     live_count: usize,
     previous_emission: Vec<(usize, u32)>,
@@ -71,7 +75,7 @@ impl Scene {
         encoder.build_acceleration_structures(std::iter::empty(), [&bindings.tlas]);
         queue.submit([encoder.finish()]);
         Some(Self {
-            meshes: HashMap::new(),
+            meshes: FastMap::default(),
             atlas,
             detail,
             detail_textures: Default::default(),
@@ -141,22 +145,14 @@ impl Scene {
             self.dirty = true;
         }
         // Exact mesh/transform identity merges main and offscreen feeds without losing repeated placements.
-        let mut unique = BTreeMap::new();
-        for (i, mask) in self.offscreen.iter().chain(main).map(|i| (i, 1u8)).chain(self.shadow.iter().map(|i| (i, 2u8)))
-        {
-            if !self.meshes.contains_key(&i.mesh.raw()) {
-                continue;
-            }
-            if !i.transform.is_finite() || i.transform.determinant().abs() < 1e-12 {
-                continue;
-            }
-            let entry = unique
-                .entry((i.mesh.raw(), i.transform.to_cols_array().map(f32::to_bits), i.flip_winding))
-                .or_insert((i, 0u8));
-            entry.1 |= mask;
-        }
-        let ids: Vec<_> = unique.keys().map(|k| k.0).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        let keys: Vec<_> = unique.iter().map(|(k, (_, mask))| (k.0, k.1, k.2, *mask)).collect();
+        let fed = self.offscreen.iter().chain(main).map(|i| (i, 1u8)).chain(self.shadow.iter().map(|i| (i, 2u8)));
+        let unique = placements::merge(fed.filter(|(i, _)| {
+            let flat = !i.transform.is_finite() || i.transform.determinant().abs() < 1e-12;
+            self.meshes.contains_key(&i.mesh.raw()) && !flat
+        }));
+        let mut ids: Vec<_> = unique.iter().map(placements::Placement::mesh).collect();
+        ids.dedup();
+        let keys: Vec<_> = unique.iter().map(|p| (p.key(), p.mask)).collect();
         if self.dirty
             || self.selected != ids
             || self.ranked_at.is_none_or(|p| p.distance_squared(self.camera) > 32.0 * 32.0)
@@ -166,7 +162,7 @@ impl Scene {
             self.atlas.retain(&active);
             self.detail_target = cache::select(
                 &self.meshes,
-                unique.values().map(|(i, _)| *i),
+                unique.iter().map(|p| p.instance),
                 views,
                 self.camera,
                 self.detail.capacity(),
@@ -192,18 +188,19 @@ impl Scene {
         }
         // Brightness can change without moving any geometry. Refresh hit data independently of the TLAS.
         let emission: Vec<_> = unique
-            .values()
+            .iter()
             .enumerate()
-            .filter(|(_, (i, _))| i.emission != 0.0)
-            .map(|(index, (i, _))| (index, i.emission.to_bits()))
+            .filter(|(_, p)| p.instance.emission != 0.0)
+            .map(|(index, p)| (index, p.instance.emission.to_bits()))
             .collect();
         if !self.dirty && !self.pending && swaps.is_empty() && keys == self.previous {
             if emission != self.previous_emission {
                 let words: Vec<_> = unique
-                    .values()
-                    .filter(|(i, _)| self.arena.offset(i.mesh.raw()).is_some())
+                    .iter()
+                    .map(|p| p.instance)
+                    .filter(|i| self.arena.offset(i.mesh.raw()).is_some())
                     .take(bindings::MAX_INSTANCES)
-                    .map(|(i, _)| {
+                    .map(|i| {
                         [u32::from(i.flip_winding) | self.meshes[&i.mesh.raw()].cutouts << 1, i.emission.to_bits()]
                     })
                     .collect();
@@ -237,7 +234,7 @@ impl Scene {
             self.arena.retain(&ids);
             let mut new: Vec<_> = ids.iter().copied().filter(|id| !self.arena.contains(*id)).collect();
             let mut distances = HashMap::<usize, f32>::new();
-            for (i, _) in unique.values() {
+            for i in unique.iter().map(|p| p.instance) {
                 let distance = i.transform.w_axis.truncate().distance(self.camera);
                 distances.entry(i.mesh.raw()).and_modify(|d| *d = d.min(distance)).or_insert(distance);
             }
@@ -297,7 +294,7 @@ impl Scene {
         for id in self.arena.ids() {
             self.meshes.get_mut(id).unwrap().build(device, queue);
         }
-        for (i, mask) in unique.values() {
+        for &placements::Placement { instance: i, mask } in &unique {
             let Some(offset) = self.arena.offset(i.mesh.raw()) else {
                 // Any mesh missing from the TLAS, including one still waiting its turn (`staging.rs`), keeps the
                 // cascades: a deferred mesh can stay out for many frames, and RT shadows would drop its shadow.
@@ -311,7 +308,7 @@ impl Scene {
             let m = &self.meshes[&i.mesh.raw()];
             let transform = i.transform.transpose().to_cols_array()[..12].try_into().unwrap();
             self.bindings.tlas[count] =
-                Some(wgpu::TlasInstance::new(m.blas.as_ref().unwrap(), transform, offset, *mask));
+                Some(wgpu::TlasInstance::new(m.blas.as_ref().unwrap(), transform, offset, mask));
             // Bit 0: baked winding flip. Above it: the mesh's cutout count, the start of its opaque geometry.
             winding.push([u32::from(i.flip_winding) | m.cutouts << 1, i.emission.to_bits()]);
             count += 1;
