@@ -3,6 +3,8 @@
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+#[cfg(all(feature = "mimalloc", windows, target_env = "gnu"))]
+mod allocator;
 
 mod app;
 mod audio;
