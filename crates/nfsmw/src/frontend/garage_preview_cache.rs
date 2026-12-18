@@ -27,13 +27,15 @@ struct Parked {
     intro: f32,
 }
 
-fn matches(previous: &Selection, next: &Selection) -> bool {
+/// Whether `next` assembles the same car as `previous`: the car, its parts and its colour.
+pub(super) fn matches(previous: &Selection, next: &Selection) -> bool {
     previous.car == next.car && previous.parts == next.parts && previous.color == next.color
 }
 
 impl GarageBackdrop {
     /// Restore a previously uploaded geometry selection before doing any disk read or assembly.
     pub(crate) fn restore_preview(&mut self, renderer: &mut dyn RenderBackend, selection: &Selection) -> bool {
+        self.assembly = None;
         if self.previews.current.as_ref().is_some_and(|key| matches(key, selection)) && self.scene.car.is_some() {
             return true;
         }
@@ -56,6 +58,7 @@ impl GarageBackdrop {
         model: CarModel,
         options: LoadOptions,
     ) -> Result<()> {
+        self.assembly = None;
         if self.loaded_stage.is_none() {
             self.set_stage(renderer, GarageStage::Cars)?;
         }

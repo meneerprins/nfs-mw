@@ -232,15 +232,16 @@ impl WorldScene {
             return Ok(());
         }
         let folder = selection.car.clone();
-        let mut model = nfsmw_data::car::load_customized_driving(
-            &self.dir,
-            &folder,
-            &nfsmw_data::car::LoadOptions { lod: 'A', all_parts: false, preset: None },
-            &selection.parts,
-        )?;
+        let options = nfsmw_data::car::LoadOptions { lod: 'A', all_parts: false, preset: None };
+        let rebuild = blackbox_trace::scope("Garage: car rebuild");
+        let mut model = match self.career.garage.as_ref().map(|session| &session.previews) {
+            Some(previews) => previews.load_driving(&self.dir, &folder, &options, &selection.parts)?,
+            None => nfsmw_data::car::load_customized_driving(&self.dir, &folder, &options, &selection.parts)?,
+        };
         if let Some(color) = selection.color {
             model.set_body_color(color)?;
         }
+        drop(rebuild);
         // Loading, paint validation and physics validation precede replacing the active rig.
         self.physics_of(&model)?;
         if folder == self.last_car

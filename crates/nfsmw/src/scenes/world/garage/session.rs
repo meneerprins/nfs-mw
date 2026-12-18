@@ -1,6 +1,7 @@
 //! Normal garage preview lifetime, separate from the developer overlay.
 use anyhow::{Context, Result, ensure};
 use blackbox_gfx::RenderBackend;
+use nfsmw_data::car::PreviewCache;
 
 use super::WorldScene;
 use crate::garage::Selection;
@@ -10,6 +11,14 @@ pub(in crate::scenes::world) struct ShopSession {
     pub baseline: Selection,
     pub handle: Option<u32>,
     pub yaw: f32,
+    /// The rebuilds of the session's previews share their vinyl layer; it is freed with the session.
+    pub previews: PreviewCache,
+}
+
+impl ShopSession {
+    pub(in crate::scenes::world) fn new(baseline: Selection, handle: Option<u32>) -> Self {
+        Self { baseline, handle, yaw: 2.4, previews: PreviewCache::default() }
+    }
 }
 
 impl WorldScene {
@@ -72,7 +81,7 @@ impl WorldScene {
         // The rider's gear is the profile's, not the car's: what the player wears now is what the cart is measured against.
         crate::garage::rider_gear::reload();
         self.garage.applied.gear = crate::garage::rider_gear::kept();
-        self.career.garage = Some(ShopSession { baseline: self.garage.applied.clone(), handle, yaw: 2.4 });
+        self.career.garage = Some(ShopSession::new(self.garage.applied.clone(), handle));
         self.garage.reset_draft();
         self.garage.shop = handle.is_some();
         self.garage.lock_car = true;
@@ -89,12 +98,19 @@ impl WorldScene {
         let session = self.career.garage.as_ref().context("No garage session is open")?;
         ensure!(selection.car == session.baseline.car, "This shop customizes the current car");
         let shop = session.handle.is_some();
-        self.apply_garage_selection(renderer, selection.clone())?;
+        {
+            let _trace = blackbox_trace::scope("Garage preview: driven car");
+            self.apply_garage_selection(renderer, selection.clone())?;
+        }
         // The rider on the bike in the shop wears what the cart holds (his gear is not the car's, so the scene does not read it).
         if shop {
             crate::garage::rider_gear::set_preview(Some(selection.gear.clone()));
         }
-        self.update_garage_backdrop(renderer, &selection)?;
+        {
+            let _trace = blackbox_trace::scope("Garage preview: showroom car");
+            self.update_garage_backdrop(renderer, &selection)?;
+        }
+        let _trace = blackbox_trace::scope("Garage preview: quote");
         self.refresh_garage_quote(&selection);
         Ok(())
     }
