@@ -37,7 +37,7 @@ impl Renderer {
             false => match self.acquire_output()? {
                 Some(acquired) => Some(acquired),
                 None => {
-                    self.flush_captures();
+                    self.submit_skipped();
                     return Ok(false);
                 }
             },

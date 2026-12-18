@@ -21,3 +21,34 @@ impl Renderer {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::gpu::test_support::headless;
+
+    /// The game goes on uploading while its window is minimised and every frame is skipped.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn uploads_of_skipped_frames_do_not_pile_up() {
+        const UPLOAD: usize = 4 << 20;
+        let Some(mut renderer) = headless((64, 64)) else { return };
+        let buffer = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("skipped frame upload"),
+            size: UPLOAD as u64,
+            usage: wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bytes = vec![0; UPLOAD];
+        let mut skip_frames = |count: usize| {
+            for _ in 0..count {
+                renderer.queue.write_buffer(&buffer, 0, &bytes);
+                renderer.submit_skipped();
+            }
+            renderer.device.poll(wgpu::PollType::wait_indefinitely()).expect("the device is alive");
+            renderer.memory_report().map(|report| report.allocated_bytes)
+        };
+        let Some(first) = skip_frames(1) else { return };
+        let later = skip_frames(32).expect("the API reported before");
+        assert!(later <= first + 2 * UPLOAD as u64, "{first} bytes grew to {later}");
+    }
+}
