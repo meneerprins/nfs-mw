@@ -1,5 +1,6 @@
 //! Fixed-UV bitmap vinyls. No placement, scale or rotation editor is involved.
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
 use blackbox_carparts::{CarTypeInfo, Part};
@@ -7,6 +8,7 @@ use blackbox_hash::bstring_hash;
 use blackbox_tpk::{AlphaUsage, PixelFormat, Texture};
 use game_install::GameDir;
 
+use super::preview_cache::{LayerKey, PreviewCache};
 use super::{CarModel, CarTables, Slots, slot};
 
 mod compose;
@@ -69,15 +71,22 @@ pub(super) fn available(dir: &GameDir, folder: &str, t: &CarTables, car: &CarTyp
         .collect())
 }
 
+/// Where a car's vinyl artwork comes from: the install, the car folder, and the garage session's cache if there is one.
+pub(super) struct Artwork<'a> {
+    pub dir: &'a GameDir,
+    pub folder: &'a str,
+    pub cache: Option<&'a PreviewCache>,
+}
+
 pub(super) fn apply(
-    dir: &GameDir,
-    folder: &str,
+    artwork: &Artwork,
     t: &CarTables,
     car: &CarTypeInfo,
     slots: &Slots,
     selection: &super::customization::Selection,
     model: &mut CarModel,
 ) -> Result<()> {
+    let Artwork { dir, folder, cache } = *artwork;
     let Some(part) = slots[slot::VINYL_LAYER] else {
         return Ok(());
     };
@@ -87,7 +96,19 @@ pub(super) fn apply(
             .unwrap_or_else(|| slots[79 + i].map(|p| super::Paint::of(t, &p).rgb).unwrap_or([255; 3]))
     });
     let remap = t.parts.attribute(&part, "NUMREMAPCOLOURS").unwrap_or(0) as usize;
-    let layer = layer(dir, folder, t, car, &part, remap, colors)?;
+    let key = cache.map(|_| LayerKey::new(dir, folder, part.name_hash, remap, colors));
+    let cached = cache.zip(key.as_ref()).and_then(|(cache, key)| cache.layer(key));
+    let layer = match cached {
+        Some(layer) => layer,
+        None => {
+            let layer = Arc::new(layer(dir, folder, t, car, &part, remap, colors)?);
+            if let Some((cache, key)) = cache.zip(key) {
+                cache.keep_layer(key, Arc::clone(&layer));
+            }
+            layer
+        }
+    };
+    let layer = Arc::try_unwrap(layer).unwrap_or_else(|kept| compose::copy(&kept));
     model.textures.insert(layer.name_hash, layer);
     let _trace = blackbox_trace::scope("Vinyl: repaint");
     repaint(model)
@@ -169,5 +190,7 @@ fn insert_named(model: &mut CarModel, mut skin: Texture, name: &str) {
     model.textures.insert(skin.name_hash, skin);
 }
 
+#[cfg(test)]
+mod bench_tests;
 #[cfg(test)]
 mod tests;
