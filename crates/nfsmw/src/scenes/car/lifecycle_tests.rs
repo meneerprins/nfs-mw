@@ -89,3 +89,45 @@ fn installed_paint_previews_isolate_finish_response_and_keep_camera_and_resource
     assert_eq!(car.model.paint, before);
     assert_closed(&mut car, &mut renderer);
 }
+
+fn empty_model(name: &str) -> CarModel {
+    CarModel {
+        driving_lods: Default::default(),
+        flare_profiles: Default::default(),
+        name: name.into(),
+        car_type: None,
+        solids: HashMap::new(),
+        placements: Vec::new(),
+        textures: HashMap::new(),
+        swaps: Default::default(),
+        paint: None,
+        window_tint_material: None,
+        paintable: false,
+        light_materials: HashMap::new(),
+        floor_height: 0.0,
+        corners: None,
+        wheel_setup: None,
+    }
+}
+
+#[test]
+fn only_another_car_is_a_camera_cut() {
+    let mut renderer = backend();
+    let mut car = CarScene::new(empty_model("A"), 0.0);
+    car.init(&mut renderer).unwrap();
+    assert!(car.frame(1.0).0.camera_cut, "a scene starts with a cut");
+    let number = car.car;
+    car.redress_model(&mut renderer, empty_model("A"));
+    assert!(!car.frame(1.0).0.camera_cut, "other parts on the same car keep the picture");
+    assert_ne!(car.car, number, "the new parts must not take over the motion of the old ones");
+    car.replace_model(&mut renderer, empty_model("B"));
+    assert!(car.frame(1.0).0.camera_cut);
+    // Another upload of the car on show takes its place, with the cut that one still had pending.
+    let mut next = CarScene::new(empty_model("B"), 0.0);
+    assert_ne!(next.car, car.car);
+    next.continue_show(&mut renderer, car.pending_cut());
+    assert!(!next.frame(1.0).0.camera_cut);
+    car.reshow(&mut renderer);
+    next.continue_show(&mut renderer, car.pending_cut());
+    assert!(next.frame(1.0).0.camera_cut);
+}

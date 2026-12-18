@@ -10,6 +10,7 @@ use super::{GarageBackdrop, GarageStage, Stage};
 use crate::garage::Selection;
 use crate::scenes::car::CarScene;
 use crate::viewer::Scene;
+use crate::viewer::camera::CameraCut;
 
 /// Two parked cars plus the visible car. This is bounded even while browsing many paint/part variants.
 const PARKED_LIMIT: usize = 2;
@@ -43,11 +44,12 @@ impl GarageBackdrop {
             return false;
         };
         let Parked { key, car, rest, intro } = self.previews.parked.remove(index).expect("found parked preview");
+        let continued = self.continued_cut(selection);
         let previous = self.scene.car.replace(car);
         self.park_preview(renderer, previous, self.scene.rest, self.scene.intro);
         (self.scene.rest, self.scene.intro) = (rest, intro);
         self.previews.current = Some(key);
-        self.resume_preview(renderer);
+        self.resume_preview(renderer, continued);
         true
     }
 
@@ -70,6 +72,7 @@ impl GarageBackdrop {
         }
         // Keep the visible preview intact if its replacement cannot be uploaded.
         let (rest, intro) = (self.scene.rest, self.scene.intro);
+        let continued = self.continued_cut(selection);
         let previous = self.scene.car.take();
         self.scene.upload_car(renderer, model, options);
         if self.scene.car.is_none() {
@@ -79,7 +82,7 @@ impl GarageBackdrop {
         }
         self.park_preview(renderer, previous, rest, intro);
         self.previews.current = Some(selection.clone());
-        self.resume_preview(renderer);
+        self.resume_preview(renderer, continued);
         Ok(())
     }
 
@@ -103,13 +106,23 @@ impl GarageBackdrop {
         }
     }
 
-    fn resume_preview(&mut self, renderer: &mut dyn RenderBackend) {
-        self.scene.reflection = None;
+    /// The cut still pending on the car on show, when `next` dresses that same car and the stage's camera shows it: the
+    /// picture then goes on without a new cut. An orbit camera belongs to its car and starts over with it.
+    fn continued_cut(&self, next: &Selection) -> Option<CameraCut> {
+        let shown = self.previews.current.as_ref().filter(|shown| shown.car == next.car && self.scene.uses_rig());
+        shown.and(self.scene.car.as_ref()).map(CarScene::pending_cut)
+    }
+
+    /// Bring the preview now in the scene up to date. The room's reflection holds only the room, so it stays.
+    fn resume_preview(&mut self, renderer: &mut dyn RenderBackend, continued: Option<CameraCut>) {
         self.scene.still = None;
         if let Some(car) = &mut self.scene.car {
             car.set_car_shading(self.scene.shading);
             car.set_frontend_backroom(self.loaded_stage == Some(Stage::Backroom));
-            car.reshow(renderer);
+            match continued {
+                Some(cut) => car.continue_show(renderer, cut),
+                None => car.reshow(renderer),
+            }
             // A parked car can predate a graphics change. Also restore the original backroom light rig now.
             car.refresh_effects(renderer);
         }

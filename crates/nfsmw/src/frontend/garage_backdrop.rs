@@ -133,8 +133,12 @@ impl GarageBackdrop {
             self.set_stage(renderer, GarageStage::Cars)?;
         }
         if let Some(car) = &mut self.scene.car {
-            car.replace_model(renderer, model);
-            self.scene.reflection = None;
+            // The same car in other parts or paint stays in the picture; another car is a camera cut. The room's
+            // reflection holds only the room, so neither captures it again.
+            match car.car_name() == model.name {
+                true => car.redress_model(renderer, model),
+                false => car.replace_model(renderer, model),
+            }
             self.scene.still = None;
             return Ok(());
         }

@@ -17,6 +17,7 @@ mod vehicle;
 mod wheels;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use anyhow::Result;
 use blackbox_gfx::{FrameParams, Instance, InstanceKey, MeshHandle, RenderBackend, Shading};
@@ -37,6 +38,14 @@ const LIGHT_DIR: Vec3 = Vec3::new(-0.4, -0.3, -1.0);
 
 /// The floor's part number in the instance keys (cars have fewer parts than this).
 pub(crate) const FLOOR_PART: u32 = u32::MAX - 1;
+
+/// The next number of a car put on a floor. Two uploads never share one, whichever scene made them: the same part number
+/// of another assembly can be another part, so a shared key would hand it that part's last place and motion.
+static NEXT_CAR: AtomicU32 = AtomicU32::new(0);
+
+fn next_car() -> u32 {
+    NEXT_CAR.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Where cars come from, so the console can switch to another one.
 struct Source {
@@ -61,7 +70,7 @@ pub struct CarScene {
     preview_lighting: Option<nfsmw_data::time_of_day::Presets>,
     /// The installed shop backroom mirrors the front end's light angles (`car-lighting.md`).
     frontend_backroom: bool,
-    /// Which car is on the floor: another car gets new instance keys.
+    /// Which upload is on the floor, for its instance keys (`next_car`).
     car: u32,
     /// The camera jumped (a new scene, another car, the camera toggle).
     cut: CameraCut,
@@ -109,7 +118,7 @@ impl CarScene {
             wanted_shading: CarShading::default(),
             preview_lighting: None,
             frontend_backroom: false,
-            car: 0,
+            car: next_car(),
             cut: CameraCut::default(),
             view_offset: 0.0,
             solid_shading: Shading::Lit,
@@ -212,6 +221,23 @@ impl CarScene {
         self.cut.arm();
     }
 
+    /// The same car, dressed differently, takes the place of the one on show, which had `cut` pending: the light rig is
+    /// put back and the picture goes on, so what is built up over frames (the resolved image, shadows, exposure) stays.
+    pub(crate) fn continue_show(&mut self, renderer: &mut dyn RenderBackend, cut: CameraCut) {
+        materials::set_lighting(renderer, self.shading, -LIGHT_DIR);
+        self.cut = cut;
+    }
+
+    /// The cut the next frame would be.
+    pub(crate) fn pending_cut(&self) -> CameraCut {
+        self.cut
+    }
+
+    /// The folder of the car on the floor.
+    pub(crate) fn car_name(&self) -> &str {
+        &self.model.name
+    }
+
     /// Upload the car and its floor and list the instances.
     fn upload(&mut self, renderer: &mut dyn RenderBackend) {
         self.shading = self.wanted_shading;
@@ -262,7 +288,7 @@ impl CarScene {
     /// Swap in the same car dressed in other parts: the camera stays where it is (the car's size has not changed).
     pub(crate) fn redress_model(&mut self, renderer: &mut dyn RenderBackend, model: CarModel) {
         self.release(renderer);
-        self.car += 1;
+        self.car = next_car();
         self.model = model;
         self.upload(renderer);
     }
@@ -271,7 +297,7 @@ impl CarScene {
     pub(crate) fn replace_model(&mut self, renderer: &mut dyn RenderBackend, model: CarModel) {
         self.release(renderer);
         let yaw = self.camera.yaw;
-        self.car += 1;
+        self.car = next_car();
         self.cut.arm();
         self.model = model;
         self.camera = orbit_for(&self.model, yaw);
