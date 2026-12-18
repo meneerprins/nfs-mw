@@ -1,5 +1,5 @@
 //! Bounded reflection-only texture array. Raster textures keep their original resolution.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub(super) struct Atlas {
     texture: wgpu::Texture,
@@ -8,6 +8,8 @@ pub(super) struct Atlas {
     pipeline: wgpu::RenderPipeline,
     layers: HashMap<usize, u32>,
     free: Vec<u32>,
+    /// Textures whose picture changed since their layer was made (`repaint`).
+    outdated: HashSet<usize>,
 }
 impl Atlas {
     pub fn new(device: &wgpu::Device) -> Self {
@@ -89,7 +91,15 @@ impl Atlas {
             multiview_mask: None,
             cache: None,
         });
-        Self { texture, view, sampler, pipeline, layers: HashMap::new(), free: (0..count).rev().collect() }
+        Self {
+            texture,
+            view,
+            sampler,
+            pipeline,
+            layers: HashMap::new(),
+            free: (0..count).rev().collect(),
+            outdated: HashSet::new(),
+        }
     }
     /// The layer holding `handle`'s texture, resampling it into a free layer (recorded into `encoder`) on first use.
     pub fn layer(
@@ -106,6 +116,37 @@ impl Atlas {
             log::warn!("RT reflection texture atlas is full");
             return None;
         };
+        self.resample(device, encoder, layer, view);
+        self.layers.insert(handle, layer);
+        Some(layer)
+    }
+    /// The picture of `handle` changed; its layer, if it has one, is made again by the next [`repaint`](Self::repaint).
+    pub fn outdate(&mut self, handle: usize) {
+        if self.layers.contains_key(&handle) {
+            self.outdated.insert(handle);
+        }
+    }
+    /// Make the outdated layers again, each in its place (recorded into `encoder`).
+    pub fn repaint(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        views: &HashMap<usize, wgpu::TextureView>,
+    ) {
+        for handle in std::mem::take(&mut self.outdated) {
+            if let Some((layer, view)) = self.layers.get(&handle).zip(views.get(&handle)) {
+                self.resample(device, encoder, *layer, view);
+            }
+        }
+    }
+    /// Record drawing the texture of `view` into every level of `layer`.
+    fn resample(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        layer: u32,
+        view: &wgpu::TextureView,
+    ) {
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("RT atlas source"),
             layout: &self.pipeline.get_bind_group_layout(0),
@@ -141,10 +182,9 @@ impl Atlas {
             pass.set_bind_group(0, &group, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.layers.insert(handle, layer);
-        Some(layer)
     }
     pub fn forget(&mut self, handle: usize) {
+        self.outdated.remove(&handle);
         if let Some(layer) = self.layers.remove(&handle) {
             self.free.push(layer);
         }

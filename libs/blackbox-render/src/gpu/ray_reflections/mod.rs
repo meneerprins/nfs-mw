@@ -127,6 +127,12 @@ impl Scene {
         }
         self.dirty = true;
     }
+    /// The texture shows another picture: the layers made from it are drawn again in place before the next frame's rays.
+    /// No mesh, hit table or acceleration structure changes.
+    pub fn repaint_texture(&mut self, handle: usize) {
+        self.atlas.outdate(handle);
+        self.detail.outdate(handle);
+    }
     pub fn set_instances(&mut self, instances: &[Instance]) {
         self.offscreen.clear();
         self.offscreen.extend_from_slice(instances);
@@ -144,6 +150,8 @@ impl Scene {
             self.meshes.insert(handle, mesh);
             self.dirty = true;
         }
+        self.atlas.repaint(device, encoder, views);
+        self.detail.repaint(device, encoder, views);
         // Exact mesh/transform identity merges main and offscreen feeds without losing repeated placements.
         let fed = self.offscreen.iter().chain(main).map(|i| (i, 1u8)).chain(self.shadow.iter().map(|i| (i, 2u8)));
         let unique = placements::merge(fed.filter(|(i, _)| {

@@ -129,6 +129,15 @@ pub trait RenderBackend {
         false
     }
 
+    /// Give a texture made with [`create_texture`](Self::create_texture) in [`PixelFormat::Rgba8`](crate::PixelFormat::Rgba8)
+    /// with one level another picture of the same `size`: `rgba` (`width * height * 4` bytes, rows top to bottom). Everything
+    /// that draws the texture shows the new picture from the next frame on, also where the renderer keeps copies of it
+    /// (reflections), which [`update_texture`](Self::update_texture) leaves behind. Returns whether the picture was taken;
+    /// `false` (the default) changes nothing, and the caller makes a new texture.
+    fn replace_texture(&mut self, _handle: TextureHandle, _size: [u32; 2], _rgba: &[u8]) -> bool {
+        false
+    }
+
     /// Set the authored diffuse UV translation, in texture repeats.
     fn set_texture_uv_offset(&mut self, _texture: TextureHandle, _offset: [f32; 2]) {}
 
