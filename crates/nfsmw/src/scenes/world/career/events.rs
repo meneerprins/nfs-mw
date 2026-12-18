@@ -200,6 +200,7 @@ pub(super) fn apply_race_finish(
         &mut career.stable,
         &result,
     );
+    career.award_bins(&outcome.bins_entered);
     let mut nodes = career.settings.nodes();
     if note_career_win(&mut nodes, finished.event, finished.place) {
         career.settings.set_nodes(&nodes);

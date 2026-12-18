@@ -367,3 +367,29 @@ fn installed_carbon_hood_shows_carbon_fibre_where_its_painted_twin_shows_paint()
     assert!(carbon_materials.contains(&carbon_material), "the carbon hood is lit as carbon fibre");
     assert!(!carbon_materials.contains(&super::super::CARSKIN), "no part of the carbon hood is lit as paint");
 }
+
+#[test]
+#[ignore = "requires an installed game"]
+fn installed_catalogs_list_parts_in_the_part_database_search_order() {
+    // `docs/specs/garage-part-order.md`: each slot's search types in turn, the database's own order within a type.
+    let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+    let inventory = Inventory::load(&dir).unwrap();
+    let t = &inventory.tables;
+    for folder in ["BMWM3GTR", "GTI", "SUPRA", "IMPREZAWRX", "CLK500"] {
+        let catalog = inventory.catalog(&dir, folder).unwrap();
+        let car = t.car_type_for_folder(folder).unwrap();
+        for category in Category::ALL {
+            let slot = category.slot();
+            let types: Vec<_> = t.slot_types.search_types(slot, car.type_name_hash).collect();
+            let order: Vec<u32> = super::search_order(t, &types)
+                .filter(|part| part.part_id == super::super::LAYOUT.slots[slot].part_id)
+                .map(|part| part.name_hash)
+                .collect();
+            let positions: Vec<usize> = catalog.choices[category as usize]
+                .iter()
+                .map(|choice| order.iter().position(|hash| *hash == choice.hash).expect("listed part is searched"))
+                .collect();
+            assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{folder} {category:?}: {positions:?}");
+        }
+    }
+}

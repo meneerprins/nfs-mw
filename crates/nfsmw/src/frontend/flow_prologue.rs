@@ -81,7 +81,7 @@ pub(super) fn finish_prologue(career: &mut Career) -> u32 {
             bounty_total: None,
             challenge_series_complete: false,
         };
-        apply_event_result(
+        let outcome = apply_event_result(
             &mut career.settings,
             &mut career.blacklist,
             &mut career.milestones,
@@ -89,6 +89,7 @@ pub(super) fn finish_prologue(career: &mut Career) -> u32 {
             &mut career.stable,
             &result,
         );
+        career.award_bins(&outcome.bins_entered);
         let mut nodes = career.settings.nodes();
         if let Err(e) = nodes.set_won_in_career(event) {
             log::warn!("career run: the race record of {event} is not written: {e}");

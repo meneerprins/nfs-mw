@@ -115,7 +115,9 @@ mod vehicle_effects_tests;
 pub use browse::Browse;
 pub use camera_rig::CameraRig;
 pub use flow::{Frontend, Start};
-pub(crate) use garage_scene::validate_selection as validate_garage_unlocks;
+pub(crate) use garage_scene::{
+    lock_blurb as garage_lock_blurb, quick_view as garage_quick_view, validate_selection as validate_garage_unlocks,
+};
 pub use logic::{Args, Category};
 pub use look::Look;
 pub use plugin::{FrontendPlugin, map_pointer_on_picture};

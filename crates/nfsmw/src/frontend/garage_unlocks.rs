@@ -46,7 +46,9 @@ impl GarageScene {
                 Some(nfsmw_career::economy::shop::ShopError::Locked { .. })
             )
         });
+        self.model.lock_blurb = error.as_ref().and_then(|error| lock_blurb(&self.model, error));
         self.model.shop_error = error.map(|error| format!("{error:#}"));
+        self.model.unlocks = quick_view(&self.dir);
         self.model.maximum_regular = maximum_regular(&self.dir, &self.model, selection).ok();
     }
 
@@ -140,6 +142,25 @@ pub(crate) fn validate_selection(
         allowed(&settings, completed, 17, level, "Gauge style")?;
     }
     Ok(())
+}
+
+/// The language label that explains a lock refusal of the shop rules, when `error` is one and its category has texts.
+pub(crate) fn lock_blurb(model: &Model, error: &anyhow::Error) -> Option<u32> {
+    let Some(nfsmw_career::economy::shop::ShopError::Locked { entity, level }) = error.downcast_ref() else {
+        return None;
+    };
+    let turbo = model.selected().is_none_or(|car| car.performance_details.turbo);
+    nfsmw_data::car::shop::unlock_label(*entity, *level, turbo)
+}
+
+/// My Cars' view of the unlock table: the quick-race fields, with the career's bin awards raised in.
+pub(crate) fn quick_view(dir: &GameDir) -> Option<nfsmw_career::economy::unlocks::View> {
+    let (settings, completed) = quick_settings(dir).ok()?;
+    Some(nfsmw_career::economy::unlocks::View::new(
+        &settings,
+        nfsmw_career::economy::unlocks::Filter::QuickRace,
+        completed,
+    ))
 }
 
 fn quick_settings(dir: &GameDir) -> Result<(CareerSettings, bool)> {

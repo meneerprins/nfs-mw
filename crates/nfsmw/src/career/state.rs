@@ -71,6 +71,19 @@ impl Career {
         self.profile.mark_career_completed();
     }
 
+    /// Grants the garage awards of the Blacklist bins just entered, in the order entered (as
+    /// `EventOutcome::bins_entered` lists them): each bin first clears every NEW mark, then sets its awards' levels
+    /// (`docs/specs/garage-part-order.md`, "Unlock progress").
+    pub fn award_bins(&mut self, bins: &[u8]) {
+        for &bin in bins {
+            let awards = self.data.shop_awards.iter().filter(|award| award.bin == bin);
+            nfsmw_career::economy::unlocks::enter_bin(
+                &mut self.settings,
+                awards.map(|award| (award.entity, award.level)),
+            );
+        }
+    }
+
     /// A new career named `alias`: the settings of `opts` ([`new_career_with`]), an empty stable and history, a
     /// Blacklist at stage 16 and every milestone and speed trap locked.
     pub fn new(alias: &str, data: Arc<CareerData>, opts: &NewCareer) -> Result<Career> {

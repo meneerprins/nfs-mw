@@ -47,6 +47,7 @@ fn career() -> Career {
         heat: None,
         ranks: None,
         gameplay: Default::default(),
+        shop_awards: Vec::new(),
     };
     let mut career = Career::new("mwo", Arc::new(data), &NewCareer::default()).unwrap();
     career.stable.cars[0] = CarRecord {
