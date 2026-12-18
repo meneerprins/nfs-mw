@@ -212,6 +212,9 @@ impl Renderer {
             self.encode_ambient(encoder, frame);
             self.time(encoder, pair::AMBIENT, false);
         }
+        // The colour pass holds most of the frame's draws. Workers finish what comes before it and its first half, up to
+        // where the material reflections break it (`encode_scene_mode`); the frame thread finishes the rest itself.
+        self.split_frame(encoder);
         self.time(encoder, pair::COLOUR, true);
         self.encode_scene_mode(encoder, targets, output, frame, instances, false, None);
         let colour = targets.unwrap_or(&self.targets).offscreen().map_or(output, |off| &off.color_view).clone();
@@ -245,6 +248,8 @@ impl Renderer {
         capture: Option<&mut CaptureView>,
     ) {
         let _trace = blackbox_trace::scope("Renderer CPU: color view");
+        // Only the main view's encoder is followed by a submission that takes the queued parts (`queued.rs`).
+        let main_view = targets.is_none() && capture.is_none() && !reduced;
         let view = self.prepare_view(encoder, (targets, output), frame, instances, reduced, capture, None);
         // A reflection view draws no effects and no material reflections: its pass is recorded whole.
         if view.reflection {
@@ -266,6 +271,9 @@ impl Renderer {
                 && (view.screen || self.road_reflections_active(frame, reduced))
             {
                 drop(pass);
+                if main_view {
+                    self.split_frame(encoder);
+                }
                 // The screen capture switches the glossy control on.
                 self.screen_control_off &= !view.screen;
                 self.encode_material_reflections(
