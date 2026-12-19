@@ -76,7 +76,7 @@ impl ModLamps {
         out: &mut Vec<TexturedEffect>,
     ) {
         let Some(lamps) = self.lamps else { return };
-        let FlareView { camera, forward, fov_degrees, height } = view;
+        let FlareView { camera, forward, fov_degrees, height, .. } = view;
         if focal_scale(height, fov_degrees).is_none() {
             return;
         }

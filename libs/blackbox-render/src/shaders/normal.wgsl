@@ -221,7 +221,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         surface *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     }
     if globals.fog_range.w < 0.5 {
-        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,0.0,alpha2,0.0); }
+        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,0.0,alpha2,0.0,0.0); }
         surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
     }
@@ -284,11 +284,41 @@ fn puddle_relief(in:Output)->f32 {
     let curvature = (nx.x*dy.y-ny.x*dx.y+ny.y*dx.x-nx.y*dy.x)*sign(det)/max(abs(det),1e-10);
     return clamp(-curvature*1.5,-0.14,0.14);
 }
-fn pooled_coverage(world:vec2<f32>, relief:f32)->f32 {
+// Position stays in world space. Only the cross-section comes from mesh UVs, so
+// the low spots bend with a lane without repeating along its 40 metre texture.
+fn drainage_pool(in:Output, field:f32, threshold:f32)->f32 {
+    let dx = dpdx(in.world);
+    let dy = dpdy(in.world);
+    let place = road_place(in.uv,dx,dy,dpdx(in.uv),dpdy(in.uv),vec3(0.0),vec3(0.0));
+    let world = in.world.xy;
+    let lane = place.lane * (1.0-place.crossing) * place.sharp;
+    let sway = (road_noise(world,2.4,32.0)-0.5)*0.07;
+    let u = place.u;
+    let track = min(abs(u-0.27-sway),abs(u-0.73-sway));
+    let rut = 1.0-smoothstep(0.025,0.12,track);
+    let edge = 1.0-smoothstep(0.025,0.14,min(u,1.0-u));
+    let verge = edge * (1.0-0.72*road_paint);
+    let trough = max(rut,verge);
+    let basin = 0.74+0.38*road_noise(world,3.8,31.0);
+    let section = lane*(0.205*trough*basin-0.102);
+    let grain = (road_noise(world,0.43,33.0)-0.5)*road_octave(place.footprint,0.43);
+    let flecks = (road_noise(world,0.115,34.0)-0.5)*road_octave(place.footprint,0.115);
+    let depth = field-threshold+section+0.104*grain+0.044*flecks-0.016;
+    let width = clamp(0.016+0.29*place.footprint,0.016,0.15);
+    let bank = smoothstep(-width,width,depth);
+    let fill = smoothstep(0.0,0.115,depth);
+    // The thin margin breaks highlights up, deeper pools retain a clean reflection.
+    return bank*(0.54+0.46*fill)*smoothstep(0.0,0.76,light.water.y);
+}
+fn pooled_coverage(in:Output, relief:f32)->f32 {
+    let world = in.world.xy;
     if light.wet_tuning.y<0.0 { return 0.0; }
     let p = world/max(light.wet_tuning.z,0.25);
     let field = 0.7*wet_noise(p)+0.3*wet_noise(p*3.7+vec2(19.0));
     let threshold = light.wet_tuning.y-relief;
+    if light.wet_tuning.x>1.5 && uv_offset.material.y>0.5 {
+        return drainage_pool(in,field,threshold);
+    }
     // Widen edges when patches fall below a pixel; no screen-anchored dither or temporal history.
     let width = max(0.025,fwidth(field));
     return smoothstep(threshold-width,threshold+width,field)*light.water.y;
@@ -303,9 +333,11 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     local:ptr<function,LocalLights>,local_done:ptr<function,bool>)->vec3<f32> {
     // Only upward authored reflective receivers. Vertical walls never acquire procedural pools.
     let slope = smoothstep(0.90,0.995,unit(in.normal).z);
-    let damp = light.water.x*slope;
+    var damp = light.water.x*slope;
     let ray_footprint = max(length(dpdx(in.world)),length(dpdy(in.world)));
-    let pool = pooled_coverage(in.world.xy,puddle_relief(in))*slope;
+    let pool = pooled_coverage(in,puddle_relief(in))*slope;
+    let drainage = light.wet_tuning.x>1.5 && uv_offset.material.y>0.5;
+    if drainage { damp = max(damp,pool); }
     let p = in.world.xy;
     let footprint = max(length(dpdx(p)),length(dpdy(p)));
     // Normal-map variance within the pixel: a glint narrower than it would sparkle, so it widens instead (Toksvig).
@@ -333,6 +365,7 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     var sheen = light.controls.z;
     // Paint is not porous: water lies on it as a continuous, glossier film (`road_surface.wgsl`).
     if road_paint > 0.0 { sheen = mix(sheen,1.0,0.7*road_paint); }
+    if drainage { sheen *= 0.63+0.37*pool; }
     let film = max(pool,0.45*sheen);
     // Water smooths the road micro-normal, but keeps its geometric slope.
     let water_n = unit(mix(n,vec3(ripple,1.0),max(pool*0.94,0.55*sheen)));
@@ -363,18 +396,23 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     }
     let shading_normal = unit(in.tangent*water_n.x+in.binormal*water_n.y+in.normal*water_n.z);
     let base = 2.0*tex.rgb*(in.ambient.rgb*world_environment(world_ambient_normal(shading_normal,in.clip.xy,ao))*ao+diffuse_light*max(dot(water_n,l),0.0)*q);
-    let smooth_power = mix(mix(24.0,96.0,sheen),192.0,pool);
+    // Keep glints narrow across the lane, with the vertical stretch of a wet road.
+    let night_film = select(0.0,shadow_data.local_options.w,drainage);
+    let smooth_power = mix(mix(24.0,96.0,sheen),mix(192.0,328.0,night_film),pool);
     // Water hides the micro-normal it covers, in proportion to how flat it made the receiver.
     let covered = max(pool*0.94,0.55*sheen);
     let power = smooth_power/(1.0+smooth_power*normal_variance*(1.0-covered));
     // Lamp glints and bright reflected sources (F8 "Wet light reflections"); 1 leaves them unboosted.
-    let light_boost = light.controls.w;
+    let lift = select(1.0,1.0+shadow_data.local_options.w*(0.14+0.48*pool),drainage);
+    let light_boost = light.controls.w*lift;
     var local_glint = vec3(0.0);
     if globals.fog_range.w < 0.5 {
         let dry_normal = unit(in.tangent*n.x+in.binormal*n.y+in.normal*n.z);
-        *local = local_lights(in.world,dry_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,power,alpha2,0.0);
+        *local = local_lights(in.world,dry_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,power,alpha2,0.0,night_film*(1.0-0.60*pool));
         *local_done = true;
-        local_glint = (*local).glint;
+        // Preserve the world-locked breakup of the dry normal between pools.
+        let grain = clamp(length(n.xy)*6.0,0.0,1.0);
+        local_glint = (*local).glint * mix(1.0,mix(1.26-0.64*grain,1.20,pool),night_film);
     }
     // The glint is light carried from the emitter, added as linear radiance: decoding it like a surface colour would
     // crush the faint, distant reflections that make a wet street's light streaks.

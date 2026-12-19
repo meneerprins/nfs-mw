@@ -117,6 +117,14 @@ pub struct FogShelter {
     pub polygon: Vec<[f32; 2]>,
 }
 
+/// A luminous point in the world. The main view resolves occlusion and lens artifacts.
+#[derive(Clone, Copy, Debug)]
+pub struct FlareSource {
+    pub position: Vec3,
+    pub colour: Vec3,
+    pub gain: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct EffectLayer {
     /// Bounded emissive volumes, rendered against the completed scene depth.
@@ -127,6 +135,9 @@ pub struct EffectLayer {
     pub marker_rings: Vec<MarkerRing>,
     /// Strength and weather density of the shared view-space light fog; zero disables it.
     pub light_fog: [f32; 2],
+    /// Blend from normal fog to distance-weighted night scattering (0 to 1).
+    pub night_optics: f32,
+    pub flares: Vec<FlareSource>,
     /// Covered regions near the current view, in world XY coordinates.
     pub fog_shelters: Vec<FogShelter>,
     /// Main-view optical distortion. Never drawn in world captures.
@@ -156,6 +167,8 @@ impl Default for EffectLayer {
             light_haze: Vec::new(),
             marker_rings: Vec::new(),
             light_fog: [0.0; 2],
+            night_optics: 0.0,
+            flares: Vec::new(),
             fog_shelters: Vec::new(),
             distortion: None,
             surfaces: Vec::new(),
@@ -176,6 +189,8 @@ impl EffectLayer {
         self.light_haze.clear();
         self.marker_rings.clear();
         self.light_fog = [0.0; 2];
+        self.night_optics = 0.0;
+        self.flares.clear();
         self.fog_shelters.clear();
         self.distortion = None;
         self.surfaces.clear();

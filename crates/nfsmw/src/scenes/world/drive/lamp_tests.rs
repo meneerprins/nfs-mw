@@ -85,7 +85,8 @@ fn installed_elise_nitrous_trails_use_only_authored_brake_flares_and_current_bra
     for i in 0..3 {
         history.step(glam::Mat4::from_translation(Vec3::X * i as f32 * 0.1), true, 20.0);
     }
-    let view = FlareView { camera: -Vec3::X * 8.0 + Vec3::Z, forward: Vec3::X, fov_degrees: 70.0, height: 1080 };
+    let view =
+        FlareView { glare: 0.0, camera: -Vec3::X * 8.0 + Vec3::Z, forward: Vec3::X, fov_degrees: 70.0, height: 1080 };
     let mut coast = Vec::new();
     flares.draw_trails(&lights, &history, glam::Mat4::IDENTITY, LampState::default(), view, &mut coast);
     assert_eq!(coast.len(), model.flare_profiles.brake.len());
@@ -161,7 +162,7 @@ fn installed_player_lamp_states_select_cached_meshes_and_respect_marker_facing()
             &lights,
             pose.transform(),
             state,
-            FlareView { camera: -Vec3::X * 6.0, forward: Vec3::X, fov_degrees: 70.0, height: 1080 },
+            FlareView { glare: 0.0, camera: -Vec3::X * 6.0, forward: Vec3::X, fov_degrees: 70.0, height: 1080 },
             &mut rear,
         );
         assert!(!rear.is_empty(), "{car}: rearward tail flares");
@@ -170,7 +171,7 @@ fn installed_player_lamp_states_select_cached_meshes_and_respect_marker_facing()
             &lights,
             pose.transform(),
             LampState { headlights: true, ..state },
-            FlareView { camera: Vec3::X * 6.0, forward: -Vec3::X, fov_degrees: 70.0, height: 1080 },
+            FlareView { glare: 0.0, camera: Vec3::X * 6.0, forward: -Vec3::X, fov_degrees: 70.0, height: 1080 },
             &mut front,
         );
         assert_eq!(front.len(), visible_head_profiles, "{car}: visible authored head flare batches");
@@ -187,7 +188,7 @@ fn installed_player_lamp_states_select_cached_meshes_and_respect_marker_facing()
             &lights,
             pose.transform(),
             state,
-            FlareView { camera: Vec3::X * 6.0, forward: -Vec3::X, fov_degrees: 70.0, height: 1080 },
+            FlareView { glare: 0.0, camera: Vec3::X * 6.0, forward: -Vec3::X, fov_degrees: 70.0, height: 1080 },
             &mut dark,
         );
         assert!(dark.is_empty(), "rear lamps must not glow through the front of the car");

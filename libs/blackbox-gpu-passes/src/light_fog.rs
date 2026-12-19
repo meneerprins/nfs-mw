@@ -55,6 +55,7 @@ pub struct LightFog {
     source_lights: Vec<LocalLight>,
     shelters: Vec<blackbox_gfx::FogShelter>,
     pub(crate) sun_strength: f32,
+    pub(crate) night_optics: f32,
     selection: crate::fog_lights::FogLights,
     last_upload: Option<std::time::Instant>,
     options: [f32; 2],
@@ -74,6 +75,7 @@ impl LightFog {
             source_lights: Vec::new(),
             shelters: Vec::new(),
             sun_strength: 0.0,
+            night_optics: 0.0,
             selection: Default::default(),
             last_upload: None,
             options: [0.0; 2],
@@ -166,6 +168,7 @@ impl LightFog {
             previous: state.previous(&frame),
         });
         params.temporal[2] = self.sun_strength;
+        params.temporal[3] = self.night_optics;
         state.encode((device, queue), gpu, encoder, draw, (&params, &frame));
     }
 

@@ -212,6 +212,7 @@ impl Effects {
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, layer: &EffectLayer) {
         self.flames.upload(device, queue, &layer.flames);
         self.haze.upload(device, queue, &layer.light_haze);
+        self.light_fog.night_optics = layer.night_optics.clamp(0.0, 1.0);
         self.rings.upload(device, queue, &layer.marker_rings);
         self.detailed = layer.detailed_particles;
         self.soft_distance = layer.soft_distance;

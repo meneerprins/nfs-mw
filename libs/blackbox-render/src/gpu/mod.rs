@@ -33,6 +33,7 @@ mod hdr_tests;
 mod headless_tests;
 mod init;
 mod instances;
+mod lamp_glare;
 #[cfg(test)]
 mod lean_tests;
 #[cfg(test)]
@@ -148,6 +149,7 @@ pub struct Renderer {
     contact: Option<contact::Contact>,
     ray_shadows: Option<ray_shadows::RayShadows>,
     cascade_resolve: Option<shadow_resolve::Resolve>,
+    lamp_glare: lamp_glare::Pass,
     sun_glare: Option<sun_glare::Pass>,
     sun_glare_state: Option<blackbox_gfx::SunGlare>,
     surfaces: Option<surface::Surfaces>,

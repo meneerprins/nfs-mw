@@ -32,6 +32,8 @@ pub struct CarLightFlares {
 
 #[derive(Clone, Copy)]
 pub struct FlareView {
+    /// Camera flare gain, including the night fade and wet-weather scatter.
+    pub glare: f32,
     pub camera: Vec3,
     pub forward: Vec3,
     pub fov_degrees: f32,
@@ -123,7 +125,7 @@ impl CarLightFlares {
         tails_only: bool,
         out: &mut Vec<TexturedEffect>,
     ) {
-        let FlareView { camera, forward, fov_degrees, height } = view;
+        let FlareView { camera, forward, fov_degrees, height, .. } = view;
         let Some(focal) = focal_scale(height, fov_degrees) else { return };
         let right = forward.cross(Vec3::Z).normalize_or(Vec3::Y);
         let up = right.cross(forward).normalize_or(Vec3::Z);
@@ -243,7 +245,7 @@ mod tests {
         let flares =
             CarLightFlares { traffic: true, enhanced_texture: Some(TextureHandle::from_raw(1)), ..Default::default() };
         let lamps = CarLights::new(vec![Lamp { kind: Kind::Tail, flags: 8, at: Vec3::ZERO, direction: -Vec3::X }]);
-        let view = FlareView { camera: -Vec3::X * 24.0, forward: Vec3::X, height: 2160, fov_degrees: 50.0 };
+        let view = FlareView { glare: 0.0, camera: -Vec3::X * 24.0, forward: Vec3::X, height: 2160, fov_degrees: 50.0 };
         let rear = |state| {
             let mut out = vec![];
             flares.draw(&lamps, Mat4::IDENTITY, state, view, &mut out);

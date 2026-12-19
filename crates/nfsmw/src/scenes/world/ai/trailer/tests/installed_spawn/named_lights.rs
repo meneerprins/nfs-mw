@@ -58,6 +58,7 @@ fn installed_named_lightbar_collision_reaches_cargo_flares_and_world_siren_witho
         let pose = world.cars[0].pose(1.0);
         let forward = pose.rotation * Vec3::X;
         let view = FlareView {
+            glare: 0.0,
             camera: pose.position + forward * 20.0 + Vec3::Z,
             forward: -forward,
             fov_degrees: 70.0,

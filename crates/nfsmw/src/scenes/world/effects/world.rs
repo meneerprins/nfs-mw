@@ -53,7 +53,11 @@ impl WorldScene {
             &interests,
             &actors,
         );
+        let options = renderer.render_experiments();
+        let night = self.street_night(&options);
+        let weather = self.rain.visible_intensity().max(self.atmosphere.intensity() * 0.5);
         let flare_view = super::super::car_light_flares::FlareView {
+            glare: if options.vehicle_glare { night * (1.0 + 0.45 * weather) } else { 0.0 },
             camera: position,
             forward,
             fov_degrees: fov,
@@ -79,10 +83,11 @@ impl WorldScene {
         let cutscene = self.cutscene_playing();
         let environment = self.environment_effects(renderer);
         let mut street_glows = Vec::with_capacity(self.street_glows.len() * 18);
-        let mut street_lenses = Vec::with_capacity(self.street_glows.len() * 6);
-        let glow_strength = renderer.render_experiments().local_street_glow;
-        let fog_strength = renderer.render_experiments().local_light_fog;
-        let weather = self.rain.visible_intensity().max(self.atmosphere.intensity() * 0.5);
+        let mut street_lenses = Vec::with_capacity(self.street_glows.len() * 30);
+        let glow_strength = options.local_street_glow;
+        let night_optics = if options.street_optics && options.local_street_lights { night } else { 0.0 };
+        // The volume already scales density with weather. Keep the F8 gain independent of lamp glare.
+        let fog_strength = options.local_light_fog;
         let shelters = match (fog_strength > 0.0 || renderer.render_experiments().sun_shafts) && weather > 0.0 {
             true => fog_shelters(
                 &self.camera_environment.regions,
@@ -91,18 +96,34 @@ impl WorldScene {
             ),
             false => Vec::new(),
         };
-        for &lamp in &self.street_glows {
-            super::street_lamps::append(&mut street_glows, &mut street_lenses, lamp, flare_view, glow_strength);
+        let mut lamp_flares = Vec::new();
+        for lamp in &self.street_glows {
+            if night_optics > 0.0 && glow_strength > 0.0 && lamp.intensity > 0.0 {
+                lamp_flares.push(blackbox_gfx::effects::FlareSource {
+                    position: lamp.at,
+                    colour: super::super::local_lights::street_tint(lamp.x, lamp.y),
+                    gain: lamp.intensity * glow_strength * (1.0 + 0.5 * weather),
+                });
+            }
+            super::street_lamps::append(
+                &mut street_glows,
+                &mut street_lenses,
+                lamp,
+                flare_view,
+                glow_strength,
+                options.street_optics.then_some(weather),
+            );
         }
-        let rain = self.rain_effects(position);
+        let rain = self.rain_effects(position, night_optics * glow_strength.min(1.0));
         let rider_visibility = self.bike_rider_visibility();
         let mut rings = Vec::new();
         if self.tuning.enhanced_event_rings {
             entry_rings::rings(&icons, &self.residency.shared.marker_shapes, position, self.clock, &mut rings);
         }
         let Some(drive) = self.players.lead_mut() else {
-            let mut layer = EffectLayer { light_fog: [fog_strength, weather], ..EffectLayer::default() };
+            let mut layer = EffectLayer { light_fog: [fog_strength, weather], night_optics, ..EffectLayer::default() };
             layer.fog_shelters = shelters;
+            layer.flares = lamp_flares;
             layer.marker_rings = rings;
             layer.glows.extend_from_slice(&street_glows);
             layer.light_lenses.extend_from_slice(&street_lenses);
@@ -170,7 +191,9 @@ impl WorldScene {
         };
         let layer = drive.effects.build(position, forward);
         layer.light_fog = [fog_strength, weather];
+        layer.night_optics = night_optics;
         layer.fog_shelters = shelters;
+        layer.flares = lamp_flares;
         layer.marker_rings = rings;
         layer.glows.extend_from_slice(&street_glows);
         layer.light_lenses.extend_from_slice(&street_lenses);

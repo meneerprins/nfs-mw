@@ -14,6 +14,7 @@ impl Renderer {
         let regions = distortion.map_or(&[][..], |d| d.regions.as_slice());
         self.post.set_distortion(&self.device, view, regions);
         self.effects.upload(&self.device, &self.queue, layer);
+        self.lamp_glare.sources.clone_from(&layer.flares);
         self.effects.set_sun_shaft_strength(match self.experiments.sun_shafts {
             true => self.experiments.sun_shaft_strength,
             false => 0.0,

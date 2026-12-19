@@ -9,7 +9,13 @@ use blackbox_roads::RoadNav;
 
 fn front(pose: CarPose) -> FlareView {
     let forward = pose.rotation * Vec3::X;
-    FlareView { camera: pose.position + forward * 20.0 + Vec3::Z, forward: -forward, fov_degrees: 70.0, height: 1080 }
+    FlareView {
+        glare: 0.0,
+        camera: pose.position + forward * 20.0 + Vec3::Z,
+        forward: -forward,
+        fov_degrees: 70.0,
+        height: 1080,
+    }
 }
 
 #[test]
