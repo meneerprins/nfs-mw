@@ -213,7 +213,12 @@ impl Normal {
             ],
             [water.0.dampness, water.0.pooling, water.0.time, water.0.rain],
             [
-                u8::from(water.1.enhanced_wet_surfaces) as f32,
+                // Wet mode 0 is off, 1 uses the uniform field, 2 adds strip drainage.
+                match (water.1.enhanced_wet_surfaces, water.1.road_drainage) {
+                    (false, _) => 0.0,
+                    (true, false) => 1.0,
+                    (true, true) => 2.0,
+                },
                 water.0.puddle_threshold(water.1.puddle_coverage).unwrap_or(-1.0),
                 water.1.puddle_scale,
                 water.1.water_ripples,

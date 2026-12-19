@@ -7,6 +7,8 @@ mod lantern_review;
 #[cfg(test)]
 mod night_review;
 #[cfg(test)]
+mod optics_review;
+#[cfg(test)]
 mod tests;
 use blackbox_gfx::{InstanceKey, LocalLight, RenderBackend};
 use glam::Vec3;
@@ -23,6 +25,7 @@ mod spill_shadows;
 mod taillights;
 pub(super) use fixtures::{Fixture, FixturePlace};
 pub(super) use light_bars::{LightBar, siren_colour};
+pub(super) use selection::StreetGlow;
 use selection::{Candidate, Switches};
 
 /// Glass emission power by owning placement.
@@ -158,10 +161,7 @@ impl WorldScene {
                 options.local_shadow_count,
             );
         }
-        let street_night = match options.full_day_night {
-            true => self.sun.cycle().map_or_else(|| super::full_cycle::at(self.day.hour()).night, |c| c.night),
-            false => f32::from(u8::from(options.experimental_night)),
-        };
+        let street_night = self.street_night(&options);
         let switches = Switches {
             lamps: options.local_lamps,
             street: options.local_street_lights && street_night > 0.0 && options.local_street_strength > 0.0,
@@ -174,6 +174,15 @@ impl WorldScene {
         if switches.any() {
             let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
             self.scan_fixtures(camera, &switches, selection::glow_distance(options.local_light_distance), candidates);
+            if options.street_optics {
+                for fixture in candidates.iter_mut().filter(|c| c.street) {
+                    let tint = street_tint(fixture.glow.x, fixture.glow.y);
+                    // Broader pools overlap as the car passes between fixtures.
+                    fixture.light.color = (Vec3::from_array(fixture.light.color) * tint * 1.16).to_array();
+                    fixture.light.outer_cos = 0.22;
+                    fixture.light.inner_cos = 0.69;
+                }
+            }
             selection::sort(candidates);
             // The main view of the last frame says which LOD each lantern shows.
             selection::resolve_drawn_glass(candidates, &self.visible, owners, drawn);
@@ -210,8 +219,8 @@ impl WorldScene {
                 let lods = placed.lods.iter().enumerate().filter(|(_, mesh)| mesh.is_some());
                 let all = lods.fold(0u8, |mask, (slot, _)| mask | 1 << slot);
                 let glass = place.glass_lods != 0 && place.glass_lods & all == all;
-                let fixture = Fixture { glass, ..*fixture };
-                let mut candidate = selection::candidate(&fixture, transform, placed.key, index, camera, switches);
+                let mut candidate = selection::candidate(fixture, transform, placed.key, index, camera, switches);
+                candidate.glass = glass;
                 if !glass && place.glass_lods != 0 {
                     for (slot, mesh) in placed.lods.iter().enumerate() {
                         candidate.glass_meshes[slot] = mesh.filter(|_| place.glass_lods & (1 << slot) != 0);
@@ -241,6 +250,25 @@ pub(super) fn set_instance_emission<S: std::hash::BuildHasher>(
         }
         if let Some(&power) = power.get(&instance.owner_key) {
             instance.emission = power;
+        }
+    }
+}
+
+/// Lens dimensions in metres keep the fixtures of a street the same colour as the camera moves.
+pub(super) fn street_tint(x: Vec3, y: Vec3) -> Vec3 {
+    let span = x.length().max(y.length());
+    if span < 0.01 {
+        return Vec3::new(1.34, 0.83, 0.41);
+    }
+    let cool = ((span - 0.24) / 0.18).clamp(0.0, 1.0);
+    Vec3::new(1.28, 0.92, 0.62).lerp(Vec3::new(0.79, 1.05, 1.49), cool)
+}
+
+impl WorldScene {
+    pub(super) fn street_night(&self, options: &blackbox_gfx::RenderExperiments) -> f32 {
+        match options.full_day_night {
+            true => self.sun.cycle().map_or_else(|| super::full_cycle::at(self.day.hour()).night, |c| c.night),
+            false => f32::from(u8::from(options.experimental_night)),
         }
     }
 }

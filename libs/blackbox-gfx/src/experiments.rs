@@ -14,6 +14,12 @@ pub struct RenderExperiments {
     pub per_car_environment: bool,
     /// Spatial wet-film and pooled-water response on eligible reflective surfaces.
     pub enhanced_wet_surfaces: bool,
+    /// Layered glow and haze around powered outdoor fixtures.
+    pub street_optics: bool,
+    /// Directional camera glare on vehicle lights.
+    pub vehicle_glare: bool,
+    /// Lane-aware pooling and slower runoff on wet roads.
+    pub road_drainage: bool,
     pub puddle_ripples: bool,
     pub puddle_coverage: f32,
     /// World-space patch size in metres.
@@ -243,6 +249,9 @@ impl Default for RenderExperiments {
             cloud_shadows: false,
             per_car_environment: false,
             enhanced_wet_surfaces: false,
+            street_optics: false,
+            vehicle_glare: false,
+            road_drainage: false,
             puddle_ripples: false,
             puddle_coverage: 0.7,
             puddle_scale: 7.0,

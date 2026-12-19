@@ -4,11 +4,13 @@ use blackbox_gfx::MeshHandle;
 use glam::Vec3;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::scenes::world) struct Fixture {
     pub position: Vec3,
     pub direction: Vec3,
     pub street: bool,
+    /// Local triangle list of the verified lens group, shared across placements.
+    pub lens: Option<Arc<[Vec3]>>,
     pub lens_half: glam::Vec2,
     pub glow_position: Vec3,
     pub lantern_half_height: f32,
@@ -98,9 +100,29 @@ impl Fixture {
                 };
                 let position = (min + max) * 0.5 + direction * ((max - min).dot(direction.abs()) * 0.5 + 0.08);
                 let lens_half = ((max - min).truncate() * 0.5).clamp(glam::Vec2::splat(0.08), glam::Vec2::splat(0.7));
-                let glow_position = if lantern { (min + max) * 0.5 } else { position };
+                // Only the spotlight origin needs clearance for shadow casting.
+                let mut glow_position = (min + max) * 0.5;
+                let lens = if street && !lantern {
+                    glow_position.z = min.z;
+                    let mut points = Vec::with_capacity(indices.len());
+                    for &index in indices {
+                        points.push(Vec3::from_array(vertex(index)?.position));
+                    }
+                    Some(Arc::from(points))
+                } else {
+                    None
+                };
                 let lantern_half_height = if lantern { (max.z - min.z) * 0.30 } else { 0.0 };
-                Some(Self { position, direction, street, lens_half, glow_position, lantern_half_height, glass: false })
+                Some(Self {
+                    position,
+                    direction,
+                    street,
+                    lens,
+                    lens_half,
+                    glow_position,
+                    lantern_half_height,
+                    glass: false,
+                })
             })
             .collect()
     }
@@ -185,7 +207,7 @@ mod catalog_tests {
                 }
                 let fixtures = Fixture::read(solid);
                 assert_eq!(fixtures.len(), 1, "{name} must have one light");
-                let light = fixtures[0];
+                let light = &fixtures[0];
                 assert!(light.street && light.position.is_finite() && light.direction == glam::Vec3::NEG_Z, "{name}");
                 assert!(
                     (4.0..8.1).contains(&light.position.z),

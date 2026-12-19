@@ -52,7 +52,7 @@ fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
     return cutoff*(0.43+0.49*exp2(-dot(fill,fill))+0.60*exp2(-dot(hotspot,hotspot)));
 }
 fn local_lighting(world:vec3<f32>,normal:vec3<f32>)->vec3<f32> {
-    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0).diffuse;
+    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,0.0).diffuse;
 }
 
 // Dielectric GGX directional response, with correlated Smith visibility and Schlick Fresnel.
@@ -80,7 +80,7 @@ fn world_highlight(n:vec3<f32>,v:vec3<f32>,l:vec3<f32>,alpha2:f32)->f32 {
 // in metres, so its mirror image grows as it nears, and leaves the glint brighter before it is compressed.
 struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32> };
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
-    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32)->LocalLights {
+    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet_stretch:f32)->LocalLights {
     var result=LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
@@ -138,7 +138,22 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
                 let radius=size*select(1.0,0.5,shadow_data.local_uppers[i].w>0.5)/(2.0*d);
                 lobe=1.0/(1.0/lobe+radius*radius);
             }
-            glint=pow(max(dot(g,h),0.0),lobe)*select(0.35,1.0,size>0.0)*emitter;
+            var alignment=clamp(dot(g,h),0.0,1.0);
+            if wet_stretch>0.0 {
+                // Broaden along the projected viewing direction only. Across the lane
+                // the water still mirrors a point, even when the glint stretches toward us.
+                let tangent=v-g*dot(v,g);
+                let along=dot(h,tangent);
+                let spread=along*along/max(dot(tangent,tangent),0.01);
+                alignment=min(1.0,alignment+0.32*wet_stretch*spread*alignment);
+            }
+            var shape=pow(alignment,lobe);
+            if size>0.0 {
+                // Compact highlight riding on the clear coat. The same angular-size
+                // and normal-variance limits as the base lobe keep it stable in motion.
+                shape+=shape*shape*shape*0.68*shadow_data.local_options.w;
+            }
+            glint=shape*select(0.35,1.0,size>0.0)*emitter;
         }
         let diffuse_cone=max(cone,spill);
         let lit=lambert*diffuse_cone>0.0;

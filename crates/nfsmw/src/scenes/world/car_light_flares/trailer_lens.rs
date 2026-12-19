@@ -216,7 +216,8 @@ mod tests {
             "lens mask must sit on the painted rear panel: {:?}",
             bank.centres
         );
-        let view = FlareView { camera: Vec3::new(-16., 0., 1.), forward: Vec3::X, fov_degrees: 45., height: 2160 };
+        let view =
+            FlareView { glare: 0.0, camera: Vec3::new(-16., 0., 1.), forward: Vec3::X, fov_degrees: 45., height: 2160 };
         let draw = |state| {
             let mut out = vec![];
             bank.draw(Mat4::IDENTITY, state, view, TextureHandle::from_raw(1), &mut out);

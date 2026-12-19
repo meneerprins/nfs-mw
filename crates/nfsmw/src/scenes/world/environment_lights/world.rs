@@ -52,6 +52,7 @@ impl WorldScene {
         lights.draw(
             &self.residency.shared.materials,
             super::super::car_light_flares::FlareView {
+                glare: 0.0,
                 camera: lens.position,
                 forward: lens.forward,
                 fov_degrees: lens.fov_y_degrees,

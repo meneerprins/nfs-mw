@@ -217,6 +217,7 @@ impl Renderer {
         let colour = targets.unwrap_or(&self.targets).offscreen().map_or(output, |off| &off.color_view).clone();
         let _trace = blackbox_trace::scope("Renderer CPU: glare / motion");
         self.encode_sun_glare(encoder, &colour, &depth, frame);
+        self.encode_lamp_glare(encoder, &colour, &depth, frame);
         self.encode_motion(encoder, targets, instances);
         self.time(encoder, pair::COLOUR, false);
     }

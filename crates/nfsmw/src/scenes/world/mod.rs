@@ -236,7 +236,7 @@ pub struct WorldScene {
     /// Seconds since the scene started, for texture animations.
     clock: f32,
     environment_lights: environment_lights::EnvironmentLights,
-    street_glows: Vec<(Vec3, f32, Vec3, Vec3, Vec3)>,
+    street_glows: Vec<local_lights::StreetGlow>,
     fixture_emission: local_lights::Emission,
     local_scratch: local_lights::Scratch,
     sun: sun::Sun,

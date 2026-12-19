@@ -7,7 +7,7 @@ macro_rules! lighting {
         #[derive(Serialize, Deserialize)]
         #[serde(default)]
         struct Lighting { projected_shadows: bool, $($field: $kind,)* }
-        impl Default for Lighting { fn default() -> Self { Self::from(RenderExperiments::default()) } }
+        impl Default for Lighting { fn default() -> Self { Self::from(RenderExperiments { street_optics: true, vehicle_glare: true, road_drainage: true, ..Default::default() }) } }
         impl From<RenderExperiments> for Lighting {
             fn from(v: RenderExperiments) -> Self { Self { projected_shadows: v.shadow_projection.is_some(), $($field: v.$field,)* } }
         }
@@ -17,6 +17,7 @@ macro_rules! lighting {
     }
 }
 lighting! {
+    street_optics: bool, vehicle_glare: bool, road_drainage: bool,
     enhanced_windows: bool, per_car_environment: bool,
     moving_spill_shadows: bool,
     enhanced_sky: bool, cloud_shadows: bool, sun_shafts: bool, sun_shaft_strength: f32,

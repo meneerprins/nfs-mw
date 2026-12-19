@@ -141,7 +141,13 @@ impl Default for Appearance {
             optics: Optics::default(),
             vignette: 0.0,
             dlss_model: DlssModel::Auto,
-            lighting: RenderExperiments { original_world_materials: true, ..Default::default() },
+            lighting: RenderExperiments {
+                original_world_materials: true,
+                street_optics: true,
+                vehicle_glare: true,
+                road_drainage: true,
+                ..Default::default()
+            },
         }
     }
 }

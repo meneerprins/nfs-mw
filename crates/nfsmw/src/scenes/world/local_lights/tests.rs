@@ -297,6 +297,12 @@ fn installed_streetlight_profiles_match_lens_geometry() {
             assert_eq!(fixtures.len(), if dual { 2 } else { 1 }, "{name} lens count");
             for fixture in &fixtures {
                 assert!(fixture.street && fixture.direction == Vec3::NEG_Z);
+                if let Some(lens) = &fixture.lens {
+                    let bottom = lens.iter().map(|point| point.z).fold(f32::INFINITY, f32::min);
+                    assert_eq!(fixture.glow_position.z, bottom);
+                    assert!((bottom - fixture.position.z - 0.08).abs() < 0.001);
+                    assert!(lens.len().is_multiple_of(3));
+                }
                 assert!(fixture.position.z > 7.0, "{name} light must be near the pole top");
             }
             if dual {

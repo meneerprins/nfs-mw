@@ -9,6 +9,14 @@ mod world;
 pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     let defaults = super::profiles::defaults(settings).appearance.lighting;
     ui.add_enabled_ui(lab.stats.supported, |ui| {
+        ui.collapsing("Night Lighting V3", |ui| {
+            super::controls::checkbox(ui, &mut lab.options.street_optics, "Streetlamp flares, rain and haze", defaults.street_optics)
+                .on_hover_text("Warm lanterns, cooler street lamps and stronger scattering in mist and rain. Requires street fixtures.");
+            super::controls::checkbox(ui, &mut lab.options.vehicle_glare, "Headlight flares and tail glow", defaults.vehicle_glare)
+                .on_hover_text("Adds directional starbursts to enhanced headlights at night. Turning away softens the rays.");
+            super::controls::checkbox(ui, &mut lab.options.road_drainage, "Road drainage and puddles", defaults.road_drainage)
+                .on_hover_text("Pools follow wheel paths and road edges. Standing water drains slowly after rain. Requires enhanced wet surfaces.");
+        });
         car::show(ui, lab, settings);
         ui.separator();
         world::show(ui, lab, settings);

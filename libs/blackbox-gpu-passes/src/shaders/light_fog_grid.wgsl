@@ -154,10 +154,22 @@ fn build_volume(@builtin(global_invocation_id) id:vec3<u32>) {
             if params.uppers[i].w>0.5 { cone*=1.0-smoothstep(0.10,0.30,dot(ray_to_sample,params.uppers[i].xyz)); }
             let edge=max(1.0-d2/(range*range),0.0);
             let fade=1.0-smoothstep(params.options.w*0.8,params.options.w,t);
-            light+=params.colors[i].rgb*cone*edge*edge/(1.0+0.04*d2)*fade*shadow_visibility(i,p);
+            // Rain picks up a short, brighter shaft immediately below each downlight.
+            // Keep the near-camera guard and avoid boosting headlights or distant rows.
+            let down=smoothstep(0.8,0.98,-params.directions[i].z);
+            let mist=1.0+params.temporal.w*weather*down*cone*1.12*(1.0-smoothstep(1.0,12.25,d2))*(1.0-smoothstep(36.0,110.0,t));
+            light+=params.colors[i].rgb*mist*cone*edge*edge/(1.0+0.04*d2)*fade*shadow_visibility(i,p);
         }
     }
     var source=light*amount*0.012;
+    // A lamp above the camera lights the first cells of almost every ray at once.
+    // Ease in over the first pool of light and taper distant rows before they pile up.
+    // Only local in-scattering changes. Sun shafts and transmission stay independent.
+    if params.temporal.w>0.0 {
+        let near_weight=mix(0.10,1.0,smoothstep(2.0,26.0,t));
+        let far_weight=1.0-0.60*smoothstep(55.0,210.0,t);
+        source*=mix(1.0,near_weight*far_weight,params.temporal.w);
+    }
     var extinction=amount*0.004;
     if params.temporal.z>0.0 {
         let sun=-globals.light_dir.xyz;

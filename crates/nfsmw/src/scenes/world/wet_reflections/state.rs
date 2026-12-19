@@ -5,6 +5,7 @@ pub(crate) struct WetRoad {
     pub resolution: RoadReflectionResolution,
     pub instances: Vec<blackbox_gfx::Instance>,
     pub wetness: f32,
+    pub drainage: bool,
     pooling: f32,
     time: f32,
     rain: f32,
@@ -19,6 +20,7 @@ impl Default for WetRoad {
             resolution: Default::default(),
             instances: Vec::new(),
             wetness: 0.0,
+            drainage: false,
             pooling: 0.0,
             time: 0.0,
             rain: 0.0,
@@ -55,15 +57,24 @@ impl WetRoad {
         let target = u8::from(raining) as f32;
         self.rain = intensity;
         self.time = (self.time + dt) % 4096.0;
-        // Pooling builds after saturation and drains faster than damp asphalt dries.
+        // Pools form after saturation. In drainage mode the low spots retain water as the film thins.
         let pool_target = ((self.wetness - 0.45) / 0.55).clamp(0.0, 1.0) * intensity;
         let look = self.look();
         let (rate, pace) = match raining {
             true => (0.08, look.soak),
+            false if self.drainage => (0.028, look.dry),
             false => (0.45, look.dry),
         };
         let rate = rate * pace;
         self.pooling += (pool_target - self.pooling) * (1.0 - (-rate * dt).exp());
+        if self.drainage && !raining {
+            self.wetness *= (-0.065 * dt * pace).exp();
+            if self.wetness.max(self.pooling) < 0.005 {
+                self.wetness = 0.0;
+                self.pooling = 0.0;
+            }
+            return;
+        }
         // Elapsed-time adaptation of the original per-render-call 0.005 recurrence at 60 Hz.
         self.wetness = target + (self.wetness - target) * 0.995_f32.powf(60.0 * dt * pace);
         if !raining && self.wetness < 0.05 {
@@ -71,7 +82,8 @@ impl WetRoad {
         }
     }
     pub fn amount(&self) -> f32 {
-        self.override_amount.unwrap_or((self.wetness * self.look().film).clamp(0.0, 1.0))
+        let residual = if self.drainage { self.pooling * 0.35 } else { 0.0 };
+        self.override_amount.unwrap_or((self.wetness.max(residual) * self.look().film).clamp(0.0, 1.0))
     }
     pub fn water(&self) -> blackbox_gfx::SurfaceWater {
         blackbox_gfx::SurfaceWater {

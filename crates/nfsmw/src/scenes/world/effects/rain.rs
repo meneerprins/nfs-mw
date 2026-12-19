@@ -23,8 +23,10 @@ impl RainEffects {
     }
 }
 impl WorldScene {
-    pub(super) fn rain_effects(&self, camera: Vec3) -> RainEffects {
+    pub(super) fn rain_effects(&self, camera: Vec3, night: f32) -> RainEffects {
         let textures = &self.residency.shared.materials;
+        // Use the nearest powered bulbs, even when their surface shadow slots are occupied.
+        let lamps = &self.street_glows[..self.street_glows.len().min(12)];
         let falling = textures
             .get(&bstring_hash("RAINDROP"))
             .map(|&(texture, _)| {
@@ -37,7 +39,7 @@ impl WorldScene {
                         EffectLayer::particle_quad_uv(
                             &mut vertices,
                             quad,
-                            [128; 4],
+                            drop_light((quad[0] + quad[2]) * 0.5, lamps, night),
                             [0.0; 2],
                             [[u, 0.0], [u + 0.1, 1.0]],
                         );
@@ -61,6 +63,25 @@ impl WorldScene {
             .filter(|effect| !effect.regions.is_empty());
         RainEffects { falling, lens }
     }
+}
+
+fn drop_light(at: Vec3, lamps: &[super::super::local_lights::StreetGlow], night: f32) -> [u8; 4] {
+    if night <= 0.0 || lamps.is_empty() {
+        return [128; 4];
+    }
+    let mut light = Vec3::ZERO;
+    for lamp in lamps {
+        let delta = lamp.at - at;
+        let d2 = delta.length_squared();
+        if delta.z <= 0.0 || d2 >= 400.0 || lamp.intensity <= 0.0 {
+            continue;
+        }
+        let cone = ((delta.z / d2.sqrt() - 0.22) / 0.47).clamp(0.0, 1.0);
+        let edge = 1.0 - d2 / 400.0;
+        light += super::super::local_lights::street_tint(lamp.x, lamp.y) * (lamp.intensity * cone * cone * edge * edge);
+    }
+    let lit = (light * night).min(Vec3::ONE);
+    (Vec3::splat(128.0) + lit * 126.0).extend(128.0 + lit.max_element() * 56.0).to_array().map(|x| x as u8)
 }
 
 fn lens_region(d: &crate::weather::lens::Droplet, scale: f32) -> DistortionRegion {
@@ -88,6 +109,23 @@ fn lens_region(d: &crate::weather::lens::Droplet, scale: f32) -> DistortionRegio
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rain_brightens_only_below_powered_night_lamps() {
+        let lamps = [super::super::super::local_lights::StreetGlow {
+            at: Vec3::Z * 6.0,
+            intensity: 1.0,
+            x: Vec3::ZERO,
+            y: Vec3::ZERO,
+            glass: false,
+            lens: None,
+        }];
+        let lit = drop_light(Vec3::ZERO, &lamps, 1.0);
+        assert!(lit[0] > lit[2] && lit[3] > 128);
+        assert_eq!(drop_light(Vec3::ZERO, &lamps, 0.0), [128; 4]);
+        assert_eq!(drop_light(Vec3::Z * 7.0, &lamps, 1.0), [128; 4]);
+        assert_eq!(drop_light(Vec3::X * 30.0, &lamps, 1.0), [128; 4]);
+    }
+
     #[test]
     fn lens_size_preserves_position_and_refraction_ratio() {
         let mut rain = crate::weather::lens::LensRain::default();

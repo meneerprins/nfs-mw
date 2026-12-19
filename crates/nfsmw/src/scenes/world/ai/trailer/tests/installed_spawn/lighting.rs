@@ -14,6 +14,7 @@ fn view(pose: CarPose, front: bool) -> FlareView {
         false => -1.0,
     };
     FlareView {
+        glare: 0.0,
         camera: pose.position + along * (20.0 * side) + Vec3::Z,
         forward: -along * side,
         fov_degrees: 70.0,

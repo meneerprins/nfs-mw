@@ -84,6 +84,44 @@ pub(super) fn draw<'a>(
                     [0.0; 2],
                 );
             }
+            if view.glare > 0.0 && depth > 0.6 && matches!(lamp.kind, Kind::Head | Kind::Tail) {
+                let falloff = view.glare / (1.0 + depth * 0.014);
+                let halo = (depth.sqrt() * 0.25).clamp(0.28, 2.0);
+                // Keep the glare in front of the projecting bumper, along the same sightline.
+                // Leave the actual lamp core at its marker and cap the bias at close range.
+                let front = (0.44 * facing).min(depth * 0.12);
+                let center = match lamp.kind {
+                    Kind::Head => center + to_eye.normalize_or_zero() * front,
+                    _ => center,
+                };
+                let mut flare = |x: Vec3, y: Vec3, rgb: [f32; 3], energy: f32| {
+                    let [r, g, b] = rgb.map(|c| (c.sqrt() * 255.0) as u8);
+                    let alpha = (255.0 * energy * falloff).round() as u8;
+                    if alpha == 0 {
+                        return;
+                    }
+                    EffectLayer::particle_quad(
+                        &mut vertices,
+                        [center - x + y, center + x + y, center + x - y, center - x - y],
+                        [r, g, b, alpha],
+                        [0.0; 2],
+                    );
+                };
+                if lamp.kind == Kind::Tail {
+                    flare(right * halo * 0.68, up * halo * 0.55, [1.0, 0.016, 0.003], 0.22 * gain.sqrt());
+                }
+                if lamp.kind == Kind::Head {
+                    flare(right * halo, up * halo, tint, gain * 0.16);
+                    // Two orthogonal diffraction spikes. Only the on-axis peak carries long rays.
+                    let axis = right * 0.8 + up * 0.6;
+                    let cross = up * 0.8 - right * 0.6;
+                    let arm = halo * (0.32 + 0.49 * facing);
+                    let width = (depth / focal * 2.6).max(0.028).min(arm * 0.12);
+                    let peak = 0.31 * gain * facing.powi(6);
+                    flare(axis * arm, cross * width, tint, peak);
+                    flare(cross * arm, -axis * width, tint, peak * 0.82);
+                }
+            }
             if !matches!(lamp.kind, Kind::Head | Kind::Daytime) {
                 let x = right * core * 2.4;
                 let y = up * core * 2.4;
@@ -130,23 +168,24 @@ mod tests {
     #[test]
     fn core_uses_head_state_and_faces_the_camera() {
         let lamp = Lamp { at: Vec3::ZERO, direction: Vec3::X, kind: Kind::Head, flags: 1 };
-        let view = FlareView { camera: Vec3::X * 5.0, forward: -Vec3::X, fov_degrees: 60.0, height: 1080 };
+        let view = FlareView { glare: 0.0, camera: Vec3::X * 5.0, forward: -Vec3::X, fov_degrees: 60.0, height: 1080 };
         let texture = TextureHandle::from_raw(1);
-        let render = |intensity: f32, direction: Vec3| {
+        let render = |intensity: f32, direction: Vec3, glare: f32| {
             let lamp = Lamp { direction, ..lamp };
             let mut effects = Vec::new();
             draw(
                 texture,
                 std::iter::once((&lamp, intensity)),
                 std::iter::once(Mat4::IDENTITY),
-                view,
+                FlareView { glare, ..view },
                 Optics { focal: 935.0, tint: [1.0; 3], traffic_tails: false },
                 &mut effects,
             );
             effects
         };
-        assert_eq!(render(1.0, Vec3::X)[0].vertices.len(), 12);
-        assert!(render(0.0, Vec3::X).is_empty());
-        assert!(render(1.0, -Vec3::X).is_empty());
+        assert_eq!(render(1.0, Vec3::X, 0.0)[0].vertices.len(), 12);
+        assert_eq!(render(1.0, Vec3::X, 1.0)[0].vertices.len(), 30);
+        assert!(render(0.0, Vec3::X, 1.0).is_empty());
+        assert!(render(1.0, -Vec3::X, 1.0).is_empty());
     }
 }
