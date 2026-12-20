@@ -418,10 +418,12 @@ impl Audio {
     /// mod added (which has none), the class-wide defaults and the shared banks (`generic_car_sound`).
     pub(super) fn sound_set(&mut self, car: &str, upgrades: SoundUpgrades) -> Result<CarSound, String> {
         let db = self.database()?;
-        if nfsmw_data::car::mods::is_mod_car(car) {
+        if nfsmw_data::car::mods::has_own_sound(car) {
             return nfsmw_data::sound::generic_car_sound(&db, car).map_err(|e| format!("{car}: {e:#}"));
         }
-        nfsmw_data::sound::car_sound(&db, car, upgrades).map_err(|e| format!("{car}: {e:#}"))
+        // A mod car may sound like an installed car.
+        let like = nfsmw_data::car::mods::sound(car).unwrap_or(car);
+        nfsmw_data::sound::car_sound(&db, like, upgrades).map_err(|e| format!("{car}: {e:#}"))
     }
 
     /// The engine and effects sound set selected by the installed performance levels.

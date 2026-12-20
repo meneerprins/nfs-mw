@@ -297,7 +297,7 @@ impl Audio {
         name: &str,
         upgrades: SoundUpgrades,
     ) -> Result<(CarSound, Option<super::EngineVoice>, f32), String> {
-        if nfsmw_data::car::mods::is_mod_car(name) {
+        if nfsmw_data::car::mods::has_own_sound(name) {
             let sound = self.sound_set(name, upgrades)?;
             self.preload_sound_set(&sound);
             return Ok((sound, None, 0.0));

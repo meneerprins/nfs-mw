@@ -51,7 +51,8 @@ impl PhysicsData {
 
     /// The physics of car type `type_name` (e.g. `BMWM3GTR`), or of the car in the folder `type_name` that a mod added.
     /// A vehicle without bounds of its own (the semi tractor variants `semib`, `semicon`, ...) has the bounds of the
-    /// nearest ancestor that has them. A mod car has no vehicle record: it is built from its own stats and bounds.
+    /// nearest ancestor that has them. A mod car has no vehicle record: it is built from its own stats and bounds, or it is
+    /// the installed car its `handling` names: that car's physics, collision shapes and damage numbers.
     pub fn car(&self, type_name: &str) -> Result<CarPhysics> {
         self.car_with_performance(type_name, super::PerformancePackage::default())
     }
@@ -73,6 +74,7 @@ impl PhysicsData {
         if let Some(stats) = crate::car::mods::stats(type_name) {
             return self.mod_car(type_name, stats, package, parts);
         }
+        let type_name = crate::car::mods::handling_record(type_name);
         let mut physics = self.stock_car(type_name)?;
         super::performance::apply(&self.db, type_name, package, &mut physics)?;
         Ok(physics)

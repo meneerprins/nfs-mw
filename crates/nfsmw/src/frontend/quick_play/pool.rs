@@ -143,7 +143,7 @@ fn rating_endpoints<'a>(
     cars.filter_map(|car| {
         let endpoints = match nfsmw_data::car::mods::stats(&car.folder) {
             Some(stats) => book.for_stats(stats),
-            None => book.for_car(&car.folder),
+            None => book.for_car(nfsmw_data::car::mods::handling_record(&car.folder)),
         };
         Some((car.folder.to_ascii_lowercase(), endpoints?))
     })

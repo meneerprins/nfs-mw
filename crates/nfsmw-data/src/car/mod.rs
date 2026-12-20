@@ -246,7 +246,11 @@ fn load_with(
             .collect(),
     };
     let damage_fx = match driver {
-        true => damage_effects::DamageFx::read(&t.attributes, &car_type.base_model_name, setup.as_ref()),
+        true => damage_effects::DamageFx::read(
+            &t.attributes,
+            mods::handling_record(&car_type.base_model_name),
+            setup.as_ref(),
+        ),
         false => Default::default(),
     };
     let mut driving_lods = DrivingLods { traffic: car_type.usage_type == 2, levels: extra, damage, damage_fx };
