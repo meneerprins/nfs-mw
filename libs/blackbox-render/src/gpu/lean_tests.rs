@@ -1,6 +1,7 @@
 //! What is built and allocated when the optional costs are off (GPU checks on a real backend):
 //! the pass list, the post chain's images and the scene pipelines.
 
+use super::pipelines::{BLEND_ORDER, SHADINGS};
 use super::post::{PassContext, PostChain};
 use super::resources::Shared;
 use super::targets::{FrameTargets, HDR_FORMAT};
@@ -104,12 +105,14 @@ fn check(backend: wgpu::Backends) {
     let shared = Shared::new(&device);
     let (surface, hdr) = (wgpu::TextureFormat::Rgba8Unorm, HDR_FORMAT);
     let mut pipelines = super::pipelines::Pipelines::new(&device, surface, &shared, None);
-    assert_eq!(pipelines.count(surface), 55, "5 blend modes x the 11 shadings that are not glossy");
+    let all_pipelines = BLEND_ORDER.len() * SHADINGS.len();
+    let plain = all_pipelines - BLEND_ORDER.len();
+    assert_eq!(pipelines.count(surface), plain, "each blend mode starts with only the non-glossy shadings");
     assert_eq!(pipelines.count(hdr), 0, "the HDR set is not built until HDR is used");
     assert!(!pipelines.has_glossy(), "the glossy shader is not compiled");
     pipelines.use_format(&device, hdr, false);
-    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (55, 55));
+    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (plain, plain));
     pipelines.use_format(&device, surface, true);
     assert!(pipelines.has_glossy());
-    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (60, 55), "glossy only for the format in use");
+    assert_eq!((pipelines.count(surface), pipelines.count(hdr)), (all_pipelines, plain), "only surface gains glossy");
 }
