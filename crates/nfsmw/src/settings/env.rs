@@ -185,6 +185,7 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Partial {
         spark_tuning: None,
         tail_trail_style: None,
         turn_signals: None,
+        boot_to_menu: None,
         rider_gear: value(&get, "NFSMW_RIDER_GEAR", parse_bool),
         easy_wheelie: value(&get, "NFSMW_EASY_WHEELIE", parse_bool),
         air_control: value(&get, "NFSMW_AIR_CONTROL", parse_bool),

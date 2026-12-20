@@ -17,6 +17,7 @@ mod folders;
 pub mod lights;
 mod lods;
 pub use lods::{DrivingLods, LodAssembly};
+pub mod finishes;
 pub mod mods;
 mod paint;
 mod parts;
@@ -57,6 +58,7 @@ use crate::read_unwrapped;
 
 /// A car ready to draw: solids placed in car space (+x forward, +y left, +z up).
 pub struct CarModel {
+    pub finishes: finishes::Finishes,
     pub driving_lods: DrivingLods,
     pub flare_profiles: lights::FlareProfiles,
     /// Car folder.
@@ -244,7 +246,11 @@ fn load_with(
             .collect(),
     };
     let damage_fx = match driver {
-        true => damage_effects::DamageFx::read(&t.attributes, &car_type.base_model_name, setup.as_ref()),
+        true => damage_effects::DamageFx::read(
+            &t.attributes,
+            mods::handling_record(&car_type.base_model_name),
+            setup.as_ref(),
+        ),
         false => Default::default(),
     };
     let mut driving_lods = DrivingLods { traffic: car_type.usage_type == 2, levels: extra, damage, damage_fx };
@@ -300,6 +306,7 @@ fn load_with(
         textures,
         swaps,
         paint,
+        finishes: customization.finishes,
         vinyl: None,
         window_tint_material,
         paintable: car_type.skinnable,
@@ -389,6 +396,7 @@ fn unassembled(dir: &GameDir, car: &str, solids: Vec<Solid>, options: &LoadOptio
         textures,
         swaps,
         paint: None,
+        finishes: Default::default(),
         vinyl: None,
         window_tint_material: None,
         paintable: false,

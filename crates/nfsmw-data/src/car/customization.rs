@@ -95,6 +95,7 @@ impl Category {
 /// None means the installed stock part, including pieces built into the body solid.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Selection {
+    pub finishes: super::finishes::Finishes,
     pub parts: [Option<u32>; 9],
     pub rim_color: Option<[u8; 3]>,
     pub vinyl_colors: [Option<[u8; 3]>; 3],
@@ -128,6 +129,7 @@ impl Selection {
             && self.plate.is_none()
             && self.plate_design.is_none()
             && self.slots.is_empty()
+            && self.finishes.is_default()
     }
 }
 

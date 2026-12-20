@@ -274,6 +274,7 @@ pub struct Settings {
     pub tail_trail_style: TailTrailStyle,
     /// Show turn signals on cars while steering (a rewrite extension, off by default).
     pub turn_signals: bool,
+    pub boot_to_menu: bool,
     /// Dress the rider of a bike in the gear the player picked and offer the gear in the garage (a mod's catalogue, `docs/specs/ride6-rider-gear.md`).
     pub rider_gear: bool,
     /// The throttle alone lifts and holds a bike's wheelie (a game-specific assist, `docs/specs/ride6-wheelie-throttle.md`); off is the reference's behaviour.

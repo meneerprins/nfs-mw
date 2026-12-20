@@ -34,9 +34,18 @@ pub fn open_install(game_dir: Option<&Path>, view: &ViewArgs) -> Result<(GameDir
     let loaded: Vec<String> = mods.loaded().into_iter().map(|summary| summary.id).collect();
     let refused: Vec<String> = mods.rejected().iter().filter_map(|rejected| rejected.id.clone()).collect();
     crate::parity::header::record_mods(settings.mode, &loaded);
-    mods.set_manager(ModManager::new(settings, config_file.clone(), &loaded, &refused));
+    let mut manager = ModManager::new(settings, config_file.clone(), &loaded, &refused);
     // The runtime found the mods once, when it started; their folders come from it, not from a second scan.
     let candidates = mods.loaded_candidates();
+    for candidate in &candidates {
+        manager.set_title(&candidate.manifest.id, &candidate.dir);
+    }
+    for rejected in mods.rejected() {
+        if let Some(id) = &rejected.id {
+            manager.set_title(id, &rejected.dir);
+        }
+    }
+    mods.set_manager(manager);
     layers::apply(&mut dir, &layers::plan(&loaded, &candidates));
     let planned = content::plan(&loaded, &candidates);
     content::register(&dir, &planned);

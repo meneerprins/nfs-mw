@@ -58,6 +58,7 @@ pub(in crate::scenes::world) fn run(
         }
         for pair in args.as_chunks::<2>().0 {
             if pair[0] == "finish" {
+                selection.parts.finishes.body = None;
                 let (_, hash) = catalog
                     .finishes
                     .iter()
@@ -82,6 +83,12 @@ pub(in crate::scenes::world) fn run(
                 }
             };
             selection.parts.parts[category as usize] = hash;
+            if category == Category::Paint {
+                selection.parts.finishes.body = None;
+            }
+            if category == Category::Vinyl && hash.is_none() {
+                selection.parts.finishes.vinyl = None;
+            }
         }
     }
     scene.apply_garage_selection(renderer, selection).map_err(|e| format!("{e:#}"))?;
@@ -108,6 +115,24 @@ fn preset(scene: &mut WorldScene, renderer: &mut dyn RenderBackend, name: &str) 
 
 /// Color arguments are RGB hex (RRGGBB) or stock, for repeatable captures and console use.
 fn appearance(selection: &mut crate::garage::Selection, pair: &[&str; 2]) -> Result<bool, String> {
+    if crate::modding::finish_lab() && matches!(pair[0], "film" | "surface") {
+        use nfsmw_data::car::finishes::Finish;
+        let f = match pair[1] {
+            "auto" => None,
+            "gloss" => Some(Finish::Gloss),
+            "metallic" => Some(Finish::Metallic),
+            "pearl" => Some(Finish::Pearl),
+            "chrome" => Some(Finish::Chrome),
+            "matte" => Some(Finish::Matte),
+            "satin" => Some(Finish::Satin),
+            _ => return Err("unknown finish".into()),
+        };
+        match pair[0] {
+            "film" => selection.parts.finishes.vinyl = f,
+            _ => selection.parts.finishes.body = f,
+        }
+        return Ok(true);
+    }
     if pair[0] == "gauges" {
         selection.gauges.skin = pair[1].parse::<u8>().map_err(|_| "gauge style must be 0..10")?;
         return Ok(true);

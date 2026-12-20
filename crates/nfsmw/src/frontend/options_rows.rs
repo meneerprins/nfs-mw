@@ -153,6 +153,7 @@ pub(super) fn gameplay() -> Vec<Row> {
         row(Setting::ContextMinimap(MinimapContext::Race), Title::Key("options-race-map-mode")),
         row(Setting::RearViewMirror, Title::Label(LABEL_REARVIEW)),
         row(Setting::Autosave, Title::Key("options-autosave")),
+        row(Setting::BootToMenu, Title::Key("options-boot-to-menu")),
         // The original's switch, then the kinds it covers [ours], dimmed while it is off.
         row(Setting::GameMomentCamera, Title::Label(LABEL_GAME_MOMENT_CAMERA)),
         moment_row(MomentKind::Breakers),

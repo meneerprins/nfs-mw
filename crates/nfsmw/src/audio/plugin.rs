@@ -212,6 +212,9 @@ pub(super) fn drive_car(
     audio.follow_clip(host.scene.as_mut());
     let view = super::AudioView { speedbreaker: car.is_some() && view.speedbreaker, ..view };
     audio.update_stream_levels(!driving || preview, view, time.delta_secs());
+    audio.update_menu_ambience(
+        host.scene.radio_on_menus() && !driving && !scene_soundtrack && !host.scene.holds_radio(),
+    );
 }
 
 #[cfg(test)]

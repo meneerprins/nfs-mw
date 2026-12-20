@@ -45,6 +45,7 @@ pub enum Setting {
     ExhaustFlames,
     CustomFonts,
     TurnSignals,
+    BootToMenu,
     RiderGear,
     CopHealthBars,
     /// Steer a vehicle in the air (`air_control`, `docs/specs/air-control.md`).
@@ -407,6 +408,7 @@ impl Setting {
                 s.custom_fonts.enabled = !s.custom_fonts.enabled;
                 changed.custom_fonts.enabled = Some(s.custom_fonts.enabled);
             }
+            Setting::BootToMenu => toggle!(s, changed, boot_to_menu),
             Setting::TurnSignals => toggle!(s, changed, turn_signals),
             Setting::RiderGear => toggle!(s, changed, rider_gear),
             Setting::CopHealthBars => toggle!(s, changed, cop_health_bars),

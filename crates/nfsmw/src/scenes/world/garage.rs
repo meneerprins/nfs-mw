@@ -58,11 +58,12 @@ pub(crate) fn catalog(dir: &GameDir, physics: &PhysicsData) -> Result<Model> {
         let original_color = stock_parts(&tables, car_type)[slot::BASE_PAINT].map(|part| Paint::of(&tables, &part).rgb);
         // A mod car's upgrades, bars and package texts come from its own stats (nothing of a stock car's record).
         let own_stats = car_mods::stats(&folder);
+        let record = car_mods::handling_record(&car_type.type_name);
         let performance = match own_stats {
             Some(stats) => car_mods::components::catalog::performance(&folder, stats),
-            None => PerformanceCatalog::read(physics.database(), &car_type.type_name)?,
+            None => PerformanceCatalog::read(physics.database(), record)?,
         };
-        let details_name = own_stats.map_or(car_type.type_name.as_str(), |_| folder.as_str());
+        let details_name = own_stats.map_or(record, |_| folder.as_str());
         let performance_details = nfsmw_data::car::physics::performance::PerformanceDetails::read(
             &frontend,
             details_name,
@@ -71,7 +72,7 @@ pub(crate) fn catalog(dir: &GameDir, physics: &PhysicsData) -> Result<Model> {
         );
         let performance_ratings = match own_stats {
             Some(stats) => ratings.for_stats(stats),
-            None => ratings.for_car(&car_type.type_name),
+            None => ratings.for_car(record),
         };
         cars.push(Car {
             folder,

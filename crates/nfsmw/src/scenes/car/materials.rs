@@ -100,9 +100,13 @@ impl CarMaterials {
         background_actor: bool,
         mut kept: Kept,
     ) -> Self {
+        let lab = crate::modding::finish_lab();
+        let body = model.finishes.body.filter(|_| lab).map(super::paint_surface::finish_surface);
+        let overlay = model.finishes.vinyl.filter(|_| lab).map(super::paint_surface::finish_surface);
         let satin = matches!(shading, CarShading::Glossy | CarShading::GlossyLamps)
             && model.paintable
-            && model.paint.as_ref().is_some_and(|p| p.name.starts_with("MATTE"));
+            && (overlay.is_some()
+                || (body.is_none() && model.paint.as_ref().is_some_and(|p| p.name.starts_with("MATTE"))));
         let skin = kept.skin(renderer, model, satin);
         let mut vinyl_skins = HashSet::new();
         let mut uploaded = HashMap::new();
@@ -155,7 +159,13 @@ impl CarMaterials {
             };
             if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps) && Some(hash) == paint && model.paintable
             {
-                material.surface = model.paint.as_ref().and_then(super::paint_surface::response);
+                material.surface = body.or_else(|| model.paint.as_ref().and_then(super::paint_surface::response));
+                material.directional_flakes = lab;
+                if body.is_some() {
+                    // Neutral base for arbitrary swatches, including over a tinted native pearl fallback.
+                    material.diffuse_min = [1.0; 4];
+                    material.diffuse_range = [0.0; 4];
+                }
                 material.wettable = material.surface.is_some();
             }
             if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps) && Some(hash) != paint {
@@ -178,7 +188,7 @@ impl CarMaterials {
                 material.ambient_floor = BIKE_AMBIENT_FLOOR;
             }
             if Some(hash) == paint && !vinyl_skins.is_empty() {
-                make(Slot::Vinyl, GlossyMaterial { coat_mask: true, ..material });
+                make(Slot::Vinyl, GlossyMaterial { coat_mask: true, overlay, ..material });
             }
             make(Slot::Authored(hash), material);
         }

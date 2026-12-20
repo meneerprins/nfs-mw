@@ -66,3 +66,12 @@ fn visual_choices_round_trip_without_overwriting_other_settings() {
     assert_eq!(invalid.collision_sparks, None);
     assert_eq!(invalid.speed_trails, Some(true));
 }
+
+#[test]
+fn boot_to_menu_persists_without_changing_skip_movies() {
+    let saved =
+        write::merge("skip_intro = false", &Partial { boot_to_menu: Some(true), ..Default::default() }).unwrap();
+    let settings = Settings::from(file::parse(&saved, "test"));
+    assert!(settings.boot_to_menu);
+    assert!(!settings.skip_intro);
+}

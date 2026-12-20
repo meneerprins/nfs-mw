@@ -179,6 +179,12 @@ impl Row {
                     model.selected()?.parts.as_ref()?.choices[category as usize].get(i).map(|choice| choice.hash)
                 });
                 model.draft.parts.parts[category as usize] = hash;
+                if category == Part::Paint {
+                    model.draft.parts.finishes.body = None;
+                }
+                if category == Part::Vinyl && hash.is_none() {
+                    model.draft.parts.finishes.vinyl = None;
+                }
                 if category == Part::Body {
                     clear_missing_decal_surfaces(model);
                 }

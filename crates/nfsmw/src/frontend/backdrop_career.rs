@@ -28,7 +28,10 @@ fn catalog(dir: &GameDir, folder: &str) -> Result<Arc<Model>> {
     let physics = PhysicsData::load(dir)?;
     let performance = match nfsmw_data::car::mods::stats(folder) {
         Some(stats) => nfsmw_data::car::mods::components::catalog::performance(folder, stats),
-        None => PerformanceCatalog::read(physics.database(), &car.type_name)?,
+        None => {
+            let record = nfsmw_data::car::mods::handling_record(&car.type_name);
+            PerformanceCatalog::read(physics.database(), record)?
+        }
     };
     let entry = Car {
         folder: folder.to_owned(),

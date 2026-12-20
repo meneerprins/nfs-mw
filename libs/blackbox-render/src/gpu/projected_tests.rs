@@ -311,7 +311,8 @@ fn material_stage_image(r: &mut Renderer, mesh: MeshHandle) -> RgbaImage {
     r.instances.upload_instances(&r.device, &r.queue, &instances);
     let mut encoder = r.device.create_command_encoder(&Default::default());
     r.encode_scene_mode(&mut encoder, None, &output, &frame(), &instances, false, None);
-    r.queue.submit([encoder.finish()]);
+    // The main view may have closed a part of the encoder, which waits with the queued captures.
+    r.submit_after_captures(encoder.finish());
     r.read_output().expect("headless output").unwrap()
 }
 

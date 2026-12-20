@@ -153,6 +153,7 @@ pub fn partial_of(s: &Settings) -> Partial {
         tire_smoke: Some(s.tire_smoke),
         radio: Some(s.radio),
         skip_intro: Some(s.skip_intro),
+        boot_to_menu: Some(s.boot_to_menu),
         graphics_preset: Some(s.graphics_preset),
         shadows: Some(s.shadows),
         car_shading: Some(s.car_shading),

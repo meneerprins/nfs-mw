@@ -11,14 +11,25 @@ use crate::ui::Text;
 pub(super) fn refresh(cx: &mut Cx, model: &Model, row: Row, option: usize, baseline: &Selection, cart: &Selection) {
     let mut comparison = model.clone();
     comparison.draft = baseline.clone();
-    let installed = match row {
-        Row::Number(_) => {
-            [2, 3].into_iter().all(|zone| model.draft.parts.decals[zone][6..8] == baseline.parts.decals[zone][6..8])
+    let same_finish = |other: &Selection| match row {
+        Row::Part(nfsmw_data::car::customization::Category::Paint) => {
+            model.draft.parts.finishes.body == other.parts.finishes.body && model.draft.color == other.color
         }
-        _ => row.options(&comparison).1 == option,
+        Row::Part(nfsmw_data::car::customization::Category::Vinyl) => {
+            model.draft.parts.finishes.vinyl == other.parts.finishes.vinyl
+        }
+        _ => true,
     };
+    let installed = same_finish(baseline)
+        && match row {
+            Row::Number(_) => {
+                [2, 3].into_iter().all(|zone| model.draft.parts.decals[zone][6..8] == baseline.parts.decals[zone][6..8])
+            }
+            _ => row.options(&comparison).1 == option,
+        };
     comparison.draft = cart.clone();
     let in_cart = !installed
+        && same_finish(cart)
         && match row {
             Row::Number(_) => {
                 [2, 3].into_iter().all(|zone| model.draft.parts.decals[zone][6..8] == cart.parts.decals[zone][6..8])

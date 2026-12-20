@@ -76,21 +76,6 @@ pub(in crate::frontend) fn package(in_game: bool) -> &'static str {
     }
 }
 
-/// The panel of rival `bin` from the career, or `None` without one.
-fn read(bin: u8) -> Option<Panel> {
-    let rows = career_rows();
-    let row = rows.iter().find(|row| row.bin == bin)?;
-    CareerHandle::shared().with(|career| {
-        panel(
-            row,
-            career.blacklist.current_bin(),
-            career.settings.flags,
-            career.stable.total_bounty(),
-            career.settings.cash,
-        )
-    })
-}
-
 /// The object named `name` and everything inside it.
 fn parts(cx: &Cx, name: u32) -> Vec<ObjectRef> {
     let (Some(root), Some(def)) = (cx.object(name), cx.rt.package(cx.package)) else { return Vec::new() };
@@ -196,11 +181,11 @@ impl Overview {
             cx.text_object(NEED[i], &need);
             cx.script(TICKS[i], if row.met() { TICK_SHOWN } else { TICK_HIDDEN });
         }
-        cx.hide(STAMP, !panel.defeated);
+        cx.hide(STAMP, panel.button != Button::Hidden);
         // The button and the panel rows share their place: the package hides the rows when the button is on.
         self.challenge_available = panel.button == Button::On;
         cx.hide(BUTTON_GROUP, !self.challenge_available);
-        if panel.defeated {
+        if panel.button == Button::Hidden {
             cx.rt.post_to_package(cx.package, RIVAL_LIST_READY);
         }
         let message = match panel.button {
@@ -303,7 +288,9 @@ impl ScreenLogic for Overview {
         message: u32,
         cue: Option<i32>,
     ) -> Option<i32> {
-        if super::super::sound_rules::accept(message) && read(self.shown).is_some_and(|panel| panel.defeated) {
+        if super::super::sound_rules::accept(message)
+            && read(self.shown).is_some_and(|panel| panel.button == Button::Hidden)
+        {
             return None;
         }
         cue
@@ -312,7 +299,14 @@ impl ScreenLogic for Overview {
     fn start(&mut self, cx: &mut Cx) {
         self.vertical = cx.screen_list_look(ListScreen::Blacklist);
         self.row.start(cx, self.sheet);
-        self.low = lowest(current_bin().unwrap_or(FIRST_RIVAL_STAGE));
+        let completed = CareerHandle::shared()
+            .with(|c| c.settings.flags.contains(nfsmw_career::settings::Flags::CAREER_COMPLETE))
+            .unwrap_or(false);
+        self.low = if completed && crate::modding::content::career_mods::active().rematches {
+            1
+        } else {
+            lowest(current_bin().unwrap_or(FIRST_RIVAL_STAGE))
+        };
         self.shown = first_shown(self.asked, self.low);
         // Nothing to step through while the career is at rival 15.
         let single = self.low == FIRST_RIVAL_STAGE;

@@ -17,6 +17,8 @@ use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
 use crate::frontend::look::Look;
 use crate::ui::Text;
 
+use crate::modding::content::career_mods::garage_limits;
+
 /// The objects of `Car_Select.fng` the screen fills (guids from `nfsmw dump-screen Car_Select.fng`): the car card's
 /// Sell button, the Accept button's label and the header's title text.
 pub(super) const SELL_BUTTON: u32 = 0x0010_5E06;
@@ -165,7 +167,7 @@ fn buy_start(career: &Career, key: u32, first_drive: bool) -> Start {
     if car.state_at(career.settings.stage) != LotState::Buyable {
         return Start::Nothing;
     }
-    let limits = Limits::for_players(coop_players());
+    let limits = garage_limits(coop_players(), crate::modding::content::career_mods::active().expanded_garage);
     if let Some(text) = buy_refusal(&career.settings, &career.stable, car, &limits) {
         return Start::Refused(text);
     }
@@ -230,7 +232,7 @@ pub fn apply(career: &mut Career, action: &CarLotAction) -> Result<(), Text> {
     let data = career.data.clone();
     match *action {
         CarLotAction::Buy { frontend_key, delivery, .. } => {
-            let limits = Limits::for_players(coop_players());
+            let limits = garage_limits(coop_players(), crate::modding::content::career_mods::active().expanded_garage);
             buy_car(career, &data.cars, frontend_key, delivery, &limits)
         }
         CarLotAction::Sell { handle } => sell_car(career, &data.cars, handle),

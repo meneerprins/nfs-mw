@@ -44,6 +44,52 @@ fn flake_variation(local: vec3<f32>) -> f32 {
     return 1.0 + 0.65 * resolved * noise * abs(noise);
 }
 
+// Printed artwork is already composited in RGB. Its independent coverage only changes the finish.
+fn covered_surface(film: f32) -> vec4<f32> {
+    let base = material.surface;
+    if material.overlay.w < 0.5 || film <= 0.0 { return base; }
+    let kind = select(base.w, material.overlay.w, film >= 0.5);
+    return vec4<f32>(mix(base.xy, material.overlay.xy, film), base.z, kind);
+}
+
+fn covered_diffuse(ramp: vec4<f32>, film: f32) -> vec4<f32> {
+    if material.overlay.w < 0.5 || shadow_data.environment.w <= 0.5 { return ramp; }
+    return mix(ramp, vec4<f32>(1.0), film);
+}
+
+fn coat_spread(surface: vec4<f32>, variance: f32) -> f32 {
+    var width = 0.12;
+    if surface.w == 2.0 && surface.x >= 0.39 { width = surface.x * 0.69; }
+    return sqrt(width * width + variance);
+}
+
+// Resolve a small field of flake orientations in part space. Project its slope onto the
+// panel tangent plane using the screen differential frame. The gloss coat stays smooth.
+fn oriented_glints(local: vec3<f32>, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, sun: vec3<f32>) -> f32 {
+    let cell = local * 445.0;
+    let dx = dpdx(world);
+    let dy = dpdy(world);
+    let sx = dpdx(cell);
+    let sy = dpdy(cell);
+    let weight = 1.0 - smoothstep(0.22, 1.20, max(length(sx), length(sy)));
+    if weight <= 0.0 { return 1.0; }
+    let index = bitcast<vec3<u32>>(vec3<i32>(floor(cell))) * FLAKE_AXIS;
+    let seed = index.x + index.y + index.z;
+    let tilt = flake_samples(vec4<u32>(seed) + FLAKE_FACE);
+    let rx = cross(dy, n);
+    let ry = cross(n, dx);
+    let area = dot(dx, rx);
+    if abs(area) < 1e-12 { return 1.0; }
+    let slope = (rx * dot(tilt.xyz, sx) + ry * dot(tilt.xyz, sy)) / (445.0 * area);
+    let h = normalize(v + sun);
+    let facet = normalize(n + clamp(slope, vec3(-1.0), vec3(1.0)) * 0.19);
+    let flash = pow(saturate(dot(facet, h)), 160.0);
+    // Taper cell boundaries and unresolved facets to avoid hard sparkles on camera moves.
+    let edge = abs(fract(cell) - vec3(0.5));
+    let coverage = 1.0 - smoothstep(0.29, 0.50, max(edge.x, max(edge.y, edge.z)));
+    return 1.0 + weight * coverage * (2.1 * flash - 0.28 + 0.27 * tilt.w);
+}
+
 // The XY slope and coverage of smoothly rounded drops at one physical scale.
 fn bead_field(panel: vec2<f32>, frequency: f32, occupancy: f32) -> vec3<f32> {
     // Bend and stagger the sample rows; vary occupancy over patches of the surface.
@@ -126,24 +172,29 @@ fn beaded_surface(n: vec3<f32>, world: vec3<f32>, local: vec3<f32>, wet: f32, fo
 
 fn layered_material(n: vec3<f32>, base_nv: f32, v: vec3<f32>, sun: vec3<f32>, base: vec3<f32>,
     albedo: vec3<f32>, opacity: f32, visibility: f32, occlusion: f32, specular_ao: f32,
-    local: vec3<f32>, sharp: vec3<f32>, world: vec3<f32>, coat_ray: vec3<f32>, coat_width: f32) -> vec4<f32> {
+    local: vec3<f32>, sharp: vec3<f32>, world: vec3<f32>, coat_ray: vec3<f32>, coat_width: f32, surface: vec4<f32>) -> vec4<f32> {
     // Every environment term below scales with this; highlights do not.
-    let intensity = material.surface.z * specular_ao;
-    let kind = u32(material.surface.w + 0.1);
+    let intensity = surface.z * specular_ao;
+    let kind = u32(surface.w + 0.1);
     if kind == 10u { return vec4<f32>(base, opacity); }
-    let roughness = material.surface.x;
+    let roughness = surface.x;
     let nv = saturate(dot(n, v));
     var reflected = reflect(-v, n);
     if material.lighting.x < 0.5 { reflected = probe_direction(world, reflected, roughness); }
     var variation = 1.0;
-    if kind == 3u { variation = flake_variation(local); }
+    if kind == 3u {
+        variation = flake_variation(local);
+        if material.overlay.z > 0.5 {
+            variation = oriented_glints(local,world,n,v,sun) * mix(1.0,variation,0.44);
+        }
+    }
     var environment = layer_environment(reflected, roughness, sharp);
     if roughness < 0.4 && kind != 6u {
         let screen = hybrid_environment(world, n, reflected, paint_encoded(environment));
         environment = mix(environment, paint_linear(screen), 1.0 - smoothstep(0.15, 0.4, roughness));
     }
     var coat = 0.0;
-    if shadow_data.options.w > 0.5 { coat = material.surface.y; }
+    if shadow_data.options.w > 0.5 { coat = surface.y; }
     var f0 = vec3<f32>(mix(0.04, 0.015, coat));
     var body = paint_linear(base);
     if kind == 5u || kind == 11u {
@@ -194,6 +245,15 @@ fn layered_material(n: vec3<f32>, base_nv: f32, v: vec3<f32>, sun: vec3<f32>, ba
             let direct_share = saturate(dot(n, sun)) * visibility;
             let silver = mix(vec3<f32>(0.48), 0.48 * tint, mix(0.64, 0.50, direct_share));
             flake_color = mix(silver, pigment, 0.70);
+            if material.overlay.z > 0.5 {
+                // Darker, saturated flanks with a broader near-facing pigment response.
+                let face = smoothstep(0.08, 0.94, nv);
+                let angle = mix(0.76, 1.08, face);
+                let filtered = mix(tint, vec3<f32>(1.0), 0.10 + 0.17 * direct_share);
+                flake_color = mix(0.48 * filtered, pigment, 0.66) * angle;
+                flake_strength = 0.63;
+                color *= mix(0.90, 1.02, face);
+            }
             color -= body * dielectric_loss * flake_strength * flake_color;
         }
         if kind == 4u {
@@ -201,7 +261,8 @@ fn layered_material(n: vec3<f32>, base_nv: f32, v: vec3<f32>, sun: vec3<f32>, ba
             flake_color = mix(vec3<f32>(0.08), pigment, 0.25);
             flake_strength = 0.35 + 0.25 * pow(1.0 - nv, 2.0);
         }
-        let flake_roughness = max(roughness, select(0.36, 0.45, kind == 3u));
+        let metallic_width = select(0.45, 0.39, material.overlay.z > 0.5);
+        let flake_roughness = max(roughness, select(0.36, metallic_width, kind == 3u));
         let flake_env = layer_environment(reflected, flake_roughness, sharp);
         let flake_sun = visibility * rig.color[0].xyz * surface_brdf(n, v, sun, flake_roughness, flake_color);
         color += flake_strength * occlusion * (flake_env * layer_reflectance(flake_color, nv, flake_roughness)

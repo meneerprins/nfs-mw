@@ -1,6 +1,18 @@
 //! Calibrated Custom Glossy finish response, independent of the original GLOSS byte.
 use blackbox_gfx::{GlossySurface, SurfaceKind};
-use nfsmw_data::car::Paint;
+use nfsmw_data::car::{Paint, finishes::Finish};
+
+pub(super) fn finish_surface(finish: Finish) -> GlossySurface {
+    let (roughness, coat, kind) = match finish {
+        Finish::Gloss => (0.24, 1.0, SurfaceKind::Coated),
+        Finish::Metallic => (0.30, 0.96, SurfaceKind::Metallic),
+        Finish::Matte => (0.66, 0.05, SurfaceKind::Coated),
+        Finish::Satin => (0.43, 0.45, SurfaceKind::Coated),
+        Finish::Pearl => (0.29, 0.94, SurfaceKind::Pearl),
+        Finish::Chrome => (0.12, 0.0, SurfaceKind::TintedChrome),
+    };
+    GlossySurface { roughness, coat, kind }
+}
 
 pub(super) fn response(paint: &Paint) -> Option<GlossySurface> {
     let (roughness, coat, kind) = match paint.name.as_str() {

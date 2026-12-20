@@ -125,7 +125,9 @@ pub use components::{
     MAX_SLOTS as MAX_COMPONENT_SLOTS, PartBinding, PartMarker, PartRole, is_component_id, merge_catalog, parse_catalog,
 };
 pub use cop::{CopClass, CopWave, DEFAULT_CHANCE, DEFAULT_COUNT, MAX_CHANCE, MAX_COUNT};
-pub use customization::{Customization, Finish, Livery, MAX_PER_KIND, Paint, Part, RimPaint, Tint, Vinyl, VinylColor};
+pub use customization::{
+    Customization, Finish, Glass, Livery, MAX_PER_KIND, Paint, Part, RimPaint, Tint, Vinyl, VinylColor,
+};
 pub use damage_parts::{
     Active as ActivePart, DEFAULT_MASS_KG, DamagePart, Drive as PartDrive, DriveInput, DriveOp, DriveTest,
     MAX_DAMAGE_PARTS, MAX_DRIVES, MAX_LOCK_DEGREES, MAX_STAGES, Steering as SteeredPart, Track as WingTrack,

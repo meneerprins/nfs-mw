@@ -105,6 +105,14 @@ impl Page {
             Self::Rims { backroom: true, .. } => "Rims_BACKROOM.fng",
             Self::Spoilers { backroom: false, .. } => "Spoilers.fng",
             Self::Spoilers { backroom: true, .. } => "Spoilers_BACKROOM.fng",
+            // The spoiler layout adds the native lower-right filter to the same part carousel.
+            Self::Vinyls { backroom, .. } if crate::modding::finish_lab() => {
+                if backroom {
+                    "Spoilers_BACKROOM.fng"
+                } else {
+                    "Spoilers.fng"
+                }
+            }
             Self::Vinyls { backroom: false, .. } => "CustomizeParts.fng",
             Self::Vinyls { backroom: true, .. } => "CustomizeParts_BACKROOM.fng",
             Self::Categories { backroom: false, .. } => "CustomizeCategory.fng",

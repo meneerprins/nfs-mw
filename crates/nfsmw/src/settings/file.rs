@@ -141,6 +141,7 @@ pub fn parse(text: &str, origin: &str) -> Partial {
         spark_tuning: table.get("spark_tuning").and_then(super::spark_tuning::parse),
         tail_trail_style: table.get("tail_trail_style").and_then(super::tail_trail_style::parse),
         turn_signals: field(&table, origin, "turn_signals", boolean),
+        boot_to_menu: field(&table, origin, "boot_to_menu", boolean),
         rider_gear: field(&table, origin, "rider_gear", boolean),
         easy_wheelie: field(&table, origin, "easy_wheelie", boolean),
         air_control: field(&table, origin, "air_control", boolean),

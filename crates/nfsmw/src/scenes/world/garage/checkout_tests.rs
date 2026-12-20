@@ -214,3 +214,30 @@ fn quote_ones_digit_change(scene: &mut WorldScene, renderer: &mut dyn RenderBack
     scene.career.garage.as_mut().unwrap().baseline = baseline.clone();
     scene.cancel_garage_session(renderer).unwrap();
 }
+
+#[test]
+#[ignore = "requires installed game and purchase data"]
+fn finish_lab_career_checkout_preserves_surfaces_and_native_fallback() {
+    use nfsmw_data::car::{customization::Category, finishes::Finish};
+    let CareerShop { mut scene, mut renderer, handle, profiles, baseline, data, _scratch } = career_shop("finish");
+    scene.begin_garage_session(&mut renderer).unwrap();
+    let mut desired = baseline.clone();
+    let catalog = scene.garage.selected().unwrap().parts.as_ref().unwrap();
+    desired.parts.parts[Category::Paint as usize] = catalog.choices[Category::Paint as usize]
+        .iter()
+        .find(|c| catalog.paint_families.get(&c.hash).is_some_and(|s| s.starts_with("MATTE")))
+        .map(|p| p.hash);
+    assert!(desired.parts.parts[Category::Paint as usize].is_some());
+    desired.parts.parts[Category::Vinyl as usize] = Some(catalog.choices[Category::Vinyl as usize][0].hash);
+    desired.parts.finishes.body = Some(Finish::Satin);
+    desired.parts.finishes.vinyl = Some(Finish::Metallic);
+    desired.color = Some([165, 20, 20]);
+    scene.preview_garage_session(&mut renderer, desired.clone()).unwrap();
+    scene.confirm_garage_session(&mut renderer, desired.clone()).unwrap();
+    let loaded = Career::from_profile_bytes("GARAGETEST", &profiles.read("GARAGETEST").unwrap(), data).unwrap();
+    handle.set(loaded);
+    scene.apply_garage_selection(&mut renderer, baseline).unwrap();
+    scene.restore_career_garage(&mut renderer).unwrap();
+    assert_eq!(scene.garage.applied, desired);
+    assert_eq!(scene.players.lead().unwrap().test_model().finishes, desired.parts.finishes);
+}

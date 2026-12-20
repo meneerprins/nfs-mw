@@ -10,6 +10,15 @@
 //! and the events as well.
 
 mod backends;
+#[cfg(test)]
+thread_local! {pub(crate) static TEST_FINISH_LAB: std::cell::Cell<bool> = const {std::cell::Cell::new(false)};}
+pub(crate) fn finish_lab() -> bool {
+    #[cfg(test)]
+    if TEST_FINISH_LAB.get() {
+        return true;
+    }
+    content::career_mods::active().finish_lab
+}
 pub mod camera_views;
 mod console;
 pub(crate) mod content;

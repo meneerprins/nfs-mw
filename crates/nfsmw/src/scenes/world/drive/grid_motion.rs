@@ -23,6 +23,7 @@ pub(super) struct GridMotion {
 
 impl GridMotion {
     fn read(db: &Database, name: &str, spec: &VehicleSpec) -> Option<Self> {
+        let name = nfsmw_data::car::mods::handling_record(name);
         let row = db.collection("ecar", &name.to_ascii_lowercase())?;
         let get = |key| row.get_f32(key).filter(|v| v.is_finite() && *v >= 0.0);
         Some(Self {

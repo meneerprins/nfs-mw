@@ -57,6 +57,11 @@ impl Palette {
                 }
             }
         }
+        if crate::modding::finish_lab()
+            && let Some(catalog) = model.selected().and_then(|c| c.parts.as_ref())
+        {
+            finish::expand(catalog, &mut families);
+        }
         if families.is_empty() {
             families.push(String::new());
         }
@@ -64,6 +69,11 @@ impl Palette {
             .selected()
             .and_then(|car| car.parts.as_ref())
             .and_then(|catalog| {
+                if let Some(finish) = model.draft.parts.finishes.body
+                    && let Some(i) = families.iter().position(|name| name == finish.label())
+                {
+                    return Some(i);
+                }
                 let hash = model.draft.parts.parts[Part::Paint as usize].or(catalog.stock[Part::Paint as usize])?;
                 let family = page_for(catalog, hash)?;
                 families.iter().position(|candidate| candidate == family)
@@ -136,15 +146,15 @@ impl Palette {
             1 => Part::RimPaint,
             _ => Part::Paint,
         };
-        let family = &self.families[self.family];
+        let family = self.extra_finish().map_or(self.families[self.family].as_str(), |_| "GLOSS");
         if let Some(hash) = catalog.stock[category as usize]
-            && (self.color() == 1 || page_for(catalog, hash) == Some(family.as_str()))
+            && (self.color() == 1 || page_for(catalog, hash) == Some(family))
             && let Some(rgb) = catalog.colors.get(&hash).copied()
         {
             self.colors.push(Swatch { hash: None, rgb, option: 0 });
         }
         for (index, choice) in catalog.choices[category as usize].iter().enumerate() {
-            if self.color() == 0 && page_for(catalog, choice.hash) != Some(family.as_str()) {
+            if self.color() == 0 && page_for(catalog, choice.hash) != Some(family) {
                 continue;
             }
             let Some(rgb) = catalog.colors.get(&choice.hash).copied() else {
@@ -153,6 +163,10 @@ impl Palette {
             self.colors.push(Swatch { hash: Some(choice.hash), rgb, option: index + 1 });
         }
         self.sort_swatches(catalog, category);
+        if self.apply_finish(catalog, model.draft.color) {
+            self.refresh(cx);
+            return;
+        }
         let selected = match self.color() {
             0 => model.draft.parts.parts[Part::Paint as usize],
             1 => model.draft.parts.parts[Part::RimPaint as usize],
@@ -258,7 +272,11 @@ impl Palette {
                 _ => Part::RimPaint,
             };
             Row::Part(part).set(&mut state.model, swatch.option);
-            Row::Color(color).set_color(&mut state.model, None);
+            let finish = self.extra_finish();
+            Row::Color(color).set_color(&mut state.model, finish.map(|_| swatch.rgb));
+            if color == 0 {
+                state.model.draft.parts.finishes.body = finish;
+            }
         }
         if color > 1 {
             Row::Color(color).set_color(&mut state.model, Some(swatch.rgb));
@@ -296,29 +314,6 @@ impl Palette {
             return;
         };
         self.choose(cx, next);
-    }
-
-    fn change_finish(&mut self, cx: &mut Cx, by: isize) {
-        if self.color() == 1 {
-            return;
-        }
-        if matches!(self.page, Page::Paint { color: 2..=4, .. } | Page::GaugeColors { .. }) {
-            self.cursors[self.channel] = self.picked;
-            self.channel = (self.channel as isize + by).rem_euclid(self.channels as isize) as usize;
-            self.rebuild(cx);
-            self.picked = self.cursors[self.channel].min(self.colors.len().saturating_sub(1));
-            if let Some(layers) = &mut self.layers {
-                layers.select(cx, layers.first() + self.channel);
-            }
-            self.refresh(cx);
-            return;
-        }
-        let next = (self.family as isize + by).rem_euclid(self.families.len() as isize) as usize;
-        self.family_cursors[self.family] = self.picked;
-        self.family = next;
-        self.rebuild(cx);
-        self.picked = self.family_cursors[next].min(self.colors.len().saturating_sub(1));
-        self.choose(cx, self.picked);
     }
 
     fn close(&mut self, save: bool) {

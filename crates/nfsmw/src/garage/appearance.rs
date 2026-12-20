@@ -36,6 +36,7 @@ pub(crate) fn extras(ui: &mut egui::Ui, model: &mut Model, settings: &mut Settin
         model.draft.parts.vinyl_colors = [None; 3];
         model.draft.parts.vinyl_color_parts = [None; 3];
         model.draft.gauges = Default::default();
+        model.draft.parts.finishes = Default::default();
         model.draft.color = None;
     }
 }

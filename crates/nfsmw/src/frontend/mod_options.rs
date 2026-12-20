@@ -198,13 +198,13 @@ fn describe_theme(chosen: Option<String>) -> Shown {
     Shown { label: t!("options-mods-ui-theme"), control: Control::Toggle, data }
 }
 
-/// A switch shows its mod's id, the switch's value, and a note when the next start will change what this run did.
+/// A switch shows its mod's title, the switch's value, and a note when the next start will change what this run did.
 fn describe_switch(switch: &Switch) -> Shown {
-    let id = switch.id.as_str();
+    let id = switch.title.as_str();
     let label = match (switch.loaded, switch.enabled) {
         (true, false) => t!("options-mods-restart-to-unload", id = id),
         (false, true) => t!("options-mods-restart-to-load", id = id),
-        _ => switch.id.clone(),
+        _ => switch.title.clone(),
     };
     let data = match switch.enabled {
         true => Data::Label(LABEL_ON),

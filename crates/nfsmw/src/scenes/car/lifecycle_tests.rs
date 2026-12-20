@@ -101,6 +101,7 @@ fn empty_model(name: &str) -> CarModel {
         textures: HashMap::new(),
         swaps: Default::default(),
         paint: None,
+        finishes: Default::default(),
         vinyl: None,
         window_tint_material: None,
         paintable: false,
@@ -148,6 +149,7 @@ fn painted(rgb: [u8; 3], vinyl: &std::sync::Arc<blackbox_tpk::Texture>, other: &
         textures: textures.into(),
         paint: Some(paint),
         paintable: true,
+        finishes: Default::default(),
         vinyl: Some(std::sync::Arc::clone(vinyl)),
         ..empty_model("CAR")
     }

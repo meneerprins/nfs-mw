@@ -61,6 +61,7 @@ impl Setting {
             Setting::SpeedTrailStyle => Data::Text(s.speed_trail_style.label()),
             Setting::ExhaustFlames => on_off(s.exhaust_flames),
             Setting::CustomFonts => on_off(s.custom_fonts.enabled),
+            Setting::BootToMenu => on_off(s.boot_to_menu),
             Setting::TurnSignals => on_off(s.turn_signals),
             Setting::RiderGear => on_off(s.rider_gear),
             Setting::CopHealthBars => on_off(s.cop_health_bars),
