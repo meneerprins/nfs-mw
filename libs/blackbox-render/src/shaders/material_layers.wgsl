@@ -2,6 +2,20 @@
 @group(2) @binding(9) var linear_environment: texture_cube<f32>;
 @group(2) @binding(12) var environment_dfg: texture_2d<f32>;
 
+// Open up darker red lens detail at night without lighting white reflectors or clear reverse glass.
+fn lens_weight(tex: vec3<f32>, red: f32, strength: f32, night: f32) -> f32 {
+    let day = strength * smoothstep(0.04, 0.30, tex.r - tex.g);
+    let lens = smoothstep(0.04, 0.30, tex.r - max(tex.g, tex.b)) * smoothstep(0.09, 0.59, red);
+    return mix(day, lens, night);
+}
+
+// A shielded strip above the printed face. Keep the ink dark and let brighter scene light win.
+fn panel_light(albedo: vec3<f32>, uv: vec2<f32>, night: f32) -> vec3<f32> {
+    let across = abs(fract(uv.x) * 2.0 - 1.0);
+    let falloff = mix(0.67, 0.43, smoothstep(0.0, 1.0, fract(uv.y))) * (1.0 - 0.12 * across * across);
+    return albedo * vec3<f32>(1.0, 0.96, 0.88) * (falloff * saturate(night));
+}
+
 fn layer_environment(direction: vec3<f32>, roughness: f32, sharp: vec3<f32>) -> vec3<f32> {
     if textureNumLevels(linear_environment) <= 1u { return paint_linear(sharp); }
     let level = roughness * f32(textureNumLevels(linear_environment) - 1u);
