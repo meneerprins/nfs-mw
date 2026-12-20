@@ -145,20 +145,60 @@ pub struct Lamp {
 pub struct SignalLamps {
     /// The residency's `visual_revision` the matches were built for; `None` before the first build.
     revision: Option<u64>,
-    /// Per approach, in the controller's order: the light that serves it, if any.
-    lamps: Vec<Option<Lamp>>,
+    /// Only actual three-lens heads are drawn. A controller can feed two heads.
+    lamps: Vec<(usize, Lamp)>,
+    served: usize,
     /// Traffic-light props that were placed at the last build.
     candidates: usize,
 }
 
 impl SignalLamps {
-    pub fn lamp(&self, approach: usize) -> Option<Lamp> {
-        self.lamps.get(approach).copied().flatten()
+    pub fn lights(&self) -> impl Iterator<Item = (usize, Lamp)> + '_ {
+        self.lamps.iter().copied()
     }
 
     fn matched(&self) -> usize {
-        self.lamps.iter().filter(|lamp| lamp.is_some()).count()
+        self.served
     }
+}
+
+// The arms and heads are separate placements. A bare arm can match an
+// approach, but its estimated attachment point must never draw a bulb.
+fn same_arm(head: SignalHead, other: SignalHead) -> bool {
+    let delta = head.position - other.position;
+    if head.forward.dot(other.forward) < 0.985 || delta.dot(other.forward).abs() > 0.65 {
+        return false;
+    }
+    let lateral = delta.dot(Vec3::Z.cross(other.forward));
+    if other.lens_pitch > 0.0 {
+        return delta.z.abs() < 0.35 && lateral.abs() < 4.25;
+    }
+    // The pole and arm use different attachment points. A cable's
+    // estimated midpoint carries no information about lane ownership.
+    if other.mast_arm {
+        return (-2.0..-0.25).contains(&lateral) && (-1.6..0.1).contains(&delta.z);
+    }
+    (-7.5..-1.0).contains(&lateral) && (1.5..3.0).contains(&delta.z)
+}
+
+fn physical_lamps(found: &[(SignalHead, Option<u32>)], served: &[Option<usize>]) -> Vec<(usize, Lamp)> {
+    let anchors: Vec<_> = served.iter().enumerate().filter_map(|(i, h)| Some((i, (*h)?))).collect();
+    let mut lamps = Vec::new();
+    for (index, &(head, prop)) in found.iter().enumerate() {
+        if head.lens_pitch <= 0.0 {
+            continue;
+        }
+        // Respect independent matches first, then share a nearby head's
+        // state, and only then fall back to a matched support.
+        let best = anchors
+            .iter()
+            .filter(|&&(_, j)| index == j || same_arm(head, found[j].0))
+            .min_by_key(|&&(_, j)| (index != j, found[j].0.lens_pitch <= 0.0));
+        let Some(&(approach, _)) = best else { continue };
+        let lamp = Lamp { position: head.position, forward: head.forward, prop, lens_pitch: head.lens_pitch };
+        lamps.push((approach, lamp));
+    }
+    lamps
 }
 
 /// The signal head of a placed object and its prop id, when it is a traffic light. The prop id is only given when
@@ -171,11 +211,7 @@ pub fn candidate(placed: &Placed) -> Option<(SignalHead, Option<u32>)> {
 impl TrafficWorld {
     /// An extended junction signal replaces the authored blink on this matched head only.
     pub fn controls_signal_head(&self, head: SignalHead) -> bool {
-        self.signal_lamps
-            .lamps
-            .iter()
-            .flatten()
-            .any(|lamp| lamp.position == head.position && lamp.forward == head.forward)
+        self.signal_lamps.lamps.iter().any(|(_, lamp)| lamp.position == head.position && lamp.forward == head.forward)
     }
 
     /// Matches the placed traffic lights to the signalled approaches, when the scenery changed since the last match
@@ -187,15 +223,9 @@ impl TrafficWorld {
         let found: Vec<(SignalHead, Option<u32>)> = candidates.collect();
         let heads: Vec<SignalHead> = found.iter().map(|(head, _)| *head).collect();
         let served = match_heads(self.signals.approaches(), &heads);
-        self.signal_lamps.lamps = served
-            .into_iter()
-            .map(|index| {
-                index.map(|i| {
-                    let (head, prop) = found[i];
-                    Lamp { position: head.position, forward: head.forward, prop, lens_pitch: head.lens_pitch }
-                })
-            })
-            .collect();
+        self.signal_lamps.lamps = physical_lamps(&found, &served);
+        self.signal_lamps.served =
+            self.signal_lamps.lamps.iter().map(|(i, _)| i).collect::<std::collections::BTreeSet<_>>().len();
         self.signal_lamps.candidates = found.len();
         self.signal_lamps.revision = Some(revision);
         log::debug!(
@@ -227,6 +257,24 @@ mod tests {
     use glam::Quat;
 
     use super::*;
+
+    #[test]
+    fn support_routes_to_real_heads_without_emitting_a_third_lamp() {
+        let pole = signal_head("XO_TrafficLightA", Mat4::IDENTITY).unwrap();
+        let head = |side| signal_head("XO_TrafficLightD", Mat4::from_translation(Vec3::new(0.0, side, 7.55))).unwrap();
+        let far = head(-6.2);
+        let opposite = SignalHead { forward: Vec3::NEG_X, ..far };
+        let found = [(pole, Some(1)), (head(-2.9), Some(2)), (far, Some(3)), (opposite, None)];
+        assert!(physical_lamps(&found[..1], &[Some(0)]).is_empty());
+        for matched in [0, 1] {
+            let lamps = physical_lamps(&found, &[None, Some(matched)]);
+            assert_eq!(lamps.len(), 2);
+            assert_eq!(lamps[0].0, 1);
+            assert_eq!(lamps[1].1.prop, Some(3));
+        }
+        let lamps = physical_lamps(&found, &[Some(0), Some(1), Some(2)]);
+        assert_eq!(lamps.iter().map(|x| x.0).collect::<Vec<_>>(), [1, 2]);
+    }
 
     #[test]
     fn only_the_stop_light_models_are_matched_by_name() {

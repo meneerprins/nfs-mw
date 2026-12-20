@@ -57,3 +57,24 @@ fade to a quarter strength at full night. Nearby lamps and headlamps still
 illuminate leaves independently. With car skylight enabled,
 upward-facing painted panels retain more of their indirect colour at night.
 Unlit surfaces, lamps and glass keep their previous night response.
+
+## City fixtures and traffic signals
+
+These are native enhancements. ARCHIE's [Sun Set](https://nfsmods.xyz/mod/6659)
+inspired the distinction between illuminated signs and light cast by nearby
+fixtures. Only the installed scenery supplies geometry and textures. The
+profiles and strengths here are independent artistic choices.
+
+Only a physical signal head may show a controlled lens. Aligned companion
+heads on one crossbar can share the approach state. A matched support can
+identify the assembly, but never emits a traffic color itself. Hide the
+glow on the rear of a housing. The overhead road light remains independent
+of the signal state. Traffic stopping behavior stays on its own switch.
+
+At night the local street lighting controls also cover pedestrian banner
+lanterns, clustered boxes and globe lights. Keep their support metal dark.
+Share one light per cluster, with a tighter range than a road lamp. Use
+the same distance, damage and budget checks as other street fixtures.
+Limit decorative lighting to recognized surfaces and use short pools for
+covered entrances, shelters and industrial fixtures. Validate the same
+views with lights off, in daylight, in rain and without replacement mods.

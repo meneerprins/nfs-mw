@@ -112,6 +112,7 @@ mod tests {
     #[test]
     fn rain_brightens_only_below_powered_night_lamps() {
         let lamps = [super::super::super::local_lights::StreetGlow {
+            style: Default::default(),
             at: Vec3::Z * 6.0,
             intensity: 1.0,
             x: Vec3::ZERO,

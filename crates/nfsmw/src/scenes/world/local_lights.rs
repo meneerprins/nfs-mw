@@ -15,6 +15,7 @@ use glam::Vec3;
 use std::collections::HashMap;
 
 mod catalog;
+pub(super) mod city;
 mod exhaust;
 mod fixtures;
 pub(super) mod lantern;
@@ -176,6 +177,9 @@ impl WorldScene {
             self.scan_fixtures(camera, &switches, selection::glow_distance(options.local_light_distance), candidates);
             if options.street_optics {
                 for fixture in candidates.iter_mut().filter(|c| c.street) {
+                    if fixture.glow.style != city::Style::Road {
+                        continue;
+                    }
                     let tint = street_tint(fixture.glow.x, fixture.glow.y);
                     // Broader pools overlap as the car passes between fixtures.
                     fixture.light.color = (Vec3::from_array(fixture.light.color) * tint * 1.16).to_array();
@@ -214,7 +218,10 @@ impl WorldScene {
                     continue;
                 }
                 if fixture.street {
-                    self.fixture_emission.insert(placed.key, switches.emission());
+                    self.fixture_emission.insert(placed.key, switches.emission() * fixture.style.emission());
+                }
+                if fixture.style == city::Style::Sign {
+                    continue;
                 }
                 let lods = placed.lods.iter().enumerate().filter(|(_, mesh)| mesh.is_some());
                 let all = lods.fold(0u8, |mask, (slot, _)| mask | 1 << slot);

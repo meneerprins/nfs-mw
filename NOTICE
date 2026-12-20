@@ -534,3 +534,7 @@ Sun shaft volume design reference: Bart Wronski, Volumetric Fog (SIGGRAPH 2014).
 Vehicle rain motion design reference: Tatarchuk and Isidoro, Artist-Directable Real-Time Rain Rendering.
 https://advances.realtimerendering.com/s2006/Tatarchuk-Rain.pdf
 Independent implementation.
+
+City lighting design reference: ARCHIE, Sun Set (https://nfsmods.xyz/mod/6659).
+Independent fixture and sign treatment using the player's installed scenery.
+No mod code, configuration or assets are included.
