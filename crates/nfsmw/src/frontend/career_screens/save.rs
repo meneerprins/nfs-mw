@@ -19,7 +19,7 @@ use super::{INITIALIZE_SCREEN, MC_MAIN_PREPARE, post_opening};
 use crate::career::{CareerHandle, Sources};
 use crate::frontend::confirm::{Alert, Confirm};
 use crate::frontend::ids::{self, SCRIPT_HIGHLIGHT, SCRIPT_UNHIGHLIGHT, screen};
-use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic, wheel_as_rows};
+use crate::frontend::logic::{Args, Command, Cx, Footer, ScreenLogic};
 use crate::i18n::{Args as TextArgs, t};
 use crate::ui::Text;
 
@@ -131,15 +131,8 @@ fn alias_candidate(number: u32) -> String {
     }
 }
 
-/// The first list index on the page that holds `selected`.
-pub fn page_start(selected: usize) -> usize {
-    selected / ROWS * ROWS
-}
-
-/// The names on the page that holds `selected`, at most [`ROWS`].
-pub fn page_rows(aliases: &[String], selected: usize) -> Vec<String> {
-    aliases.iter().skip(page_start(selected)).take(ROWS).cloned().collect()
-}
+#[path = "save_scroll.rs"]
+mod scroll;
 
 /// The selection one step `down` or up, kept inside `count` names.
 pub fn moved(selected: usize, count: usize, down: bool) -> usize {
@@ -270,12 +263,14 @@ pub struct AliasListLogic {
     args: Args,
     mode: ListMode,
     aliases: Vec<String>,
+    first: usize,
     selected: usize,
+    highlighted: Option<blackbox_feng::ObjectRef>,
 }
 
 impl AliasListLogic {
     fn new(args: Args, mode: ListMode) -> Self {
-        Self { args, mode, aliases: Vec::new(), selected: 0 }
+        Self { args, mode, aliases: Vec::new(), first: 0, selected: 0, highlighted: None }
     }
 
     /// Shows the title for the list's mode.
@@ -284,31 +279,36 @@ impl AliasListLogic {
         cx.label(title, title_label(self.mode));
     }
 
-    /// Shows the page that holds the selection, with the selection marked (the highlight script, as the jukebox
-    /// does for its rows).
-    fn show(&self, cx: &mut Cx) {
-        let start = page_start(self.selected);
-        let rows = page_rows(&self.aliases, self.selected);
+    /// The authored row script also moves the selector brackets.
+    fn show(&mut self, cx: &mut Cx) {
+        self.show_scrollbar(cx);
+        self.highlighted = None;
         for index in 0..ROWS {
-            let selected = start + index == self.selected;
-            let text = rows.get(index).cloned().unwrap_or_default();
+            let alias = self.aliases.get(self.first + index);
+            let selected = alias.is_some() && self.first + index == self.selected;
             let Some(row) = cx.named(&format!("option_name_{}", index + 1)) else { continue };
-            cx.rt.set_text(row, text);
-            let script = match selected && index < rows.len() {
+            cx.rt.set_text_str(row, alias.map_or("", String::as_str));
+            let script = match selected {
                 true => SCRIPT_HIGHLIGHT,
                 false => SCRIPT_UNHIGHLIGHT,
             };
-            cx.rt.run_script(row, script);
-            if selected && index < rows.len() && cx.rt.buttons(cx.package).contains(&row) {
+            if cx.rt.script_of(row) != Some(script) {
+                cx.rt.run_script(row, script);
+            }
+            if !selected {
+                continue;
+            }
+            self.highlighted = Some(row);
+            if cx.rt.buttons(cx.package).contains(&row) {
                 cx.rt.focus_button(row);
             }
         }
     }
 
-    /// Resolve a visible page slot before changing selection; aliases on later pages keep their logical index.
+    /// Hit testing and drawing share the same first visible alias.
     fn row_at(&self, cx: &Cx, point: glam::Vec2) -> Option<usize> {
         use crate::frontend::logic::anchor_offset;
-        let start = page_start(self.selected);
+        let start = self.first;
         let tree = cx.rt.tree(cx.package);
         let mut best = None;
         for slot in 0..ROWS.min(self.aliases.len().saturating_sub(start)) {
@@ -372,6 +372,8 @@ impl ScreenLogic for AliasListLogic {
 
     fn start(&mut self, cx: &mut Cx) {
         self.aliases = list_aliases();
+        self.first = 0;
+        self.selected = 0;
         if self.aliases.is_empty() {
             cx.send(Command::Alert(Alert::new(Text::key("career-no-saves"))));
         }
@@ -392,6 +394,9 @@ impl ScreenLogic for AliasListLogic {
     }
 
     fn click(&mut self, cx: &mut Cx, point: glam::Vec2) -> bool {
+        if self.click_scrollbar(cx, point) {
+            return true;
+        }
         let Some(index) = self.row_at(cx, point) else {
             return true;
         };
@@ -411,19 +416,22 @@ impl ScreenLogic for AliasListLogic {
     }
 
     fn scroll(&mut self, cx: &mut Cx, steps: i32) {
-        wheel_as_rows(self, cx, steps);
+        self.scroll_by(cx, (steps as isize).saturating_neg());
+    }
+
+    fn tick(&mut self, cx: &mut Cx, _dt: f32) {
+        // The highlight pulses almost to transparent. Keep its colour and cursor animation.
+        if let Some(row) = self.highlighted
+            && cx.rt.script_of(row) == Some(SCRIPT_HIGHLIGHT)
+            && cx.rt.alpha(row).is_some_and(|alpha| alpha < 210)
+        {
+            cx.rt.set_alpha(row, 210);
+        }
     }
 
     fn message(&mut self, cx: &mut Cx, message: u32) {
         match message {
-            PAD_UP => {
-                self.selected = moved(self.selected, self.aliases.len(), false);
-                self.show(cx);
-            }
-            PAD_DOWN => {
-                self.selected = moved(self.selected, self.aliases.len(), true);
-                self.show(cx);
-            }
+            PAD_UP | PAD_DOWN if self.step(message == PAD_DOWN) => self.show(cx),
             PAD_BACK => cx.send(Command::Pop),
             _ => {}
         }
