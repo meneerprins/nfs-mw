@@ -19,6 +19,8 @@ struct Decal {
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
+    #[serde(default, skip_serializing_if = "nfsmw_data::car::finishes::Finishes::is_default")]
+    finishes: nfsmw_data::car::finishes::Finishes,
     version: u32,
     car: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,6 +56,7 @@ pub(crate) fn encode(selection: &Selection) -> Result<String> {
     selection.exhaust.validate()?;
     selection.tuning.validate()?;
     let stored = Stored {
+        finishes: selection.parts.finishes,
         version: 1,
         rim_color: selection.parts.rim_color,
         vinyl_color1: selection.parts.vinyl_colors[0],
@@ -131,6 +134,7 @@ pub(crate) fn decode(text: &str, model: &Model) -> Result<Selection> {
         *slot = Some(part.hash);
     }
     parts.slots = known_slots(&stored.car, stored.slots);
+    parts.finishes = stored.finishes;
     parts.rim_color = stored.rim_color;
     parts.vinyl_colors = [stored.vinyl_color1, stored.vinyl_color2, stored.vinyl_color3];
     parts.vinyl_color_parts = stored.vinyl_color_parts;

@@ -112,6 +112,10 @@ pub struct GlossyMaterial {
     pub ambient_floor: f32,
     /// The alpha channel of an opaque base texture selects a smoother coat.
     pub coat_mask: bool,
+    /// Optional secondary surface over the base, covered by the skin alpha.
+    pub overlay: Option<GlossySurface>,
+    /// Filter oriented flake glints below the clear layer.
+    pub directional_flakes: bool,
     /// Exposed paint may acquire a water film when the scene is wet.
     pub wettable: bool,
     /// Optional Custom-only surface response. None preserves the legacy equations.
@@ -139,6 +143,8 @@ impl Default for GlossyMaterial {
             background_actor: false,
             ambient_floor: 0.0,
             coat_mask: false,
+            overlay: None,
+            directional_flakes: false,
             wettable: false,
             surface: None,
             diffuse_min: [1.0; 4],

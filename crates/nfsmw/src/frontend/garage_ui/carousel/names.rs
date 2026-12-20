@@ -18,6 +18,10 @@ pub(super) fn refresh(cx: &mut Cx, page: Page, item: &Item, model: &Model) {
         None if component_slot(item.next, model) => item.label.clone(),
         None => category(page, item.next, model).unwrap_or_else(|| item.label.clone()),
     };
+    if matches!(page, Page::Vinyls { .. }) && crate::modding::finish_lab() {
+        let finish = model.draft.parts.finishes.vinyl.map_or("Auto", |f| f.label());
+        cx.text_object(0x7800_8599, finish);
+    }
     for hash in [ids::ICON_TITLE, ids::ICON_TITLE_SHADOW] {
         cx.text_object(hash, &label);
     }

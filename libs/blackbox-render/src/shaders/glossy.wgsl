@@ -62,6 +62,7 @@ struct Material {
     // x = background actor; authored diffuse response, no local reflection correction
     // y = hemispheric ambient floor (converted mod cars), see `hemisphere_floor`
     lighting: vec4<f32>,
+    overlay: vec4<f32>, // roughness, coat, directional flakes flag, surface kind
 };
 
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -163,10 +164,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(in.world, 1.0)) < 0.0 { discard; }
     var tex = textureSample(diffuse, diffuse_sampler, in.uv);
     var film = 0.0;
-    if material.lighting.z > 0.5 {
-        film = tex.a;
-        tex.a = 1.0;
-    }
+    if material.lighting.z > 0.5 { film = tex.a; tex.a = 1.0; }
     if material.specular_min.w > 0.5 { return original_pixel(in, tex); }
     let n = normalize(in.normal);
     let v = normalize(globals.camera_pos.xyz - in.world);
@@ -204,18 +202,19 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     let direct = saturate(dot(n, rig.to_light[0].xyz) + 0.1) * rig.color[0].xyz * visibility;
     let light = direct + indirect * ao;
 
-    let diff = material.diffuse_min + material.diffuse_range * f;
+    let diff = covered_diffuse(material.diffuse_min + material.diffuse_range * f, film);
     let spec = material.specular_min.xyz + material.specular_range.xyz * pow(f, material.params.x);
-    let emissive = material.surface.w > 11.5;
-    let finish_on = material.surface.w > 0.5 && shadow_data.environment.w > 0.5 && !emissive;
-    let layered = finish_on && material.surface.w > 1.5 && !emissive;
+    let surface = covered_surface(film);
+    let emissive = surface.w > 11.5;
+    let finish_on = surface.w > 0.5 && shadow_data.environment.w > 0.5 && !emissive;
+    let layered = finish_on && surface.w > 1.5 && !emissive;
     var diffuse_rgb = occlusion * light * diff.rgb * tex.rgb;
     if finish_on && material.lighting.x < 0.5 {
         diffuse_rgb = surface_diffuse(occlusion * direct * diff.rgb * tex.rgb,
             indirect * ao, diff.rgb * tex.rgb, occlusion);
     }
     var env_power = material.params.w;
-    if material.surface.w > 0.5 && !finish_on { env_power *= material.surface.z; }
+    if surface.w > 0.5 && !finish_on { env_power *= surface.z; }
     let env_strength = material.params.y + material.params.z * pow(f, env_power);
 
     // Sun highlight: the sun mirrored about the normal, against the view direction. Only for
@@ -232,12 +231,12 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     let painted = finish_on && material.lighting.w > 0.5;
     let water = select(0.0, globals.water.x * smoothstep(-0.55, 0.82, n.z), painted);
     let variance = min(0.05, 0.25 * (dot(dpdx(n), dpdx(n)) + dot(dpdy(n), dpdy(n))));
-    let coat_width = sqrt(0.12 * 0.12 + variance);
-    let sharp_coat = painted && shadow_data.options.w > 0.5 && material.surface.y > 0.0 && layered;
-    let probe_width = select(material.surface.x, coat_width, sharp_coat);
+    let coat_width = coat_spread(surface, variance);
+    let sharp_coat = painted && shadow_data.options.w > 0.5 && surface.y > 0.0 && layered;
+    let probe_width = select(surface.x, coat_width, sharp_coat);
     var probe_ray = reflected;
     if finish_on && material.lighting.x < 0.5 { probe_ray = probe_direction(in.world, reflected, probe_width); }
-    set_env_scale(material.surface.w, finish_on);
+    set_env_scale(surface.w, finish_on);
     let sharp_env = env_lights(env_scale * sharp_environment(in.world, n, reflected, textureSampleLevel(env_map, env_sampler, probe_ray, 0.0).rgb));
     var env = sharp_env;
     var sun_specular = glint * spec;
@@ -245,7 +244,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     var reflection_intensity = 1.0;
     var reflection_gain = env_strength * 0.5;
     if finish_on && !layered {
-        let roughness = material.surface.x;
+        let roughness = surface.x;
         env = surface_environment(probe_ray, roughness, sharp_env);
         // Unfiltered screen rays cannot describe a broad reflection lobe.
         if roughness < 0.5 {
@@ -253,8 +252,8 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
             env = mix(env, screen_env, 1.0 - smoothstep(0.15, 0.5, roughness));
         }
         sun_specular = visibility * rig.color[0].xyz * surface_highlight(n, v, sun, roughness, spec);
-        coat_scale = material.surface.y;
-        reflection_intensity = material.surface.z;
+        coat_scale = surface.y;
+        reflection_intensity = surface.z;
         // Rough dielectric paint still reflects light when the old authored ramp is zero.
         let grazing = max(1.0 - roughness, 0.04);
         // Rough finishes spread the grazing sheen farther around curved panels.
@@ -272,34 +271,34 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     out.rgb = diffuse_rgb
         + sun_specular * diff.a * occlusion
         + env * (occlusion * reflection_gain * diff.a * reflection_intensity);
-    let rough_paint = finish_on && !layered && material.surface.x >= 0.45;
+    let rough_paint = finish_on && !layered && surface.x >= 0.45;
     var surface_alpha = diff.a;
     if layered {
-        let layer_albedo = select(diff.rgb * tex.rgb, tex.rgb, material.surface.w > 10.5);
+        let layer_albedo = select(diff.rgb * tex.rgb, tex.rgb, surface.w > 10.5);
         var layer_normal = n;
         var layer_ray = probe_ray;
         var layer_sharp = sharp_env;
-        if u32(material.surface.w + 0.1) == 6u && globals.water.x > 0.001 {
+        if u32(surface.w + 0.1) == 6u && globals.water.x > 0.001 {
             let beads = beaded_surface(n, in.world, in.local_position, globals.water.x, in.runoff);
             if beads.w > 0.0 {
                 layer_normal = beads.xyz;
-                layer_ray = probe_direction(in.world, reflect(-v, layer_normal), material.surface.x);
+                layer_ray = probe_direction(in.world, reflect(-v, layer_normal), surface.x);
                 layer_sharp = env_scale * textureSampleLevel(env_map, env_sampler, layer_ray, 0.0).rgb;
             }
         }
         let color = layered_material(layer_normal, saturate(dot(n,v)), v, sun, diffuse_rgb, layer_albedo, diff.a,
-            visibility, occlusion, specular_ao, in.local_position, layer_sharp, in.world, layer_ray, coat_width);
+            visibility, occlusion, specular_ao, in.local_position, layer_sharp, in.world, layer_ray, coat_width, surface);
         out.rgb = color.rgb;
         surface_alpha = color.a;
     }
     if rough_paint {
-        let matte_env = layer_environment(probe_ray, material.surface.x, sharp_env);
+        let matte_env = layer_environment(probe_ray, surface.x, sharp_env);
         out.rgb = rough_paint_color(diffuse_rgb, matte_env, sun_specular,
             reflection_gain, reflection_intensity, occlusion, diff.a);
         if shadow_data.options.w > 0.5 && coat_scale > 0.0 {
             // The film retains its printed colour and gets a tighter dielectric reflection.
             coat_scale = mix(coat_scale, 0.82, film);
-            let coat_roughness = mix(max(material.surface.x * 0.85, 0.35), 0.23, film);
+            let coat_roughness = mix(max(surface.x * 0.85, 0.35), 0.23, film);
             let coat_env = layer_environment(probe_ray, coat_roughness, sharp_env);
             let fresnel = 0.04 + (1.0 - coat_roughness - 0.04) * pow(1.0 - f, 5.0);
             let coat_sun = visibility * rig.color[0].xyz * surface_highlight(n, v, sun, coat_roughness, vec3<f32>(0.0));
@@ -369,7 +368,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     }
     if globals.fog_range.w < 0.5 {
         // Glossy finishes also mirror the lamps themselves, near sharply on a clear coat, each lamp at its own size.
-        let roughness = select(0.3, material.surface.x, finish_on);
+        let roughness = select(0.3, surface.x, finish_on);
         let gloss = 1.0 - smoothstep(0.15, 0.55, roughness);
         let lobe = select(mix(48.0, 384.0, gloss), 1.0/(1.0/mix(48.0, 1600.0, gloss*gloss) + variance), finish_on);
         let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,n,select(0.0, lobe, gloss > 0.0 && !emissive),0.0,select(0.0, shadow_data.car_night.w, finish_on),vec2(0.0));

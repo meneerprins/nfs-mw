@@ -149,3 +149,15 @@ fn sparse_native_color_identities_roundtrip_one_channel_without_toml_nulls() {
     let bad = encoded.replace("hash = 702", "hash = 999");
     assert!(decode(&bad, &model).is_err(), "a native palette identity must belong to its channel");
 }
+
+#[test]
+fn finish_lab_persists_both_finishes_and_loads_old_records() {
+    use nfsmw_data::car::finishes::Finish;
+    let (model, mut selection) = fixture();
+    let old = encode(&selection).unwrap();
+    assert!(!old.contains("finishes"));
+    assert_eq!(decode(&old, &model).unwrap(), selection);
+    selection.parts.finishes.body = Some(Finish::Satin);
+    selection.parts.finishes.vinyl = Some(Finish::Chrome);
+    assert_eq!(decode(&encode(&selection).unwrap(), &model).unwrap(), selection);
+}

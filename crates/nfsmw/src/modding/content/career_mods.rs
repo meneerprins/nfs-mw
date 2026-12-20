@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 pub(crate) struct Options {
     pub rematches: bool,
     pub expanded_garage: bool,
+    pub finish_lab: bool,
 }
 static OPTIONS: OnceLock<Options> = OnceLock::new();
 
@@ -18,6 +19,8 @@ impl Options {
         let on = |key: &str| table.get("career").and_then(|v| v.get(key)).and_then(toml::Value::as_bool) == Some(true);
         self.rematches |= on("blacklist_rematches");
         self.expanded_garage |= on("expanded_garage");
+        self.finish_lab |=
+            table.get("garage").and_then(|v| v.get("finish_lab")).and_then(toml::Value::as_bool) == Some(true);
     }
 }
 pub(super) fn register(mods: &[ModDir]) {
@@ -27,7 +30,7 @@ pub(super) fn register(mods: &[ModDir]) {
             options.include(&table);
         }
     }
-    log::info!("career mods: rematches={}, expanded garage={}", options.rematches, options.expanded_garage);
+    log::info!("career mods: {options:?}");
     let _ = OPTIONS.set(options);
 }
 
@@ -46,4 +49,14 @@ fn independent_mods_can_combine_without_overriding_each_other() {
     assert!(options.rematches && !options.expanded_garage);
     options.include(&toml::from_str("[career]\nexpanded_garage=true\nblacklist_rematches=false").unwrap());
     assert!(options.rematches && options.expanded_garage);
+}
+
+#[test]
+fn garage_finishes_require_an_explicit_opt_in() {
+    let mut options = Options::default();
+    options.include(&toml::from_str("[garage]\nfinish_lab='true'").unwrap());
+    assert!(!options.finish_lab);
+    options.include(&toml::from_str("[garage]\nfinish_lab=true").unwrap());
+    options.include(&toml::from_str("[garage]\nfinish_lab=false").unwrap());
+    assert!(options.finish_lab && !options.rematches && !options.expanded_garage);
 }

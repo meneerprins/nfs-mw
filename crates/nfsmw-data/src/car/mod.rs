@@ -17,6 +17,7 @@ mod folders;
 pub mod lights;
 mod lods;
 pub use lods::{DrivingLods, LodAssembly};
+pub mod finishes;
 pub mod mods;
 mod paint;
 mod parts;
@@ -57,6 +58,7 @@ use crate::read_unwrapped;
 
 /// A car ready to draw: solids placed in car space (+x forward, +y left, +z up).
 pub struct CarModel {
+    pub finishes: finishes::Finishes,
     pub driving_lods: DrivingLods,
     pub flare_profiles: lights::FlareProfiles,
     /// Car folder.
@@ -300,6 +302,7 @@ fn load_with(
         textures,
         swaps,
         paint,
+        finishes: customization.finishes,
         vinyl: None,
         window_tint_material,
         paintable: car_type.skinnable,
@@ -389,6 +392,7 @@ fn unassembled(dir: &GameDir, car: &str, solids: Vec<Solid>, options: &LoadOptio
         textures,
         swaps,
         paint: None,
+        finishes: Default::default(),
         vinyl: None,
         window_tint_material: None,
         paintable: false,
