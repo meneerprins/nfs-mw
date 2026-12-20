@@ -71,6 +71,14 @@ pub struct Panel {
     pub cash: u32,
 }
 
+impl Panel {
+    pub(super) fn allow_rematch(&mut self, allowed: bool) {
+        if allowed && self.defeated {
+            self.button = Button::On;
+        }
+    }
+}
+
 /// The panel of `row` while the career is at `current`: a rival above the career's bin is beaten, and so is every
 /// rival once the career is complete.
 pub fn panel(row: &RivalRow, current: u8, flags: Flags, bounty: u64, cash: u32) -> Panel {
@@ -155,4 +163,23 @@ pub fn entries(button: Button) -> Vec<(Entry, bool)> {
         list.push((Entry::Challenge, button == Button::On));
     }
     list
+}
+
+/// The panel of rival `bin` from the career, or `None` without one.
+pub(super) fn read(bin: u8) -> Option<Panel> {
+    let rows = super::career_rows();
+    let row = rows.iter().find(|row| row.bin == bin)?;
+    super::CareerHandle::shared().with(|career| {
+        let mut view = panel(
+            row,
+            career.blacklist.current_bin(),
+            career.settings.flags,
+            career.stable.total_bounty(),
+            career.settings.cash,
+        );
+        let replay = crate::modding::content::career_mods::active().rematches
+            && career.blacklist.bin(bin).is_some_and(|b| !b.def.rival_events.is_empty());
+        view.allow_rematch(replay && row.button_active);
+        view
+    })
 }

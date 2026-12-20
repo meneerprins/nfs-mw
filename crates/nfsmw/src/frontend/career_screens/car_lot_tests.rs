@@ -312,3 +312,15 @@ fn installed_popup_never_focuses_an_unused_answer() {
         assert_eq!(h.commands.iter().filter(|cmd| matches!(cmd, Command::Resume)).count(), usize::from(!notice));
     }
 }
+
+#[test]
+fn expanded_mod_allows_25_and_disabling_it_keeps_existing_records() {
+    let car = lot("cobaltss", 0xD0, 26_000);
+    let state = settings(100_000);
+    let stable = owned_garage(24);
+    assert_eq!(buy_refusal(&state, &stable, &car, &garage_limits(1, true)), None);
+    assert!(buy_refusal(&state, &stable, &car, &garage_limits(1, false)).is_some());
+    assert_eq!(carlot::owned_count(&stable), 24);
+    assert!(buy_refusal(&state, &owned_garage(25), &car, &garage_limits(1, true)).is_some());
+    assert_eq!(garage_limits(2, false), Limits::COOP);
+}

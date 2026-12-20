@@ -34,7 +34,7 @@ fn a_setting_that_is_not_a_mods_row_has_no_mod_view() {
 }
 
 fn switch(id: &str, loaded: bool, enabled: bool) -> Switch {
-    Switch { id: id.into(), loaded, enabled }
+    Switch { id: id.into(), title: id.into(), loaded, enabled }
 }
 
 #[test]
@@ -115,4 +115,12 @@ fn options_that_name_no_section_have_no_title_to_show() {
 #[test]
 fn without_mods_the_video_page_gets_no_grading_rows() {
     assert!(video_rows(None).is_empty(), "the page is as it was without mods");
+}
+
+#[test]
+fn readable_mod_title_keeps_the_restart_hint() {
+    let mut row = switch("pack.name", true, false);
+    row.title = "Readable title".into();
+    assert_eq!(describe_switch(&row).label, "Readable title (restart to unload)");
+    assert_eq!(row.id, "pack.name");
 }

@@ -78,3 +78,29 @@ Developer runs (`--mod-dev`) reload a mod at a frame boundary; the manager does 
   can be turned on, but the next start refuses it again until the reason is fixed. The page does not say why. Showing
   the refusal reason needs a row of its own.
 - A switch cannot be applied in the running game. A hot switch would need the unload path that a normal run avoids.
+
+## Display names and optional career content
+
+The Mods page accepts a short title in the existing mod table, including on disabled rows.
+Without a title it uses the name and then the ID. Policy lists still contain IDs.
+The two career switches are independent. Put each in its own content mod to switch
+them separately after restart. See [career extensions](career-extensions.md).
+
+```toml
+[mod]
+id = "example.rematch"
+name = "Career rematch extension"
+title = "Blacklist Rematches"
+version = "1.0.0"
+
+[api]
+blackbox_modding = "0.1"
+
+[games]
+supported = ["nfsmw"]
+
+[career]
+blacklist_rematches = true
+```
+
+A garage extension uses `expanded_garage = true` in its career table.

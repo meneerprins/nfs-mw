@@ -36,6 +36,11 @@ fn a_challenge_starts_the_first_boss_race_of_its_bin() {
     bl.race_finished("15.8.2", true, &mut flags);
     assert_eq!(first_boss_race(&bl, 14, flags), None);
     assert_eq!(first_boss_race(&bl, 15, flags).as_deref(), Some("15.8.1"), "replay");
+    let rank = bl.current_bin();
+    for race in ["15.8.1", "15.8.2"] {
+        assert!(bl.race_finished(race, true, &mut flags).is_empty(), "no repeat rival rewards");
+    }
+    assert_eq!(bl.current_bin(), rank);
 }
 
 #[test]

@@ -268,13 +268,19 @@ impl ChallengeLogic {
     fn fill(&self, cx: &mut Cx) {
         let Some(row) = self.selected_row() else { return };
         media::bind(cx, row.bin);
-        legs::bind(cx, row.bin);
+        let replay = self.overview
+            && !self.args.sequence
+            && crate::modding::content::career_mods::active().rematches
+            && CareerHandle::shared()
+                .with(|c| row.bin > c.blacklist.current_bin() || c.settings.flags.contains(Flags::CAREER_COMPLETE))
+                .unwrap_or(false);
+        legs::bind(cx, row.bin, replay);
         if let Some(title) = rank_title(row.bin) {
             cx.text_group(CHALLENGE_TITLE, &title);
         }
         cx.label_group(CHALLENGE_NAME, label_hash(&rival_key(row.bin, "NAME")));
         cx.text_group(CHALLENGE_BOUNTY, &grouped(i64::from(row.bounty_needed)));
-        cx.hide(CHALLENGE_DEFEATED, row.state != RivalState::Beaten);
+        cx.hide(CHALLENGE_DEFEATED, row.state != RivalState::Beaten || replay);
         if let Some(text) = cx.guid(CHALLENGE_TEXT) {
             let alpha = if row.button_active && !self.args.sequence { 255 } else { disabled::TEXT_ALPHA };
             cx.rt.set_alpha(text, alpha);

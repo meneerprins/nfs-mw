@@ -13,10 +13,35 @@ use std::path::PathBuf;
 use super::policy;
 use crate::settings::mods::{ALLOWLIST_KEY, DISABLED_KEY, ModsMode, ModsSettings, write_list};
 
+/// Read only the already discovered manifest, including for a switched-off mod.
+pub(super) fn metadata(dir: &std::path::Path, id: &str) -> Option<toml::Value> {
+    let file = dir.join(blackbox_modding::host::MANIFEST_FILE);
+    if file.metadata().ok()?.len() > 1024 * 1024 {
+        return None;
+    }
+    let text = std::fs::read_to_string(file).ok()?;
+    let table = toml::from_str::<toml::Value>(text.trim_start_matches('\u{feff}')).ok()?;
+    (table.get("mod")?.get("id")?.as_str()? == id).then_some(table)
+}
+
+fn title(table: &toml::Value, id: &str) -> String {
+    for field in ["title", "name"] {
+        if let Some(name) = table.get("mod").and_then(|t| t.get(field)).and_then(toml::Value::as_str).map(str::trim)
+            && !name.is_empty()
+            && name != id
+            && !name.chars().any(char::is_control)
+        {
+            return name.to_owned();
+        }
+    }
+    id.to_owned()
+}
+
 /// One mod the manager lists: its id, whether it is loaded in this run, and whether the next start will load it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub id: String,
+    pub title: String,
     pub loaded: bool,
     pub enabled: bool,
 }
@@ -30,6 +55,7 @@ pub struct ModManager {
     settings: RefCell<ModsSettings>,
     /// The mods of this run: `(id, loaded)`, loaded ones first, then the refused ones that have an id.
     ids: Vec<(String, bool)>,
+    titles: std::collections::BTreeMap<String, String>,
 }
 
 impl ModManager {
@@ -41,7 +67,16 @@ impl ModManager {
                 ids.push((id.clone(), false));
             }
         }
-        Self { path, settings: RefCell::new(settings), ids }
+        Self { path, settings: RefCell::new(settings), ids, titles: Default::default() }
+    }
+
+    pub(super) fn set_title(&mut self, id: &str, dir: &std::path::Path) {
+        if self.titles.contains_key(id) {
+            return;
+        }
+        if let Some(table) = metadata(dir, id) {
+            self.titles.insert(id.to_owned(), title(&table, id));
+        }
     }
 
     /// The listed mods, in the order they were loaded, then the refused ones.
@@ -50,7 +85,12 @@ impl ModManager {
         let policy = policy::policy(&settings);
         self.ids
             .iter()
-            .map(|(id, loaded)| Row { id: id.clone(), loaded: *loaded, enabled: policy.allows(id) })
+            .map(|(id, loaded)| Row {
+                id: id.clone(),
+                title: self.titles.get(id).unwrap_or(id).clone(),
+                loaded: *loaded,
+                enabled: policy.allows(id),
+            })
             .collect()
     }
 
@@ -192,5 +232,14 @@ mod tests {
         let row = &manager.rows()[0];
         assert!(!row.enabled && row.loaded, "the run still has the mod loaded");
         let _ = std::fs::remove_dir_all(scratch);
+    }
+}
+
+#[test]
+fn title_prefers_short_caption_and_falls_back_to_name_or_id() {
+    for (fields, expected) in
+        [("title='Short'\nname='Long name'", "Short"), ("name='Readable'", "Readable"), ("title='  '", "test.id")]
+    {
+        assert_eq!(title(&toml::from_str(&format!("[mod]\n{fields}")).unwrap(), "test.id"), expected);
     }
 }

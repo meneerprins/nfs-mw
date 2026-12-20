@@ -7,6 +7,7 @@
 
 mod bike_camera;
 mod bike_dash;
+pub(crate) mod career_mods;
 mod cars;
 mod components;
 mod engine_layers;
@@ -56,6 +57,7 @@ pub fn plan(loaded: &[String], candidates: &[Candidate]) -> Vec<ModDir> {
 /// Read the declarations of `mods` and seal them: the mod cars into the car tables, the music sources into the custom
 /// music library. `dir` is the install with the mods' layers in place, which says which car files a mod supplies.
 pub fn register(dir: &GameDir, mods: &[ModDir]) {
+    career_mods::register(mods);
     manufacturers::register(mods);
     cars::register(dir, mods);
     music::register(mods);
