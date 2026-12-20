@@ -38,6 +38,28 @@ pub(super) struct Optics {
     pub traffic_tails: bool,
 }
 
+/// Keep the installed hue and flash phase. White strobes share the bar with several
+/// coloured emitters, so give them less coverage when the low beams are on.
+pub(super) fn night_flare(kind: Kind, level: f32, radius: &mut f32, color: &mut [u8; 4]) {
+    let blend = level.clamp(0.0, 1.0);
+    match kind {
+        Kind::SirenWhite => {
+            *radius *= 1.0 - 0.30 * blend;
+            color[3] = (f32::from(color[3]) * (1.0 - 0.35 * blend)).round() as u8;
+        }
+        Kind::Siren(_) | Kind::SirenBright(_) => {
+            for c in &mut color[..3] {
+                *c = (f32::from(*c) * (1.0 + 0.52 * blend)).round() as u8;
+            }
+        }
+        Kind::Tail => {
+            *radius *= 1.0 - 0.14 * blend;
+            color[1] = (f32::from(color[1]) * (1.0 - 0.42 * blend)).round() as u8;
+        }
+        _ => {}
+    }
+}
+
 pub(super) fn draw<'a>(
     texture: TextureHandle,
     samples: impl Iterator<Item = (&'a Lamp, f32)> + Clone,
@@ -74,13 +96,13 @@ pub(super) fn draw<'a>(
             if traffic_tails && lamp.kind == Kind::Tail {
                 let outward = world.transform_vector3(lamp.direction).normalize_or_zero();
                 let center = center + outward * 0.075;
-                let x = right * (depth / focal * 1.6).clamp(0.18, 0.27);
-                let y = up * (depth / focal).clamp(0.083, 0.16);
-                let alpha = (245.0 * intensity.sqrt() * facing * fade).clamp(0.0, 255.0) as u8;
+                let x = right * (depth / focal * 2.2).clamp(0.185, 0.29);
+                let y = up * (depth / focal * 1.55).clamp(0.098, 0.18);
+                let alpha = (255.0 * intensity.powf(0.34) * facing * fade).clamp(0.0, 255.0) as u8;
                 EffectLayer::particle_quad(
                     &mut vertices,
                     [center - x + y, center + x + y, center + x - y, center - x - y],
-                    [255, 32, 14, alpha],
+                    [255, 29, 18, alpha],
                     [0.0; 2],
                 );
             }
@@ -108,7 +130,9 @@ pub(super) fn draw<'a>(
                     );
                 };
                 if lamp.kind == Kind::Tail {
-                    flare(right * halo * 0.68, up * halo * 0.55, [1.0, 0.016, 0.003], 0.22 * gain.sqrt());
+                    let energy = gain.sqrt();
+                    flare(right * halo * 0.67, up * halo * 0.45, [1.0, 0.008, 0.004], 0.24 * energy);
+                    flare(right * halo * 0.44, up * halo * 0.12, [1.0, 0.027, 0.008], 0.32 * energy);
                 }
                 if lamp.kind == Kind::Head {
                     flare(right * halo, up * halo, tint, gain * 0.16);
@@ -123,9 +147,9 @@ pub(super) fn draw<'a>(
                 }
             }
             if !matches!(lamp.kind, Kind::Head | Kind::Daytime) {
-                let x = right * core * 2.4;
-                let y = up * core * 2.4;
-                let color = [255, 28, 12, (30.0 * gain).round() as u8];
+                let x = right * core * 2.7;
+                let y = up * core * 1.55;
+                let color = [255, 51, 24, (114.0 * gain).round() as u8];
                 EffectLayer::particle_quad(
                     &mut vertices,
                     [center - x + y, center + x + y, center + x - y, center - x - y],
@@ -156,6 +180,25 @@ pub(super) fn draw<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn night_flashes_keep_their_channels_and_leave_headlights_alone() {
+        let adjusted = |kind, level, mut color| {
+            let mut radius = 1.0;
+            night_flare(kind, level, &mut radius, &mut color);
+            (radius, color)
+        };
+        let red = [128, 0, 0, 200];
+        let blue = [0, 0, 128, 200];
+        assert_eq!(adjusted(Kind::Siren(true), 1.0, red).1, [195, 0, 0, 200]);
+        assert_eq!(adjusted(Kind::Siren(false), 1.0, blue).1, [0, 0, 195, 200]);
+        assert_eq!(adjusted(Kind::Siren(false), 0.0, blue), (1.0, blue));
+        assert_eq!(adjusted(Kind::SirenBright(true), 1.0, [0; 4]).1, [0; 4]);
+        let white = [128; 4];
+        let (radius, flash) = adjusted(Kind::SirenWhite, 1.0, white);
+        assert!(radius < 1.0 && flash[3] < white[3]);
+        assert_eq!(adjusted(Kind::Head, 1.0, white), (1.0, white));
+    }
 
     #[test]
     fn glow_texture_has_a_soft_transparent_edge() {

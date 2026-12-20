@@ -122,6 +122,44 @@ fn counts(backend: &NullBackend) -> (usize, usize, usize) {
 }
 
 #[test]
+#[ignore = "requires installed car art"]
+fn rear_lamp_materials_keep_running_and_stop_variants_distinct() {
+    use blackbox_gfx::SurfaceKind::{EmissiveRed, LitPanel, RunningRed};
+    for traffic in [false, true] {
+        let mut backend = NullBackend::new(crate::settings::test_caps::native())
+            .with_mesh_tracking()
+            .with_glossy_tracking()
+            .with_normal_tracking();
+        let upload = match traffic {
+            true => CarRig::upload_traffic,
+            false => CarRig::upload,
+        };
+        let rig = upload(&mut backend, keys::next_car(), model(), CarShading::GlossyLamps, Vec3::Z);
+        for (lamps, expected) in [
+            ([false, false], None),
+            ([true, false], Some(RunningRed)),
+            ([false, true], Some(EmissiveRed)),
+            ([true, true], Some(EmissiveRed)),
+        ] {
+            let instances = draw(&rig, 7, 0, 0, lamps);
+            let surfaces: Vec<_> = instances
+                .iter()
+                .flat_map(|i| &backend.mesh_draws[&i.mesh])
+                .filter_map(|group| {
+                    let Shading::Glossy(handle) = group.shading else { return None };
+                    backend.glossy_materials[&handle].surface.map(|s| s.kind)
+                })
+                .collect();
+            assert!(surfaces.contains(&LitPanel));
+            for kind in [RunningRed, EmissiveRed] {
+                assert_eq!(surfaces.contains(&kind), expected == Some(kind), "{lamps:?} {kind:?}");
+            }
+        }
+        rig.release(&mut backend);
+    }
+}
+
+#[test]
 #[ignore = "requires installed Supra"]
 fn installed_lamp_glass_does_not_emit_through_shared_body_slot() {
     let dir = game_install::GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();

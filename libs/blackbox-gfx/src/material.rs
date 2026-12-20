@@ -95,6 +95,10 @@ pub enum SurfaceKind {
     Emissive = 12,
     /// Red lamp body, distinct from a white headlamp emitter.
     EmissiveRed = 13,
+    /// Low-output red lens using the same artwork as its brighter stop state.
+    RunningRed = 14,
+    /// A printed surface with a small, shielded light above it.
+    LitPanel = 15,
 }
 
 /// Shading constants of one material. Each ramp runs from its `min` where the surface is seen

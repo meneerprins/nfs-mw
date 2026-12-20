@@ -17,6 +17,7 @@ use super::shading::{glossy_material, original_material};
 use crate::settings::CarShading;
 
 const WINDSHIELD: u32 = blackbox_hash::bstring_hash("WINDSHIELD");
+const PLATE: u32 = blackbox_hash::bstring_hash("LICENSEPLATE");
 
 /// The hemispheric ambient floor of a converted bike's materials (Custom and original shading)
 /// (docs/formats/ride6-materials.md, "Panels that face away from the lights"): the rig's fill colours, spread over the sphere.
@@ -60,6 +61,8 @@ enum Slot {
     /// The same light materials on a lit lamp and on a lit brake lamp.
     Lamp(Option<u32>),
     Brake(Option<u32>),
+    Running,
+    Plate,
 }
 
 impl CarMaterials {
@@ -212,6 +215,16 @@ impl CarMaterials {
             }
             make(Slot::Lamp(None), GlossyMaterial { surface: lit, ..Default::default() });
             make(Slot::Brake(None), GlossyMaterial { surface: red, ..Default::default() });
+            let panel = |kind| GlossyMaterial {
+                surface: Some(GlossySurface { kind, roughness: 0.6, coat: 0.0 }),
+                specular_min: [0.025; 3],
+                envmap_min: 0.015,
+                ..Default::default()
+            };
+            make(Slot::Running, panel(SurfaceKind::RunningRed));
+            if uploaded.contains_key(&PLATE) {
+                make(Slot::Plate, panel(SurfaceKind::LitPanel));
+            }
         }
         kept.release(renderer);
         Self { uploaded, skin, sides, glossy, paint, window_tint, vinyl_skins }
@@ -257,7 +270,7 @@ impl CarMaterials {
 
     /// The lookup for one placement (left brakes show the mirrored caliper).
     pub fn for_placement<'a>(&'a self, swaps: &'a TextureSwaps, left_brake: bool) -> Lookup<'a> {
-        Lookup { materials: self, swaps, left_brake, lamp_surface: true, window_decal: false }
+        Lookup { materials: self, swaps, left_brake, lamp_surface: true, window_decal: false, running: false }
     }
 
     /// Lamp glass sometimes reuses a lamp body texture slot; keep the cover non-emissive.
@@ -287,10 +300,14 @@ pub struct Lookup<'a> {
     left_brake: bool,
     lamp_surface: bool,
     window_decal: bool,
+    pub(crate) running: bool,
 }
 
 impl MaterialLookup for Lookup<'_> {
     fn texture_shading(&self, texture_hash: u32, light_material_hash: Option<u32>) -> Option<Shading> {
+        if texture_hash == PLATE {
+            return self.materials.glossy(Slot::Plate).map(Shading::Glossy);
+        }
         if let Some(coated) = self.materials.glossy(Slot::Vinyl)
             && light_material_hash == Some(CARSKIN)
             && self.materials.vinyl_skins.contains(&self.swaps.resolve_for(texture_hash, self.left_brake))
@@ -301,6 +318,7 @@ impl MaterialLookup for Lookup<'_> {
             return None;
         }
         let slot = match TextureSwaps::is_brake_lamp(texture_hash) {
+            true if self.running => return self.materials.glossy(Slot::Running).map(Shading::Glossy),
             true => Slot::Brake,
             false => Slot::Lamp,
         };

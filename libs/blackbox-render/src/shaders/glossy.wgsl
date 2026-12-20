@@ -204,7 +204,8 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
 
     let diff = covered_diffuse(material.diffuse_min + material.diffuse_range * f, film);
     let spec = material.specular_min.xyz + material.specular_range.xyz * pow(f, material.params.x);
-    let surface = covered_surface(film);
+    let panel = material.surface.w == 15.0;
+    let surface = select(covered_surface(film), vec4<f32>(0.0), panel);
     let emissive = surface.w > 11.5;
     let finish_on = surface.w > 0.5 && shadow_data.environment.w > 0.5 && !emissive;
     let layered = finish_on && surface.w > 1.5 && !emissive;
@@ -335,19 +336,17 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         out.rgb = paint_encoded(mix(base, coated, water * (1.0 - 0.48 * matte_film)));
     }
     if emissive {
-        // The original art is encoded colour. Restrict the experiment to its brightest
-        // features, then combine light in linear space before returning to the scene encoding.
         let source = paint_linear(tex.rgb);
         let strength = smoothstep(0.22, 0.7, max(source.r, max(source.g, source.b)));
         var base = paint_linear(out.rgb);
         // Daylight keeps the original 0.6 lamp gain; only the night factor raises it to 1.25.
         var emission = source * strength * mix(0.6, 1.25, saturate(shadow_data.local_options.w));
         if material.surface.w > 12.5 {
-            // Preserve neutral/white details; only warm red artwork gets a redder lamp response.
-            let red_mask = strength * smoothstep(0.04, 0.30, tex.r - tex.g);
+            let red_mask = lens_weight(tex.rgb, source.r, strength, saturate(shadow_data.local_options.w));
             let red_base = vec3<f32>(base.r, min(base.g, base.r * 0.12), min(base.b, base.r * 0.04));
             base = mix(base, red_base, red_mask * 0.65);
-            emission = vec3<f32>(source.r, source.r * 0.015, source.r * 0.005) * red_mask * 0.4;
+            let level = select(0.94, 0.42, surface.w == 14.0);
+            emission = vec3<f32>(1.0, 0.015, 0.005) * source.r * red_mask * mix(0.4, level, saturate(shadow_data.local_options.w));
         }
         out.rgb = paint_encoded(base + emission);
     }
@@ -376,6 +375,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         out.rgb += tex.rgb*diff.rgb*local.diffuse + clamp(spec,vec3(0.0),vec3(1.0))*diff.a*occlusion*local.specular
             + local.glint*gloss*mix(0.5, 1.0, coat_fresnel)*diff.a*occlusion*select(1.0, mix(1.0, shadow_data.car_night.y, saturate(shadow_data.local_options.w)), finish_on);
     }
+    if panel { out.rgb = max(out.rgb, panel_light(tex.rgb, in.uv, shadow_data.local_options.w)); }
     let distance = length(in.world - globals.camera_pos.xyz);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
     if globals.scatter_rayleigh.w > 0.5 {

@@ -143,7 +143,12 @@ impl CarLightFlares {
             && let Some(texture) = self.enhanced_texture
         {
             let optics = enhanced::Optics { focal, tint: state.optics.tint(), traffic_tails };
-            let visible = samples.clone().filter(|(lamp, _)| state.enhanced || lamp.kind == Kind::Tail);
+            let visible = samples.clone().filter(|(lamp, _)| {
+                if lamp.kind == Kind::Tail {
+                    return !self.mod_lamps.covers(Kind::Tail);
+                }
+                state.enhanced
+            });
             enhanced::draw(texture, visible, frames.clone(), view, optics, out);
         }
         if !tails_only {
@@ -180,13 +185,16 @@ impl CarLightFlares {
                             world.transform_vector3(lamp.direction).normalize_or_zero().dot(to_eye.normalize_or_zero())
                         }
                     };
-                    let Some((radius, mut color)) =
+                    let Some((mut radius, mut color)) =
                         appearance(&profile.spec, intensity, facing, depth / focal, to_eye.length_squared())
                     else {
                         continue;
                     };
                     if kind == Kind::Head && state.adaptive {
                         state.tint_head(&mut color);
+                    }
+                    if state.adaptive && state.enhanced {
+                        enhanced::night_flare(lamp.kind, state.beam_level(), &mut radius, &mut color);
                     }
                     let at = at + to_eye.normalize_or_zero() * profile.spec.z_bias;
                     let x = right * radius;
