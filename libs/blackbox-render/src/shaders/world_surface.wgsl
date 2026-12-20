@@ -63,7 +63,9 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         // A leaf card represents a cluster of leaves. Its authored normal can
         // face away from both the camera and sun. Retain the painted variation
         // while allowing skylight through gaps in that cluster.
-        let amount = saturate(shadow_data.world.w);
+        // The extra skylight and transmission fall away at dusk. Local
+        // lamps below still illuminate leaves with their full intensity.
+        let amount = saturate(shadow_data.world.w)*mix(1.0,0.25,shadow_data.local_options.w);
         let sky = globals.surface_ambient.xyz * globals.fog_color.w;
         let fill = max(0.78*sky-ambient,vec3(0.0));
         ambient += amount*(0.62*fill+0.18*ambient);

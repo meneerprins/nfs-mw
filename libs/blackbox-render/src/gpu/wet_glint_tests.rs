@@ -85,13 +85,14 @@ fn night_lamp_streak_follows_the_view_and_respects_the_wet_light_control() {
     f.view = glam::camera::rh::view::look_at_mat4(f.camera_position, Vec3::ZERO, Vec3::Z);
     f.projection = Projection::PerspectiveInfiniteReverse { fov_y: 1.0, aspect: 1.0, near: 0.1 };
     r.set_night_blend(Some(1.0));
-    let mut draw = |dampness, road_drainage, wet_light_strength| {
-        r.set_surface_water(SurfaceWater { dampness, ..Default::default() });
+    let mut draw = |dampness, pooling, road_drainage, wet_light_strength| {
+        r.set_surface_water(SurfaceWater { dampness, pooling, ..Default::default() });
         r.set_render_experiments(RenderExperiments {
             original_world_materials: true,
             enhanced_wet_surfaces: true,
             local_shadow_count: 0,
             local_specular_strength: 0.22,
+            puddle_coverage: 1.0,
             road_drainage,
             wet_light_strength,
             ..Default::default()
@@ -99,10 +100,10 @@ fn night_lamp_streak_follows_the_view_and_respects_the_wet_light_control() {
         r.render(&f, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
         r.read_output().unwrap().unwrap()
     };
-    assert_eq!(draw(0.0, true, 1.3), draw(0.0, false, 1.3), "dry asphalt stays dry");
-    let off = draw(1.0, true, 0.0);
-    let plain = draw(1.0, false, 1.3);
-    let streak = draw(1.0, true, 1.3);
+    assert!(draw(0.0, 0.0, true, 1.3) == draw(0.0, 0.0, false, 1.3), "dry asphalt stays dry");
+    let off = draw(1.0, 0.0, true, 0.0);
+    let plain = draw(1.0, 0.0, false, 1.3);
+    let streak = draw(1.0, 0.0, true, 1.3);
     let brighter = |x, y| {
         let rgb = streak.pixel(x, y).unwrap();
         let base = off.pixel(x, y).unwrap();
@@ -114,5 +115,20 @@ fn night_lamp_streak_follows_the_view_and_respects_the_wet_light_control() {
     let original =
         (0..129).filter(|&y| plain.pixel(64, y).unwrap()[0] > off.pixel(64, y).unwrap()[0].saturating_add(12)).count();
     assert!(length > width && length > original, "streak {length}x{width}, plain length {original}");
-    assert_eq!(draw(1.0, true, 1.3), streak, "no frame-dependent shimmer");
+    assert!(draw(1.0, 0.0, true, 1.3) == streak, "no frame-dependent shimmer");
+
+    // Isolate the reflected red lamp on the centre column of each surface.
+    // The mirror of the bulb across z = 0.5 projects near row 75.
+    let pool = draw(1.0, 1.0, true, 1.3);
+    let pool_off = draw(1.0, 1.0, true, 0.0);
+    let film_red = |y| streak.pixel(64, y).unwrap()[0].saturating_sub(off.pixel(64, y).unwrap()[0]);
+    let pool_red = |y| pool.pixel(64, y).unwrap()[0].saturating_sub(pool_off.pixel(64, y).unwrap()[0]);
+    let peak = (0..129).max_by_key(|&y| pool_red(y)).unwrap();
+    assert!((73..=77).contains(&peak), "mirrored lamp at row {peak}");
+    let film_max = (0..129).map(film_red).max().unwrap();
+    let pool_max = pool_red(peak);
+    assert!(pool_max > film_max, "pool {pool_max}, film {film_max}");
+    let film_span = (0..129).filter(|&y| film_red(y) > film_max / 2).count();
+    let pool_span = (0..129).filter(|&y| pool_red(y) > pool_max / 2).count();
+    assert!(pool_span < film_span, "pool width {pool_span}, film width {film_span}");
 }

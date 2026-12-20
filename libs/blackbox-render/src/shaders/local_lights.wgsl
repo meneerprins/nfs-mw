@@ -52,7 +52,7 @@ fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
     return cutoff*(0.43+0.49*exp2(-dot(fill,fill))+0.60*exp2(-dot(hotspot,hotspot)));
 }
 fn local_lighting(world:vec3<f32>,normal:vec3<f32>)->vec3<f32> {
-    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,0.0).diffuse;
+    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,vec2(0.0)).diffuse;
 }
 
 // Dielectric GGX directional response, with correlated Smith visibility and Schlick Fresnel.
@@ -80,7 +80,7 @@ fn world_highlight(n:vec3<f32>,v:vec3<f32>,l:vec3<f32>,alpha2:f32)->f32 {
 // in metres, so its mirror image grows as it nears, and leaves the glint brighter before it is compressed.
 struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32> };
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
-    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet_stretch:f32)->LocalLights {
+    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
     var result=LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
@@ -88,6 +88,9 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     let n=normal/max(length(normal),0.0001);
     let g=glint_normal/max(length(glint_normal),0.0001);
     let v=view/max(length(view),0.0001);
+    let wet_stretch=wet.x;
+    let pool_mirror=wet.y;
+    let reflected=reflect(-v,g);
     // The projected view gives wet highlights a common long axis on this receiver.
     // At normal incidence the direction vanishes and the lobe becomes circular.
     let tangent=v-g*dot(v,g);
@@ -157,6 +160,16 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
                 let q=1.0+lobe*(0.76*across2+0.058*along*along);
                 let streak=nh2/(q*q);
                 shape=mix(shape,streak*(1.3+0.55*streak),wet_stretch);
+                if pool_mirror>0.0 && dot(g,l)>0.0 && dot(g,v)>0.0 {
+                    // Measure the angular miss in reflection space. This keeps
+                    // the image of the lamp compact even at grazing angles.
+                    // Combine its radius in metres with residual normal variance.
+                    let radius=select(0.22,0.11,shadow_data.local_uppers[i].w>0.5);
+                    let width2=radius*radius/distance2+0.08/lobe;
+                    let miss=reflected-l;
+                    let core=width2/(width2+dot(miss,miss));
+                    shape=mix(shape,0.38*shape+12.0*core*core,pool_mirror);
+                }
             }
             if size>0.0 {
                 // Compact highlight riding on the clear coat. The same angular-size

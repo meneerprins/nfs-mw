@@ -42,12 +42,18 @@ local light pass. No additional rays, light lists or frame history are required.
 With drainage on, saturation progressively fills the asphalt grain between
 pools. The wet sheen control and the filtered specular texture set the film
 coverage. It darkens the diffuse surface and reflects more sky at grazing
-angles. A zero reflection mask stays zero. Full pools keep the ripple normal
-and their previous mirror response. Dry shading is unchanged.
+angles. A zero reflection mask stays zero. As night falls, deeper pools
+concentrate the lamp highlight around the reflected view direction. Its
+width follows the apparent size of the light and residual surface roughness.
+Ripples shift the highlight with the reflected scene. A softer streak remains
+at the margins. No extra light appears without a visible local source.
+Dry shading is unchanged.
 
 Enhanced skylight treats tree cards as clusters of leaves. Some skylight
 reaches gaps in the canopy and some direct light passes through backlit
 leaves. Clouds and shadow visibility still attenuate the direct term. The
-world skylight slider controls this response. With car skylight enabled,
+world skylight slider controls this response. The extra fill and transmission
+fade to a quarter strength at full night. Nearby lamps and headlamps still
+illuminate leaves independently. With car skylight enabled,
 upward-facing painted panels retain more of their indirect colour at night.
 Unlit surfaces, lamps and glass keep their previous night response.

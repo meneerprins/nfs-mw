@@ -229,7 +229,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         surface *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     }
     if globals.fog_range.w < 0.5 {
-        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,0.0,alpha2,0.0,0.0); }
+        if !local_done { local = local_lights(in.world,shading_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,0.0,alpha2,0.0,vec2(0.0)); }
         surface += 2.0*tex.rgb*local.diffuse + spec_tex.rgb*local.specular;
         if road_paint > 0.0 { surface += road_retroreflection(in.world,shading_normal,globals.camera_pos.xyz-in.world,tex.rgb); }
     }
@@ -437,7 +437,8 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
         let wet_gloss = select(0.0,max(pool,smoothstep(0.0,0.35,sheen)),drainage);
         let streak = wet_gloss*(0.32+0.68*night_film);
         let glint_n = mix(shading_normal,unit(in.normal),0.52*streak*(1.0-pool));
-        *local = local_lights(in.world,dry_normal,globals.camera_pos.xyz-in.world,32.0,glint_n,power,alpha2,0.0,streak);
+        let mirror = night_film*smoothstep(0.45,0.95,pool);
+        *local = local_lights(in.world,dry_normal,globals.camera_pos.xyz-in.world,32.0,glint_n,power,alpha2,0.0,vec2(streak,mirror));
         *local_done = true;
         // Preserve the world-locked breakup of the dry normal between pools.
         let grain = clamp(length(n.xy)*6.0,0.0,1.0);

@@ -39,7 +39,8 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
         reflective_specular_scale: 1.0,
         shadow_strength: 1.0,
     });
-    let mut draw = |world_skylight, world_skylight_strength| {
+    let mut draw = |world_skylight, world_skylight_strength, night| {
+        r.set_night_blend(Some(night));
         r.set_render_experiments(RenderExperiments {
             original_world_materials: true,
             world_skylight,
@@ -48,10 +49,16 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
         });
         r.capture(240, 160, &frame, &leaves).unwrap()
     };
-    let legacy = draw(false, 0.65);
-    assert_eq!(legacy, draw(true, 0.0));
-    let enhanced = draw(true, 0.65);
+    let legacy = draw(false, 0.65, 0.0);
+    assert_eq!(legacy, draw(true, 0.0, 0.0));
+    let enhanced = draw(true, 0.65, 0.0);
     assert!(super::tests::dark_pixels(&enhanced, &legacy) > 500, "thin leaves should transmit backlight");
+    // At full night the extra transmission fades beyond the scene's red multiplier (0.30).
+    let center = 4 * (80 * 240 + 120);
+    let night = draw(true, 0.65, 1.0)[center];
+    let day = enhanced[center];
+    assert!(night > 0 && night < day / 6, "backlit foliage day {day}, night {night}");
+    assert!(draw(true, 0.65, 0.0) == enhanced);
 }
 
 #[test]
