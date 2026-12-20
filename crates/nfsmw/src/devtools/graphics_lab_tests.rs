@@ -226,7 +226,16 @@ fn real_panel_buttons_switch_presets_swap_and_restore_without_touching_gameplay(
     click(&ctx, &mut lab, &mut settings, "Sun");
     assert!(lab.options.sun_shadows && !lab.options.far_shadows);
     assert!(lab.options.world_ambient);
+    // Close the comparison header to leave room for the diagnostics in this viewport.
+    click(&ctx, &mut lab, &mut settings, "Comparison tools");
     click(&ctx, &mut lab, &mut settings, "Lighting");
+    let drainage = lab.options.road_drainage;
+    click(&ctx, &mut lab, &mut settings, "Night Lighting V3");
+    click(&ctx, &mut lab, &mut settings, "Road drainage and puddles");
+    assert_ne!(lab.options.road_drainage, drainage);
+    click(&ctx, &mut lab, &mut settings, "Road drainage and puddles");
+    assert_eq!(lab.options.road_drainage, drainage);
+    click(&ctx, &mut lab, &mut settings, "Night Lighting V3");
     click(&ctx, &mut lab, &mut settings, "Lighting diagnostics");
     click(&ctx, &mut lab, &mut settings, "Freeze sun");
     assert!(lab.options.freeze_sun);

@@ -138,8 +138,11 @@ fn road_surface(in: Output, relief: Parallax, tex: ptr<function, vec4<f32>>, spe
     let fade = (1.0 - smoothstep(4.0, 24.0, footprint / texel))
         * (1.0 - smoothstep(0.5 * light.road.z, light.road.z, distance))
         * smoothstep(0.80, 0.95, unit(in.normal).z);
-    let detail = road_detail(st, gx, gy);
     let amount = strength * fade * (1.0 - paint);
+    // Outside the filtered detail's support, the broad slope variance still widens the
+    // highlight. Keep that variance and the renormalization but omit three anisotropic taps.
+    var detail = vec3(0.0);
+    if amount > 0.0 { detail = road_detail(st, gx, gy); }
     // A world slope tilts the normal against it, along the surface: as components of the tangent and binormal.
     let g = vec3(detail.xy, 0.0);
     let t = in.tangent;

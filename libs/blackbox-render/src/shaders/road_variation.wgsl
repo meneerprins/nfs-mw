@@ -110,23 +110,34 @@ fn road_variation(world: vec2<f32>, place: RoadPlace, mask: f32, tilt: vec2<f32>
     road_oil = 0.0;
     if (flags & ROAD_STAINS) != 0u {
         // Oil drips down the lane centre, darker and smoother; centred over the lane so the road keeps its mean.
-        let drips = smoothstep(0.55, 0.75, road_noise(world, 1.5, 12.0)) * road_octave(footprint, 1.5);
-        let oil = lane * asphalt * centre * drips * (0.5 + 0.5 * road_noise(world, 20.0, 13.0));
+        // These purely arithmetic noise fields are visible only inside their road markings.
+        // Keep the mean correction outside the gate even when the octave has faded away.
+        let octave = road_octave(footprint, 1.5);
+        var oil = 0.0;
+        if lane * asphalt * centre * octave > 0.0 {
+            let drips = smoothstep(0.55, 0.75, road_noise(world, 1.5, 12.0)) * octave;
+            oil = lane * asphalt * centre * drips * (0.5 + 0.5 * road_noise(world, 20.0, 13.0));
+        }
         x -= 0.3 * s * (oil - lane * asphalt * ROAD_CENTRE_MEAN * ROAD_DRIP_MEAN * 0.75);
         rough -= 0.12 * s * oil;
         road_oil = oil * s;
         // Tyre rubber and drips where cars wait and turn: crosswalk and stop-line strips and intersections.
         let waiting = max(place.crossing * (path + centre), place.junction);
-        let rubber = waiting * asphalt * smoothstep(0.45, 0.75, road_noise(world, 3.0, 14.0));
-        x -= 0.25 * s * rubber;
+        if waiting * asphalt > 0.0 {
+            let rubber = waiting * asphalt * smoothstep(0.45, 0.75, road_noise(world, 3.0, 14.0));
+            x -= 0.25 * s * rubber;
+        }
         // Skid marks: two tyre tracks 1.6 m apart in some 12 m cells, more of them on curves.
         let cell = vec2<i32>(floor(world / 12.0));
         let odds = 0.06 + 0.3 * smoothstep(0.005, 0.03, place.curve);
         let offset = 0.15 + 0.3 * wet_hash(cell + vec2(5, 9));
         let tracks = 1.0 - smoothstep(0.02, 0.05, min(abs(place.u - offset), abs(place.u - offset - 0.4)));
-        let skid = step(wet_hash(cell), odds) * lane * asphalt * tracks * smoothstep(0.3, 0.7, road_noise(world, 4.0, 15.0));
-        x -= 0.3 * s * skid;
-        rough -= 0.06 * s * skid;
+        let streak = step(wet_hash(cell), odds) * lane * asphalt * tracks;
+        if streak > 0.0 {
+            let skid = streak * smoothstep(0.3, 0.7, road_noise(world, 4.0, 15.0));
+            x -= 0.3 * s * skid;
+            rough -= 0.06 * s * skid;
+        }
         // Tar-sealed cracks and fresh patches: the darkest asphalt is glossier (sealant and new binder).
         let tar = asphalt * smoothstep(0.13, 0.07, road_luma(authored));
         rough -= 0.15 * s * tar;

@@ -329,7 +329,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         let ray = reflect(-v, wet_normal);
         let wet_probe = probe_direction(in.world, ray, width);
         let env_water = layer_environment(wet_probe, width, env_scale * textureSampleLevel(env_map, env_sampler, wet_probe, 0.0).rgb);
-        let water_f = layer_fresnel(vec3<f32>(0.021), saturate(dot(wet_normal,v)), width);
+        let water_f = layer_reflectance(vec3<f32>(0.021), saturate(dot(wet_normal,v)), width);
         let water_sun = visibility * rig.color[0].xyz * surface_brdf(wet_normal,v,sun,max(0.13, width),vec3<f32>(0.021));
         let base = paint_linear(out.rgb);
         let coated = base * (1.0 - water_f) + occlusion * (env_water * water_f * reflection_intensity + water_sun);

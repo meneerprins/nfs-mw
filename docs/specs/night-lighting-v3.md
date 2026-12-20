@@ -31,3 +31,10 @@ With enhanced wet surfaces enabled, water collects in uneven patches along wheel
 paths and road edges. Wet asphalt stretches lamp reflections toward the viewer.
 Deeper pools hold sharper highlights and drain more slowly. This affects rendering
 only. Tire physics and the world-space spray approximation remain unchanged.
+
+The thin film between pools can carry a lamp highlight even without a geometry
+reflection. Its anisotropic GGX profile follows the projected view direction.
+The film smooths the fine grain while larger variations in the road normal break
+up the highlight. Its strength follows the wet light setting, lamp colour, shadow
+visibility and distance. Both the screen and hardware ray paths use the same
+local light pass. No additional rays, light lists or frame history are required.

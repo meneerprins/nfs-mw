@@ -10,7 +10,7 @@ struct Globals {
 };
 struct Offset { value: vec4<f32>, material: vec4<f32> };
 // parallax: depth in metres (0 off), most samples, fade distance. road: detail strength (0 off), repeats per metre, fade
-// distance, on. paint: on, retroreflection. variation: strength (0 off), 1 / scale in metres, wheel paths, on
+// distance, on. paint: on, retroreflection, markers, RT film sky. variation: strength (0 off), 1 / scale, flags, on
 // (`road_surface.wgsl`).
 struct Light { specular: vec4<f32>, reflection: vec4<f32>, water: vec4<f32>, wet_tuning: vec4<f32>, parallax: vec4<f32>, controls: vec4<f32>, road: vec4<f32>, paint: vec4<f32>, variation: vec4<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -119,7 +119,15 @@ fn parallax_uv(in: Output) -> Parallax {
     // Going a depth d into the surface moves the ray -v.xy / v.z * d along it; grazing views are clamped.
     let shift = v.xy / max(v.z, 0.2) * depth * fade / scale;
     var sampled = relief_depth(in.uv, out.gx, out.gy);
-    let steps = max(i32(mix(light.parallax.y, max(4.0, light.parallax.y * 0.25), v.z)), 1);
+    if sampled <= 0.0 { return out; }
+    let budget = mix(light.parallax.y, max(4.0, light.parallax.y * 0.25), v.z);
+    // At grazing angles a long ray on the road can span less than one pixel.
+    // Project the whole UV offset back through the texture gradients and keep
+    // four samples per pixel or source texel, up to the configured budget.
+    let pixels = vec2(shift.x*uy.y-shift.y*uy.x,shift.y*ux.x-shift.x*ux.y)/det;
+    let texels = shift*vec2<f32>(textureDimensions(normal_texture));
+    let needed = ceil(4.0*min(length(pixels),length(texels)));
+    let steps = max(i32(min(budget,max(6.0,needed))),1);
     let step = 1.0 / f32(steps);
     var layer = 0.0;
     var uv = in.uv;
@@ -216,7 +224,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     var local_done = false;
     // A wet receiver applies the night tint itself, to its own lighting only (`wet_surface`).
     if uv_offset.value.z>0.5 && light.wet_tuning.x>0.5 && light.water.x>0.0 {
-        surface = wet_surface(in, tex, spec_tex, n, l, v, diffuse_light, q, ao, surface, alpha2, &local, &local_done);
+        surface = wet_surface(in, tex, spec_tex, n, l, v, diffuse_light, q, ao, surface, alpha2, &local, &local_done, receive_ao);
     } else {
         surface *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     }
@@ -330,7 +338,7 @@ fn wet_capture(uv:vec2<f32>,pixel:vec2<f32>)->vec3<f32> {
 }
 fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32>,
     v:vec3<f32>,diffuse_light:vec3<f32>,q:f32,ao:f32,dry:vec3<f32>,alpha2:f32,
-    local:ptr<function,LocalLights>,local_done:ptr<function,bool>)->vec3<f32> {
+    local:ptr<function,LocalLights>,local_done:ptr<function,bool>,opaque:bool)->vec3<f32> {
     // Only upward authored reflective receivers. Vertical walls never acquire procedural pools.
     let slope = smoothstep(0.90,0.995,unit(in.normal).z);
     var damp = light.water.x*slope;
@@ -342,6 +350,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let footprint = max(length(dpdx(p)),length(dpdy(p)));
     // Normal-map variance within the pixel: a glint narrower than it would sparkle, so it widens instead (Toksvig).
     let normal_variance = dot(dpdx(n),dpdx(n))+dot(dpdy(n),dpdy(n));
+    // The RT redraw adds sharp hits only in pools when contours are on. Outside them
+    // keep the film and any light lenses already drawn. Finish all derivatives first.
+    if RT_ROAD_REDRAW && light.reflection.w > 0.5 && pool <= 0.0 { discard; }
     // Finish derivatives before a pixel-dependent return. Vertical receivers are dry.
     // Night dims what the surface itself is lit by, in the encoded space the dry road uses (`shade`); light the
     // water carries from elsewhere (reflections, lamp glints) keeps its own brightness, as wet asphalt at night does.
@@ -408,11 +419,18 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     var local_glint = vec3(0.0);
     if globals.fog_range.w < 0.5 {
         let dry_normal = unit(in.tangent*n.x+in.binormal*n.y+in.normal*n.z);
-        *local = local_lights(in.world,dry_normal,globals.camera_pos.xyz-in.world,32.0,shading_normal,power,alpha2,0.0,night_film*(1.0-0.60*pool));
+        // A thin film bridges the fine pores before there is enough depth to
+        // mirror distant geometry. Keep its long highlights attached to the
+        // road plane, with some of the aggregate tilt visible between pools.
+        let wet_gloss = select(0.0,max(pool,smoothstep(0.0,0.35,sheen)),drainage);
+        let streak = wet_gloss*(0.32+0.68*night_film);
+        let glint_n = mix(shading_normal,unit(in.normal),0.52*streak*(1.0-pool));
+        *local = local_lights(in.world,dry_normal,globals.camera_pos.xyz-in.world,32.0,glint_n,power,alpha2,0.0,streak);
         *local_done = true;
         // Preserve the world-locked breakup of the dry normal between pools.
         let grain = clamp(length(n.xy)*6.0,0.0,1.0);
-        local_glint = (*local).glint * mix(1.0,mix(1.26-0.64*grain,1.20,pool),night_film);
+        let edge = mix(0.78,1.55,fresnel);
+        local_glint = (*local).glint * mix(1.0,mix(1.32-0.78*grain,1.20,pool)*edge,streak);
     }
     // The glint is light carried from the emitter, added as linear radiance: decoding it like a surface colour would
     // crush the faint, distant reflections that make a wet street's light streaks.
@@ -432,11 +450,10 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     let level = max(lit.r,max(lit.g,lit.b));
     let trace = damp*(pow(level+0.5*reflectance*occlusion,1.0/2.2)-pow(level,1.0/2.2)) >= 3.0/255.0;
     if road_environment_path && reflectance > 0.0 {
-        let world_n = unit(in.tangent*water_n.x+in.binormal*water_n.y+in.normal*water_n.z);
-        let ray = reflect(-unit(globals.camera_pos.xyz-in.world),world_n);
+        let ray = reflect(-unit(globals.camera_pos.xyz-in.world),shading_normal);
         // Resolve the fallback only for misses or partial traced contributions.
         // Only pools trace: the film's ray would follow the road's micro-normal and come out as grain.
-        filtered = road_environment_at(in.world,world_n,ray,pool,world_footprint,trace);
+        filtered = road_environment_at(in.world,shading_normal,ray,pool,world_footprint,trace,opaque);
     }
     let source = wet_linear(filtered);
     let night_linear = wet_linear(night);

@@ -199,7 +199,10 @@ impl Normal {
             .map_or([0.0, 0.0, 0.0, 1.0], |l| [l.specular[0], l.specular[1], l.specular[2], l.specular_power]);
         let reflection = frame.surface_light.map_or(0.0, |l| l.reflection_scale);
         let highlight_scale = frame.surface_light.map_or(1.0, |l| l.reflective_specular_scale);
-        let road = road_rows(&water.1);
+        let mut road = road_rows(&water.1);
+        // A live probe means RT film uses the sky colours instead of projecting the car's
+        // immediate surroundings onto the road. Static skies already bind the correct cube.
+        road[1][3] = f32::from(self.pooled_rays(&water.1) && self.water.environment != self.water.base_environment);
         let lighting = [
             specular,
             [
@@ -331,21 +334,20 @@ impl Renderer {
         let environment = self.glossy.as_ref().map(|g| g.road_environment());
         let Some(normal) = &mut self.normal else { return };
         if let Some(([environment, base, filtered, depth], [origin, sky])) = environment {
-            if normal.water.base_environment != base {
+            if normal.water.base_environment != base || normal.water.sky != sky {
                 normal.water.base_environment = base;
+                normal.water.sky = sky;
                 normal.rebind_water(&self.device);
             }
             if normal.water.environment != environment
                 || normal.water.filtered_environment != filtered
                 || normal.water.probe_depth != depth
                 || normal.water.probe_origin != origin
-                || normal.water.sky != sky
             {
                 normal.water.environment = environment;
                 normal.water.filtered_environment = filtered;
                 normal.water.probe_depth = depth;
                 normal.water.probe_origin = origin;
-                normal.water.sky = sky;
                 for material in normal.materials.iter_mut() {
                     material.water_group = None;
                 }

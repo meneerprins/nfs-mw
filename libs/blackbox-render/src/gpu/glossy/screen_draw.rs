@@ -24,7 +24,11 @@ impl Renderer {
         let _trace = blackbox_trace::scope("Renderer CPU: selective reflections");
         let Projection::PerspectiveInfiniteReverse { near, .. } = frame.projection else { return };
         let Some(glossy) = &mut self.glossy else { return };
-        glossy.screen.capture(&self.device, encoder, target, depth);
+        // Hardware rays shade the hit directly. Only the optional screen-space path
+        // samples the opaque scene, including Original materials in the ray pipeline.
+        if self.experiments.screen_reflections {
+            glossy.screen.capture(&self.device, encoder, target, depth);
+        }
         glossy.screen.enable(&self.queue, [f32::from(self.experiments.screen_reflections), near, 80.0, 0.0]);
         glossy.scene = screen_scene(glossy, &self.device);
         let mut pass = resume(encoder, target, depth);

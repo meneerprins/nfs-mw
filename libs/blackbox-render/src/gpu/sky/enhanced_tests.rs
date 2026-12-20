@@ -32,6 +32,68 @@ fn image(renderer: &mut Renderer, mesh: blackbox_gfx::MeshHandle, state: SkyStat
 
 #[test]
 #[ignore = "needs a GPU"]
+fn paired_cloud_light_matches_per_sample_marches_across_the_hemisphere() {
+    let _gpu = test_support::serial();
+    let mut renderer = test_support::headless((32, 32)).expect("selected GPU must be available");
+    let source = texture(&mut renderer, "unused sky", 1, &[255; 4]);
+    let material = renderer
+        .create_sky_material(&SkyMaterialDesc { kind: SkyLayerKind::Base, diffuse: source, miscellaneous: source })
+        .unwrap();
+    let mesh = mesh(&mut renderer, material, [0.5; 2]);
+    // Coverage jumps force complete maps, including the horizon's longer rays and odd sample counts.
+    let maps = |renderer: &mut Renderer| {
+        [(0.55, Vec3::Z), (0.75, Vec3::new(0.98, 0.0, 0.2)), (1.0, Vec3::new(0.5, 0.0, 0.86))].map(|(cover, sun)| {
+            renderer.set_sky_state(SkyState {
+                enhanced: true,
+                cloud_coverage: cover,
+                scroll: 2.5,
+                ..Default::default()
+            });
+            let view = FrameParams { light_dir: -sun.normalize(), ..frame() };
+            renderer.render(&view, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
+            let texture = renderer.sky.as_ref().unwrap().cloud_map.view.texture();
+            renderer.read_raw_texture(texture, (texture.width(), texture.height()), 8).unwrap()
+        })
+    };
+    let paired = maps(&mut renderer);
+    let sky = renderer.sky.as_mut().unwrap();
+    sky.cloud_map.reference_lighting(
+        &renderer.device,
+        &sky.enhanced_shader,
+        &renderer.shared.bindings.globals_layout,
+        &sky.material_layout,
+    );
+    for (actual, reference) in paired.iter().zip(maps(&mut renderer)) {
+        compare_cloud_maps(actual, &reference);
+    }
+}
+
+fn compare_cloud_maps(actual: &[u8], reference: &[u8]) {
+    let sample = |p: &[u8; 8], c: usize| half::f16::from_le_bytes([p[c * 2], p[c * 2 + 1]]).to_f32();
+    let mut opaque = 0;
+    let mut outliers = 0;
+    let mut error = 0.0_f64;
+    let pixels = actual.len() / 8;
+    for (a, b) in actual.as_chunks::<8>().0.iter().zip(reference.as_chunks::<8>().0) {
+        let t = sample(b, 3);
+        assert!((sample(a, 3) - t).abs() <= 0.001, "pairing changed cloud transmittance");
+        opaque += usize::from(t < 0.9);
+        let mut peak = 0.0_f32;
+        for c in 0..3 {
+            let delta = (sample(a, c) - sample(b, c)).abs();
+            peak = peak.max(delta);
+            error += f64::from(delta);
+        }
+        outliers += usize::from(peak > 0.01);
+    }
+    let mean = error / (pixels * 3) as f64;
+    println!("{opaque} cloudy texels, mean linear RGB error {mean:.6}, {outliers}/{pixels} over 0.01");
+    assert!(opaque > pixels / 100, "fixture must contain clouds");
+    assert!(mean < 0.001 && outliers < pixels / 100, "cloud lighting drifted from the unpaired reference");
+}
+
+#[test]
+#[ignore = "needs a GPU"]
 fn projected_vertical_mirror_preserves_the_sky_direction_despite_placement_offset() {
     let _gpu = test_support::serial();
     let Some(mut renderer) = test_support::headless((32, 32)) else { return };
@@ -220,6 +282,16 @@ fn celestial_moon_is_visible_and_does_not_change_the_day_sky() {
     let moon = image(&mut renderer, mesh, SkyState { night_amount: 1.0, ..sky });
     assert_ne!(dark, moon, "the night sky must contain visible celestial light");
     assert_eq!(dark, image(&mut renderer, mesh, sky));
+    let overcast = SkyState { night_amount: 1.0, cloud_coverage: 0.95, ..sky };
+    let hidden = SkyState {
+        celestial_sun: Some([0.95, 0.0, -0.25]),
+        moon_direction: [0.0, 0.0, -1.0],
+        sky_sun_brightness: 3.0,
+        ..overcast
+    };
+    let grey = image(&mut renderer, mesh, overcast);
+    assert!(grey.iter().any(|pixel| pixel[2] > 0), "overcast still has atmospheric fill");
+    assert_eq!(grey, image(&mut renderer, mesh, hidden), "overcast hides the moon and the sun is below twilight");
     // By day the cycle path (its own sun, a moon, zero night) must draw the old sky exactly. The test frame's light
     // points straight down, so the old path's sun is the zenith.
     for coverage in [0.0, 0.5] {

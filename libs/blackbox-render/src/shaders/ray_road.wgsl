@@ -1,4 +1,5 @@
 // Vulkan one-bounce geometry reflections. The authored wet material still composites the result.
+const RT_ROAD_REDRAW = true;
 @group(1) @binding(7) var<uniform> road_control: vec4<f32>;
 @group(1) @binding(8) var road_colour: texture_2d<f32>;
 @group(1) @binding(9) var road_depth: texture_depth_2d;
@@ -6,7 +7,7 @@
 @group(1) @binding(11) var road_sampler: sampler;
 @group(1) @binding(12) var road_filtered_environment: texture_cube<f32>;
 // `trace`: whether the reflection weighs enough to trace; otherwise use the stable background.
-fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,pool:f32,footprint:f32,trace:bool)->vec3<f32> {
+fn road_environment_at(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,pool:f32,footprint:f32,trace:bool,opaque:bool)->vec3<f32> {
     // A single ray resolves a mirror sample. Rough film keeps the broad sky response.
     let mirror = mix(1.0,smoothstep(0.0,0.85,pool),light.reflection.w);
     if mirror<=0.0 || !trace || road_control.x<0.5 || globals.fog_range.w>0.5 || rt_control.scene.x==0u || rt_control.tuning.x<=0.0 { return road_ray_background(ray); }

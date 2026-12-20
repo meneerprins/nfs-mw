@@ -105,7 +105,7 @@ impl Prefilter {
             });
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, group, &[]);
-            pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), 12);
+            pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), 6);
         }
         self.dirty = false;
     }
@@ -120,7 +120,6 @@ fn level_group(
     sampler: &wgpu::Sampler,
     level: u32,
 ) -> wgpu::BindGroup {
-    let size = SIZE >> level;
     let output = texture.create_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2Array),
         base_mip_level: level,
@@ -129,7 +128,7 @@ fn level_group(
     });
     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("environment filter level"),
-        contents: bytemuck::cast_slice(&[level as f32 / (LEVELS - 1) as f32, size as f32, 0.0, 0.0]),
+        contents: bytemuck::cast_slice(&kernel(level)),
         usage: wgpu::BufferUsages::UNIFORM,
     });
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -143,4 +142,38 @@ fn level_group(
             wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&source.linear) },
         ],
     })
+}
+
+/// N = V in the specular prefilter. Each level therefore uses one invariant
+/// distribution of tangent-space light directions, cosine weights and source LODs.
+/// Row zero holds width and tap count. Remaining rows pack (L.xyz, LOD).
+fn kernel(level: u32) -> [[f32; 4]; 65] {
+    let mut rows = [[0.0; 4]; 65];
+    let width = (SIZE >> level) as f32;
+    rows[0] = [width, 1.0, 0.0, 0.0];
+    if level == 0 {
+        rows[1] = [0.0, 0.0, 1.0, (source::SIZE as f32 / width).log2()];
+        return rows;
+    }
+
+    let alpha2 = (level as f32 / (LEVELS - 1) as f32).powi(4);
+    let mut count = 0;
+    for i in 0..64_u32 {
+        let u = (i as f32 + 0.5) / 64.0;
+        let cos2 = (1.0 - u) / (1.0 + (alpha2 - 1.0) * u);
+        let nl = 2.0 * cos2 - 1.0;
+        if nl <= 0.0 {
+            break;
+        }
+        let phi = std::f32::consts::TAU * i.reverse_bits() as f32 / 4294967296.0;
+        let (sin, cos) = phi.sin_cos();
+        let radius = (1.0 - nl * nl).sqrt();
+        // Sample solid angle divided by texel solid angle. The 4π in both cancels.
+        let d = cos2 * (alpha2 - 1.0) + 1.0;
+        let ratio = 6.0 * (source::SIZE as f32).powi(2) * d * d / (64.0 * alpha2);
+        count += 1;
+        rows[count] = [radius * cos, radius * sin, nl, (0.5 * ratio.log2()).max(0.0)];
+    }
+    rows[0][1] = count as f32;
+    rows
 }
