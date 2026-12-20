@@ -159,6 +159,10 @@ pub(super) struct Slot {
 }
 
 impl Slot {
+    pub(super) fn menu_ambience(&self) -> f32 {
+        self.mixer.as_ref().and_then(|m| m.mixer.volume(MUSIC, 4)).map(percent_gain).unwrap_or(0.25)
+    }
+
     pub(super) fn snapshot(&self) -> Option<Shared> {
         let mixer = &self.mixer.as_ref()?.mixer;
         let mut output = Shared::default();

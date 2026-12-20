@@ -43,6 +43,7 @@ mod fx;
 mod heli;
 mod interactive;
 pub mod menu;
+mod menu_ambience;
 mod mixer;
 mod moment_stream;
 pub mod nis;
@@ -99,6 +100,7 @@ struct Output {
     music: TrackHandle,
     /// The songs and the pursuit music, inside `music`, each at its authored level (`stream_levels.rs`).
     songs: TrackHandle,
+    ambience: TrackHandle,
     pursuit_music: TrackHandle,
     music_filter: filter::CutoffHandle,
     engine: TrackHandle,
@@ -146,6 +148,7 @@ pub struct Audio {
     stitches: Option<Arc<Vec<nfsmw_data::sound::Stitch>>>,
     /// The radio, loaded when first needed.
     radio: radio::RadioSlot,
+    menu_bed: menu_ambience::Bed,
     /// Whether the settings let the radio play (the `radio` console command can still start it).
     radio_wanted: bool,
     /// The police dispatch's speech, loaded when first needed.
@@ -260,6 +263,7 @@ impl Audio {
             car: None,
             stitches: None,
             radio: radio::RadioSlot::default(),
+            menu_bed: Default::default(),
             radio_wanted: true,
             speech: speech::SpeechSlot::default(),
             chase_cues: chase::Cues::new(),

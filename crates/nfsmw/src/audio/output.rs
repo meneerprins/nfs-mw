@@ -59,12 +59,13 @@ where
     })
     .map_err(|e| e.to_string())?;
     let mut manager = wrap(manager);
-    let sfx = manager.add_sub_track(TrackBuilder::new())?;
+    let mut sfx = manager.add_sub_track(TrackBuilder::new())?;
+    let ambience = sfx.add_sub_track(TrackBuilder::new()).map_err(|e| e.to_string())?;
     let world = manager.add_sub_track(TrackBuilder::new())?;
     let MusicTracks { music, songs, pursuit_music, music_filter } = music_tracks(&mut manager)?;
     let engine = manager.add_sub_track(TrackBuilder::new())?;
     let hud = manager.add_sub_track(TrackBuilder::new())?;
-    Ok(Output { manager, sfx, world, music, songs, pursuit_music, music_filter, engine, hud, wet })
+    Ok(Output { manager, sfx, world, music, songs, pursuit_music, music_filter, engine, hud, wet, ambience })
 }
 
 /// The music group and the two tracks inside it.
