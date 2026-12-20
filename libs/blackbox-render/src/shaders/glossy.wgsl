@@ -329,7 +329,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         let ray = reflect(-v, wet_normal);
         let wet_probe = probe_direction(in.world, ray, width);
         let env_water = layer_environment(wet_probe, width, env_scale * textureSampleLevel(env_map, env_sampler, wet_probe, 0.0).rgb);
-        let water_f = layer_fresnel(vec3<f32>(0.021), saturate(dot(wet_normal,v)), width);
+        let water_f = layer_reflectance(vec3<f32>(0.021), saturate(dot(wet_normal,v)), width);
         let water_sun = visibility * rig.color[0].xyz * surface_brdf(wet_normal,v,sun,max(0.13, width),vec3<f32>(0.021));
         let base = paint_linear(out.rgb);
         let coated = base * (1.0 - water_f) + occlusion * (env_water * water_f * reflection_intensity + water_sun);
@@ -365,14 +365,14 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         // Night dims the paint's own colour fully, but what it reflects only by half (in log terms), as on the wet
         // road: otherwise a glossy coat loses its reflections and reads matte in the dark.
         let reflected = max(out.rgb - diffuse_rgb, vec3(0.0));
-        out.rgb = min(out.rgb, diffuse_rgb)*night + reflected*sqrt(night);
+        out.rgb = min(out.rgb, diffuse_rgb)*paint_night_tint(night,painted,n.z) + reflected*sqrt(night);
     }
     if globals.fog_range.w < 0.5 {
         // Glossy finishes also mirror the lamps themselves, near sharply on a clear coat, each lamp at its own size.
         let roughness = select(0.3, material.surface.x, finish_on);
         let gloss = 1.0 - smoothstep(0.15, 0.55, roughness);
         let lobe = select(mix(48.0, 384.0, gloss), 1.0/(1.0/mix(48.0, 1600.0, gloss*gloss) + variance), finish_on);
-        let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,n,select(0.0, lobe, gloss > 0.0 && !emissive),0.0,select(0.0, shadow_data.car_night.w, finish_on),0.0);
+        let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,n,select(0.0, lobe, gloss > 0.0 && !emissive),0.0,select(0.0, shadow_data.car_night.w, finish_on),vec2(0.0));
         let coat_fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0);
         out.rgb += tex.rgb*diff.rgb*local.diffuse + clamp(spec,vec3(0.0),vec3(1.0))*diff.a*occlusion*local.specular
             + local.glint*gloss*mix(0.5, 1.0, coat_fresnel)*diff.a*occlusion*select(1.0, mix(1.0, shadow_data.car_night.y, saturate(shadow_data.local_options.w)), finish_on);
@@ -489,7 +489,7 @@ fn original_pixel(in: VsOut, tex: vec4<f32>) -> Shaded {
         + env * spec.a * diff.a * environment_gain;
     if material.surface.w<=11.5 { raw *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w); }
     if globals.fog_range.w < 0.5 {
-        let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,n,0.0,0.0,0.0,0.0);
+        let local = local_lights(in.world,n,globals.camera_pos.xyz-in.world,32.0,n,0.0,0.0,0.0,vec2(0.0));
         raw += tex.rgb*clamp(material.diffuse_min.rgb+material.diffuse_range.rgb*0.5,vec3(0.05),vec3(1.0))*local.diffuse + spec.rgb*local.specular;
     }
     out.rgb = clamp(raw,vec3(0.0),vec3(1.0));

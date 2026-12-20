@@ -114,6 +114,11 @@ pub struct RenderExperiments {
     /// Maximum number of local lights contributing to the shared light fog (0 to 64).
     pub local_light_fog_count: u32,
     pub local_headlight_strength: f32,
+    pub local_traffic_headlight_strength: f32,
+    /// Scale of the player vehicle's own lamp reach.
+    pub local_player_beam_reach: f32,
+    /// Aim trim in degrees above the vehicle's normal low-beam setting.
+    pub local_player_beam_lift: f32,
     pub local_light_limit: u32,
     pub local_shadow_count: u32,
     pub local_shadow_resolution: u32,
@@ -317,6 +322,9 @@ impl Default for RenderExperiments {
             local_street_haze_count: 8,
             local_light_fog_count: 8,
             local_headlight_strength: 1.15,
+            local_traffic_headlight_strength: 1.15,
+            local_player_beam_reach: 1.55,
+            local_player_beam_lift: 0.55,
             local_light_limit: 128,
             local_shadow_count: 8,
             local_shadow_resolution: 1024,

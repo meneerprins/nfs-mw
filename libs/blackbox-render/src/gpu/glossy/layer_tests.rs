@@ -32,6 +32,23 @@ fn environment(r: &mut Renderer, value: u8) {
 
 #[test]
 #[ignore = "needs a GPU"]
+fn white_environment_resolves_the_integrated_conductor_response() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless(SIZE).expect("GPU adapter");
+    environment(&mut r, 255);
+    rig(&mut r, 0.0);
+    // At normal incidence the black-tinted conductor has F0 = 0.65 * (1 - 0.35).
+    // For unit roughness its Smith single-scatter integral is approximately 1 - ln 2.
+    let f0 = 0.65 * 0.65;
+    for (width, expected) in [(0.08, f0), (1.0, f0 * (1.0 - std::f32::consts::LN_2))] {
+        let instances = mesh(&mut r, layer(SurfaceKind::Conductor, width, 0.0));
+        let sample = linear(center(&r.capture(96, 96, &frame(), &instances).unwrap()));
+        assert!((sample - expected).abs() < 0.012, "roughness {width}: {sample} vs {expected}");
+    }
+}
+
+#[test]
+#[ignore = "needs a GPU"]
 fn shadowed_car_diffuse_retains_color_without_inventing_fill_or_lifting_direct_light() {
     let _serial = test_support::serial();
     let Some(mut r) = test_support::headless(SIZE) else { return };

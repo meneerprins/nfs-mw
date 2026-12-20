@@ -2,7 +2,7 @@
 use wgpu::util::DeviceExt;
 
 pub(super) const SHADER: &str = include_str!("../../shaders/environment_source.wgsl");
-const SIZE: u32 = 256;
+pub(super) const SIZE: u32 = 256;
 const LEVELS: u32 = 9;
 
 pub(super) struct Source {
@@ -99,7 +99,12 @@ impl Source {
                 _ => &self.reduce,
             });
             pass.set_bind_group(0, group, &[]);
-            pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), 12);
+            // Seed writes two sets of faces from one read. Later reductions are independent.
+            let layers = match level {
+                0 => 6,
+                _ => 12,
+            };
+            pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), layers);
         }
     }
 }

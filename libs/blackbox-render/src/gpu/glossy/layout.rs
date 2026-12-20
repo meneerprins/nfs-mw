@@ -31,6 +31,7 @@ impl Layouts {
                 uniform(3),
                 uniform(5),
                 uniform(11),
+                sampled(12, wgpu::TextureSampleType::Float { filterable: true }),
                 wgpu::BindGroupLayoutEntry {
                     binding: 10,
                     visibility: wgpu::ShaderStages::FRAGMENT,

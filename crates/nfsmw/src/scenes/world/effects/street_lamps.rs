@@ -7,27 +7,55 @@ use super::super::{
     vehicle_effects::geometry::{color, glow},
 };
 
+use super::super::local_lights::city::Style;
 use super::super::local_lights::{StreetGlow, street_tint};
 
 /// Reuse the installed glass triangles in reflection and main views. A millimetre-scale
 /// bias keeps the emitting skin clear of the textured mesh without a second floating plate.
-fn lens(out: &mut Vec<EffectVertex>, lamp: &StreetGlow, tint: Vec3, gain: f32, strength: f32) {
+fn lens(out: &mut Vec<EffectVertex>, lamp: &StreetGlow, tint: Vec3, gain: f32, strength: f32, camera: Vec3) {
     let Some((pose, points)) = &lamp.lens else { return };
-    let rgb = tint.map(f32::sqrt).extend(1.0).to_array();
+    // Broad frosted panes need less radiance than a focussed road bulb.
+    // Limit the colour before the sRGB pass decodes it, rather than only
+    // scaling alpha after the decode, which can still clip all three channels.
+    let frosted = matches!(lamp.style, Style::Cluster | Style::Globe | Style::Banner | Style::Court | Style::Cage);
+    let power = match frosted {
+        true => (1.70 * strength).clamp(1.0, 2.8),
+        false => (2.8 * strength).clamp(1.0, 6.0),
+    };
+    let rgb = match frosted {
+        true => (tint / tint.max_element()).map(f32::sqrt),
+        false => tint.map(f32::sqrt),
+    }
+    .extend(1.0)
+    .to_array();
     let up = pose.z_axis.truncate().normalize_or_zero();
     for &point in points.iter() {
         let v = pose.transform_point3(point);
         let offset = v - lamp.at;
         let height = offset.dot(up);
         let side = offset - up * height;
-        let pos = v + 0.003 * side.normalize_or_zero() - up * 0.003;
+        // A cluster has several optical centres. Bias each pane toward
+        // the eye so inner faces never get pushed behind their own glass.
+        let pos = match lamp.style {
+            Style::Road => v + 0.003 * side.normalize_or_zero() - up * 0.003,
+            _ => v + (camera - v).normalize_or_zero() * 0.004,
+        };
         // Keep the cap dark. On the lower glass, light is strongest on the underside.
-        let falloff = 1.0 - (height / 0.145).clamp(0.0, 1.0);
+        let falloff = match lamp.style {
+            Style::Road => 1.0 - (height / 0.145).clamp(0.0, 1.0),
+            Style::Tube => 0.55,
+            Style::Cluster => 0.42 - 0.16 * height,
+            // Both lanterns also receive optical scatter across the centre of the pane.
+            Style::Banner => 0.31 - 0.20 * height,
+            Style::Globe => 0.29 - 0.12 * (height * 3.8).powi(2).min(1.0),
+            Style::Flood | Style::Tower => 0.68,
+            _ => 0.50,
+        };
         out.push(EffectVertex {
             position: pos.to_array(),
             color: color(rgb, gain.min(1.0) * falloff),
             uv: [0.5; 2],
-            detail: [(2.8 * strength).clamp(1.0, 6.0), -1.0],
+            detail: [power, -1.0],
         });
     }
 }
@@ -49,12 +77,36 @@ pub(super) fn append(
     if lamp.glass {
         return;
     }
-    let tint = street_tint(lamp.x, lamp.y);
+    let tint = match lamp.style {
+        Style::Road => street_tint(lamp.x, lamp.y),
+        _ => lamp.style.tint(),
+    };
+    if lamp.style.warning() {
+        if depth <= 0.3 {
+            return;
+        }
+        // The animated face supplies the symbol. A restrained, depth-tested
+        // halo lets the colour carry in rain without obscuring its outline.
+        let panel = matches!(lamp.style, Style::LaneCross | Style::LaneArrow);
+        let offset = if panel { 0.0 } else { 0.18 };
+        let center = at + (view.camera - at).normalize_or_zero() * offset;
+        let haze = gain * (1.0 + 0.5 * optics.unwrap_or_default());
+        let radius = (depth.sqrt() * 0.15).clamp(0.52, 1.8);
+        let hue = tint.extend(1.0).to_array();
+        glow(out, center, radius, color(hue, 0.30 * haze), view.camera, view.forward);
+        if !panel {
+            glow(out, center, radius * 0.42, color(hue, 0.65 * gain), view.camera, view.forward);
+        }
+        return;
+    }
     let lens_tint = match optics {
         Some(_) => tint,
         None => Vec3::new(1.0, 0.92, 0.72),
     };
-    lens(lenses, lamp, lens_tint, gain, strength);
+    lens(lenses, lamp, lens_tint, gain, strength, view.camera);
+    if !lamp.style.optics() {
+        return;
+    }
     if depth <= 0.0 {
         return;
     }
@@ -116,6 +168,7 @@ mod tests {
     fn sample() -> StreetGlow {
         let at = Vec3::X * 30.0;
         StreetGlow {
+            style: Style::Road,
             at,
             intensity: 1.0,
             x: Vec3::Y * 0.2,
@@ -125,6 +178,22 @@ mod tests {
                 glam::Mat4::from_translation(at),
                 std::sync::Arc::from([Vec3::Y * 0.2, -Vec3::Y * 0.2, Vec3::X * 0.1]),
             )),
+        }
+    }
+
+    #[test]
+    fn frosted_panes_keep_tint_and_highlight_headroom_at_default_glow() {
+        for style in [Style::Cluster, Style::Globe, Style::Banner] {
+            let lamp = StreetGlow { style, ..sample() };
+            let mut glass = Vec::new();
+            lens(&mut glass, &lamp, style.tint(), 0.8, 0.8, Vec3::ZERO);
+            assert_eq!(glass.len(), 3);
+            for v in glass {
+                assert_eq!(v.color[2] > v.color[0], style != Style::Banner);
+                let peak = ((v.detail[0] + 0.055) / 1.055).powf(2.4) * f32::from(v.color[3]) / 255.0;
+                let limit = if style.optics() { 0.60 } else { 0.85 };
+                assert!((0.4..limit).contains(&peak), "{style:?} pane peak {peak}");
+            }
         }
     }
 

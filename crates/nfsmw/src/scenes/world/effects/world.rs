@@ -98,7 +98,7 @@ impl WorldScene {
         };
         let mut lamp_flares = Vec::new();
         for lamp in &self.street_glows {
-            if night_optics > 0.0 && glow_strength > 0.0 && lamp.intensity > 0.0 {
+            if night_optics > 0.0 && glow_strength > 0.0 && lamp.intensity > 0.0 && lamp.style.optics() {
                 lamp_flares.push(blackbox_gfx::effects::FlareSource {
                     position: lamp.at,
                     colour: super::super::local_lights::street_tint(lamp.x, lamp.y),

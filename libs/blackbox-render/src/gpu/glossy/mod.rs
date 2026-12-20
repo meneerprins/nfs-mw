@@ -1,5 +1,6 @@
 //! Glossy shading: the lighting rig, the environment cube map and the registered materials.
 
+mod dfg;
 mod env;
 mod irradiance;
 #[cfg(test)]
@@ -123,7 +124,7 @@ impl Glossy {
         let irradiance = irradiance::Irradiance::new(device, cache);
         let screen = screen::Screen::new(device);
         let filtered = prefilter::Prefilter::new(device, cache);
-        let probe = probe::Probe::new(device, SKY_FACE_SIZE, faces.each_ref().map(Vec::as_slice));
+        let probe = probe::Probe::new(device, queue, SKY_FACE_SIZE, faces.each_ref().map(Vec::as_slice));
         let scene = scene_group(
             device,
             &layouts,
@@ -279,6 +280,7 @@ fn scene_group(
             wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::TextureView(linear_filtered) },
             wgpu::BindGroupEntry { binding: 10, resource: wgpu::BindingResource::TextureView(&probe.depth) },
             wgpu::BindGroupEntry { binding: 11, resource: probe.control.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::TextureView(&probe.dfg) },
         ],
     })
 }

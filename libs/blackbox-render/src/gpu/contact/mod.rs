@@ -40,6 +40,11 @@ pub(super) struct Contact {
 }
 
 impl Contact {
+    /// The current march output, before optional temporal cascade reconstruction.
+    pub(super) fn visibility_mask(&self) -> &wgpu::TextureView {
+        self.screen.as_ref().map_or(&self.mask, |pass| &pass.mask)
+    }
+
     fn new(device: &wgpu::Device, size: (u32, u32), cache: Option<&wgpu::PipelineCache>) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("contact inputs"),
@@ -211,9 +216,11 @@ impl Renderer {
                 pass.encode(&self.device, &self.queue, encoder, (view_proj, to_sun), &surfaces.targets, size);
             }
         }
-        let mask = contact.screen.as_ref().map_or(&contact.mask, |pass| &pass.mask).clone();
-        if self.shared.shadows.contact != mask {
-            self.shared.shadows.set_contact(&self.device, &self.shared.glossy.material, mask);
+        // The cascade resolve reads this intermediate directly. Publishing it would
+        // rebuild every material twice per frame, even when both textures persist.
+        let mask = contact.visibility_mask();
+        if !self.cascade_history_active(frame) && self.shared.shadows.contact != *mask {
+            self.shared.shadows.set_contact(&self.device, &self.shared.glossy.material, mask.clone());
             if let Some(glossy) = &mut self.glossy {
                 glossy.rebind_shadows(&self.device, &self.shared.shadows);
             }

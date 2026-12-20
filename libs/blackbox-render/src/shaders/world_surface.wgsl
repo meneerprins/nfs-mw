@@ -57,7 +57,28 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     if WORLD_KIND != 2u || shadow_data.projected.x < 0.5 {
         visibility = scene_visibility(in.world, receiver, in.clip.xy, in.receives_shadow);
     }
-    var light = in.world_ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + in.world_diffuse * visibility * cloud_visibility(in.world);
+    var ambient = in.world_ambient;
+    var direct = in.world_diffuse;
+    if WORLD_KIND == 2u && shadow_data.world.w > 0.0 && globals.surface_ambient.w > 0.5 {
+        // A leaf card represents a cluster of leaves. Its authored normal can
+        // face away from both the camera and sun. Retain the painted variation
+        // while allowing skylight through gaps in that cluster.
+        // The extra skylight and transmission fall away at dusk. Local
+        // lamps below still illuminate leaves with their full intensity.
+        let amount = saturate(shadow_data.world.w)*mix(1.0,0.25,shadow_data.local_options.w);
+        let sky = globals.surface_ambient.xyz * globals.fog_color.w;
+        let fill = max(0.78*sky-ambient,vec3(0.0));
+        ambient += amount*(0.62*fill+0.18*ambient);
+        ao = mix(ao,1.0,0.55*amount);
+        // Thin leaves pass some backlight. Transmitted sunlight must still
+        // respect cloud cover and geometry shadows. Fade it on distant cards.
+        let ndl = clamp(dot(in.normal,-globals.light_dir.xyz),-1.0,1.0);
+        let wrap = (1.0-max(ndl,0.0))*(0.13+0.25*max(-ndl,0.0));
+        let distance = length(globals.camera_pos.xyz-in.world);
+        let fade = 1.0-smoothstep(80.0,360.0,distance);
+        direct += globals.surface_diffuse.xyz*(amount*wrap*fade);
+    }
+    var light = ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + direct * visibility * cloud_visibility(in.world);
     light *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     let alpha = select(texel.a * in.color.a, texel.a, WORLD_KIND == 2u);
     var local = vec3(0.0);

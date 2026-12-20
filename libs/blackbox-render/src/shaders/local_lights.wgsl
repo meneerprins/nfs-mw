@@ -39,7 +39,7 @@ fn local_light_mask(world:vec3<f32>, bucket:u32)->u32 {
 // sample the same hotspot, lateral fill and cutoff.
 fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
     let h=dot(ray,plane.xyz);
-    if plane.w<1.5 { return 1.0-smoothstep(0.10,0.30,h); }
+    if plane.w==1.0 || plane.w==3.0 { return 1.0-smoothstep(0.10,0.30,h); }
     let right=normalize(cross(axis,plane.xyz));
     let side=dot(ray,right);
     let step_up=0.075*smoothstep(-0.02,0.13,side);
@@ -52,7 +52,7 @@ fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
     return cutoff*(0.43+0.49*exp2(-dot(fill,fill))+0.60*exp2(-dot(hotspot,hotspot)));
 }
 fn local_lighting(world:vec3<f32>,normal:vec3<f32>)->vec3<f32> {
-    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,0.0).diffuse;
+    return local_lights(world,normal,vec3(0.0),0.0,normal,0.0,0.0,0.0,vec2(0.0)).diffuse;
 }
 
 // Dielectric GGX directional response, with correlated Smith visibility and Schlick Fresnel.
@@ -80,7 +80,7 @@ fn world_highlight(n:vec3<f32>,v:vec3<f32>,l:vec3<f32>,alpha2:f32)->f32 {
 // in metres, so its mirror image grows as it nears, and leaves the glint brighter before it is compressed.
 struct LocalLights { diffuse:vec3<f32>, specular:vec3<f32>, glint:vec3<f32> };
 fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
-    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet_stretch:f32)->LocalLights {
+    glint_normal:vec3<f32>,glint_power:f32,alpha2:f32,size:f32,wet:vec2<f32>)->LocalLights {
     var result=LocalLights(vec3(0.0),vec3(0.0),vec3(0.0));
     if shadow_data.local_options.x<0.5 { return result; }
     let shiny=power>0.0 && shadow_data.local_tuning.x>0.0;
@@ -88,6 +88,13 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     let n=normal/max(length(normal),0.0001);
     let g=glint_normal/max(length(glint_normal),0.0001);
     let v=view/max(length(view),0.0001);
+    let wet_stretch=wet.x;
+    let pool_mirror=wet.y;
+    let reflected=reflect(-v,g);
+    // The projected view gives wet highlights a common long axis on this receiver.
+    // At normal incidence the direction vanishes and the lobe becomes circular.
+    let tangent=v-g*dot(v,g);
+    let stretch_axis=tangent*inverseSqrt(max(dot(tangent,tangent),0.01));
     for(var bucket=0u;bucket<4u;bucket++) {
       var mask=local_light_mask(world,bucket);
       loop {
@@ -102,10 +109,15 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let d=sqrt(distance2);
         let l=delta/d;
         let lambert=max(dot(n,l),0.0);
-        var cone=smoothstep(shadow_data.local_directions[i].w,shadow_data.local_colors[i].w,
-            dot(-l,shadow_data.local_directions[i].xyz));
+        let facing=dot(-l,shadow_data.local_directions[i].xyz);
+        var cone=smoothstep(shadow_data.local_directions[i].w,shadow_data.local_colors[i].w,facing);
+        // Only a specular image of the emitter can contribute outside its beam.
+        // Do this before the projector profile, half-vector and GGX evaluation.
+        let side_min=select(-0.1,-0.7,size>0.0);
+        if cone<=0.0 && (!glinting || facing<=side_min) { continue; }
         var spill=0.0;
-        if shadow_data.local_uppers[i].w>1.5 {
+        let beam_mode = shadow_data.local_uppers[i].w;
+        if beam_mode==2.0 || beam_mode==4.0 {
             // Approximate faint reflected light above a dipped projector at close range.
             // Confine it to diffuse, upright receivers inside the visible cone.
             let height=dot(-l,shadow_data.local_uppers[i].xyz);
@@ -119,15 +131,15 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let h=half_sum/max(length(half_sum),0.0001);
         var highlight=0.0;
         var glint=0.0;
-        if shiny {
-            highlight=pow(max(dot(n,h),0.0),max(power,1.0))*lambert;
+        if shiny && cone>0.0 && lambert>0.0 {
             if alpha2>0.0 { highlight=world_highlight(n,v,l,alpha2); }
+            else { highlight=pow(max(dot(n,h),0.0),max(power,1.0))*lambert; }
         }
         // A glint is the mirrored emitter. A street lamp's bulb stays visible a little outside its beam, from the side;
         // a headlight (it has an upper cutoff) barely shows outside its beam and never from behind.
         // Car paint (`size` > 0) sees a lamp's lantern head from level with it, too.
         let side=select(select(0.5,0.8,size>0.0),0.05,shadow_data.local_uppers[i].w>0.5);
-        let emitter=max(cone,side*smoothstep(select(-0.1,-0.7,size>0.0),select(0.4,0.2,size>0.0),dot(-l,shadow_data.local_directions[i].xyz)));
+        let emitter=max(cone,side*smoothstep(side_min,select(0.4,0.2,size>0.0),facing));
         // A mirror image keeps the emitter's brightness at any distance; only its size changes. The lobe's peak is
         // therefore not scaled by how much light reaches the surface, so a light next to the road does not saturate
         // into a broad white patch and a distant lamp still leaves a visible streak.
@@ -138,16 +150,28 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
                 let radius=size*select(1.0,0.5,shadow_data.local_uppers[i].w>0.5)/(2.0*d);
                 lobe=1.0/(1.0/lobe+radius*radius);
             }
-            var alignment=clamp(dot(g,h),0.0,1.0);
-            if wet_stretch>0.0 {
-                // Broaden along the projected viewing direction only. Across the lane
-                // the water still mirrors a point, even when the glint stretches toward us.
-                let tangent=v-g*dot(v,g);
-                let along=dot(h,tangent);
-                let spread=along*along/max(dot(tangent,tangent),0.01);
-                alignment=min(1.0,alignment+0.32*wet_stretch*spread*alignment);
-            }
+            let alignment=clamp(dot(g,h),0.0,1.0);
             var shape=pow(alignment,lobe);
+            if wet_stretch>0.0 {
+                // Peak-normalized anisotropic GGX profile. A tight core rides on a
+                // longer, less intense skirt that follows the road toward the eye.
+                let along=dot(h,stretch_axis);
+                let nh2=alignment*alignment;
+                let across2=max(0.0,1.0-nh2-along*along);
+                let q=1.0+lobe*(0.76*across2+0.058*along*along);
+                let streak=nh2/(q*q);
+                shape=mix(shape,streak*(1.3+0.55*streak),wet_stretch);
+                if pool_mirror>0.0 && dot(g,l)>0.0 && dot(g,v)>0.0 {
+                    // Measure the angular miss in reflection space. This keeps
+                    // the image of the lamp compact even at grazing angles.
+                    // Combine its radius in metres with residual normal variance.
+                    let radius=select(0.22,0.11,shadow_data.local_uppers[i].w>0.5);
+                    let width2=radius*radius/distance2+0.08/lobe;
+                    let miss=reflected-l;
+                    let core=width2/(width2+dot(miss,miss));
+                    shape=mix(shape,0.38*shape+12.0*core*core,pool_mirror);
+                }
+            }
             if size>0.0 {
                 // Compact highlight riding on the clear coat. The same angular-size
                 // and normal-variance limits as the base lobe keep it stable in motion.
@@ -172,14 +196,25 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
                 visibility=mix(1.0,local_shadow_visibility(uv,p.z-0.00003,i),shadow_data.local_weights[i/4u][i%4u]);
             }
         }
-        let falloff=pow(max(1.0-d*d/(light.w*light.w),0.0),2.0)/(1.0+0.04*d*d);
+        let reach=max(1.0-distance2/(light.w*light.w),0.0);
+        let falloff=reach*reach/(1.0+0.04*distance2);
         let colour=shadow_data.local_colors[i].rgb*(falloff*visibility);
-        if lit { result.diffuse+=colour*(lambert*diffuse_cone); }
+        if lit {
+            result.diffuse+=colour*(lambert*diffuse_cone);
+            // A narrow forward lobe fills the road beyond the near pool. Keep the
+            // cutoff, shadow and smooth range fade, without boosting mirror glints.
+            if beam_mode>2.5 {
+                let focus=smoothstep(0.915,0.998,facing)*smoothstep(3.0,15.0,d);
+                let core=focus*reach*reach/(1.0+0.0016*distance2);
+                let receiver=lambert/(1.0+4.0*lambert);
+                result.diffuse+=shadow_data.local_colors[i].rgb*(1.55*receiver*cone*core*visibility);
+            }
+        }
         if lit_highlight { result.specular+=colour*(highlight*cone); }
         // The emitter term carries its own cone and fades gently with distance (a lamp far down the road still streaks).
         // On car paint the lamp's size already shrinks it with distance; only the light's reach fades it out.
-        let reach=max(1.0-d*d/(light.w*light.w),0.0);
-        let glint_falloff=select(reach/(1.0+0.02*d*d),smoothstep(0.0,0.3,reach),size>0.0);
+        // Water reflects a compact source farther than the diffuse pool below it.
+        let glint_falloff=select(reach/(1.0+mix(0.02,0.002,wet_stretch)*distance2),smoothstep(0.0,0.3,reach),size>0.0);
         if lit_glint { result.glint+=shadow_data.local_colors[i].rgb*(glint_falloff*visibility*glint); }
       }
     }

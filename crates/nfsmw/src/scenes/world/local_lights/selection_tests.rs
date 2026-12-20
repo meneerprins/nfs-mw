@@ -16,6 +16,7 @@ fn switches() -> Switches {
 
 fn fixture(street: bool) -> Fixture {
     Fixture {
+        style: Style::Road,
         position: Vec3::new(0.0, 0.0, 8.0),
         direction: Vec3::NEG_Z,
         street,

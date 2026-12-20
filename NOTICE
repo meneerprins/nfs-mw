@@ -458,6 +458,11 @@ https://github.com/madelrandel-blip/NFSMW-Recompiled
 No code copied. PC bezel contour and bilinear-footprint coverage independently implemented.
 
 Reflection integration filtering references
+
+Jonathan Dupuy and Anis Benyoub, Sampling Visible GGX Normals with Spherical Caps (2023)
+  https://arxiv.org/abs/2306.05044
+  Mathematical reference for the independently implemented BRDF table in gpu/glossy/dfg.rs.
+  No source or precomputed data copied.
 -------------------------------------------
 Google Filament (Apache-2.0), pre-filtered importance sampling theory:
 https://google.github.io/filament/main/filament.html
@@ -529,3 +534,7 @@ Sun shaft volume design reference: Bart Wronski, Volumetric Fog (SIGGRAPH 2014).
 Vehicle rain motion design reference: Tatarchuk and Isidoro, Artist-Directable Real-Time Rain Rendering.
 https://advances.realtimerendering.com/s2006/Tatarchuk-Rain.pdf
 Independent implementation.
+
+City lighting design reference: ARCHIE, Sun Set (https://nfsmods.xyz/mod/6659).
+Independent fixture and sign treatment using the player's installed scenery.
+No mod code, configuration or assets are included.

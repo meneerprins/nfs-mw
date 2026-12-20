@@ -1,5 +1,6 @@
 // Independent coated dielectric/conductor models; see custom-car-materials.md.
 @group(2) @binding(9) var linear_environment: texture_cube<f32>;
+@group(2) @binding(12) var environment_dfg: texture_2d<f32>;
 
 fn layer_environment(direction: vec3<f32>, roughness: f32, sharp: vec3<f32>) -> vec3<f32> {
     if textureNumLevels(linear_environment) <= 1u { return paint_linear(sharp); }
@@ -8,8 +9,13 @@ fn layer_environment(direction: vec3<f32>, roughness: f32, sharp: vec3<f32>) -> 
     return mix(paint_linear(sharp), filtered, smoothstep(0.08, 0.32, roughness));
 }
 
-fn layer_fresnel(f0: vec3<f32>, nv: f32, roughness: f32) -> vec3<f32> {
-    return f0 + (max(vec3<f32>(1.0 - roughness), f0) - f0) * pow(1.0 - nv, 5.0);
+// Specular split sum. The table integrates masking and Fresnel over the whole
+// lobe, including the loss of grazing reflections on rough surfaces.
+fn layer_reflectance(f0: vec3<f32>, nv: f32, roughness: f32) -> vec3<f32> {
+    let size = vec2<f32>(textureDimensions(environment_dfg));
+    let uv = (vec2(sqrt(nv), roughness) * (size - 1.0) + 0.5) / size;
+    let dfg = textureSampleLevel(environment_dfg, env_sampler, uv, 0.0).rg;
+    return f0 * dfg.x + dfg.y;
 }
 
 // Four neighbouring lattice samples, one XY face of a volume of metallic pigment.
@@ -154,9 +160,7 @@ fn layered_material(n: vec3<f32>, base_nv: f32, v: vec3<f32>, sun: vec3<f32>, ba
         f0 = mix(vec3<f32>(0.13), pigment, 0.32);
         body *= 0.83;
     }
-    let fresnel = layer_fresnel(f0, nv, roughness);
     let highlight = visibility * rig.color[0].xyz * surface_brdf(n, v, sun, roughness, f0);
-    let reflection = environment * fresnel * intensity;
     if kind == 6u {
         // Existing tint/opacity controls absorption. Reflections grow towards grazing
         // angles, independently of tint, with no second clearcoat on the glass.
@@ -169,6 +173,8 @@ fn layered_material(n: vec3<f32>, base_nv: f32, v: vec3<f32>, sun: vec3<f32>, ba
         let transmitted_rgb = paint_encoded(min(body, paint_linear(albedo) * 0.20) * (1.0 - pane_f));
         return vec4<f32>((transmitted_rgb * opacity + reflected_rgb) / max(alpha, 0.01), alpha);
     }
+    let fresnel = layer_reflectance(f0, nv, roughness);
+    let reflection = environment * fresnel * intensity;
     let dielectric_loss = 1.0 - max(fresnel.r, max(fresnel.g, fresnel.b));
     var grain = 1.0;
     if kind == 8u { grain = mix(flake_variation(local * 0.62), flake_variation(local * 1.30), 0.50); }
@@ -198,12 +204,12 @@ fn layered_material(n: vec3<f32>, base_nv: f32, v: vec3<f32>, sun: vec3<f32>, ba
         let flake_roughness = max(roughness, select(0.36, 0.45, kind == 3u));
         let flake_env = layer_environment(reflected, flake_roughness, sharp);
         let flake_sun = visibility * rig.color[0].xyz * surface_brdf(n, v, sun, flake_roughness, flake_color);
-        color += flake_strength * occlusion * (flake_env * layer_fresnel(flake_color, nv, flake_roughness)
+        color += flake_strength * occlusion * (flake_env * layer_reflectance(flake_color, nv, flake_roughness)
             * intensity + flake_sun * variation);
     }
     if coat > 0.0 {
         let coat_roughness = select(coat_width, 0.18, kind == 7u || kind == 8u);
-        let coat_f = layer_fresnel(vec3<f32>(0.04), nv, coat_roughness) * coat;
+        let coat_f = layer_reflectance(vec3<f32>(0.04), nv, coat_roughness) * coat;
         let coat_env = layer_environment(coat_ray, coat_roughness, sharp);
         let coat_sun = visibility * rig.color[0].xyz * surface_brdf(n, v, sun, coat_roughness, vec3<f32>(0.04));
         color = color * (vec3<f32>(1.0) - coat_f) + occlusion

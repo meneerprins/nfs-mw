@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub(in crate::scenes::world) struct Fixture {
+    pub style: super::city::Style,
     pub position: Vec3,
     pub direction: Vec3,
     pub street: bool,
@@ -28,6 +29,12 @@ impl Fixture {
         let strip = name.starts_with("XO_TUNNEL_LIGHT_LONG_") || name.starts_with("XO_TUNNEL_LIGHT_RUNNING_");
         let combined = name.contains("_DEINST");
         if !round && !strip && !street {
+            if name.starts_with("XO_") || name.starts_with("XS_") || name.starts_with("TRN_NEON") {
+                if let Some(lights) = super::roadside::fixtures(&name, solid) {
+                    return lights;
+                }
+                return super::city::fixtures(&name, solid);
+            }
             return Vec::new();
         }
         // The catalogued group must be the only candidate; an ambiguous layout is not guessed.
@@ -102,18 +109,24 @@ impl Fixture {
                 let lens_half = ((max - min).truncate() * 0.5).clamp(glam::Vec2::splat(0.08), glam::Vec2::splat(0.7));
                 // Only the spotlight origin needs clearance for shadow casting.
                 let mut glow_position = (min + max) * 0.5;
-                let lens = if street && !lantern {
-                    glow_position.z = min.z;
-                    let mut points = Vec::with_capacity(indices.len());
-                    for &index in indices {
-                        points.push(Vec3::from_array(vertex(index)?.position));
+                let lens = match (street, lantern) {
+                    (true, false) => {
+                        glow_position.z = min.z;
+                        let mut points = Vec::with_capacity(indices.len());
+                        for &index in indices {
+                            points.push(Vec3::from_array(vertex(index)?.position));
+                        }
+                        Some(Arc::from(points))
                     }
-                    Some(Arc::from(points))
-                } else {
-                    None
+                    (false, _) => super::city::tube(solid, base, indices, group.diffuse_texture(solid)?),
+                    _ => None,
                 };
                 let lantern_half_height = if lantern { (max.z - min.z) * 0.30 } else { 0.0 };
                 Some(Self {
+                    style: match street {
+                        true => super::city::Style::Road,
+                        false => super::city::Style::Tube,
+                    },
                     position,
                     direction,
                     street,

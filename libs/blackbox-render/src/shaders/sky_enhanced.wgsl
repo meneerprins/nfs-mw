@@ -81,18 +81,21 @@ fn sky_encoded(colour: vec3<f32>) -> vec3<f32> {
 }
 
 fn atmosphere(ray: vec3<f32>, sun: vec3<f32>, coverage: f32) -> vec3<f32> {
-    let mu = clamp(dot(ray, sun), -1.0, 1.0);
     let horizon = pow(1.0 - max(ray.z, 0.0), 5.0);
+    // Keep the horizon and atmospheric fog when the entire daylight contribution vanishes.
+    let night_horizon = vec3(0.042, 0.052, 0.070);
+    let fog = mix(sky_linear(globals.fog_color.rgb), night_horizon, material.moon.w);
+    let fog_amount = 1.0 - smoothstep(-0.12, 0.03, ray.z);
+    let cycle_night = mix(vec3(0.023, 0.035, 0.060), night_horizon, horizon);
+    let night_sky = mix(vec3(0.008, 0.013, 0.027), cycle_night, material.celestial.w);
     let daylight = smoothstep(-0.12, 0.18, sun.z);
+    if daylight <= 0.0 { return mix(night_sky, fog, fog_amount); }
+    let mu = clamp(dot(ray, sun), -1.0, 1.0);
     let dusk = 1.0 - smoothstep(0.13, 0.42, sun.z);
     let air = 1.0 / max(ray.z + 0.16, 0.16);
     let extinction = exp(-vec3(0.045, 0.10, 0.22) * air);
     let rayleigh = 0.75 * (1.0 + mu * mu);
     let sky = vec3(0.24, 0.42, 0.72) * (vec3(1.0) - extinction) * vec3(4.8, 3.6, 2.5) * rayleigh;
-    // The cycle's night (`moon.w`, zero otherwise) takes the horizon fog to the clear-night horizon, so a
-    // dusk-preset fog colour does not glow below a night sky.
-    let night_horizon = vec3(0.042, 0.052, 0.070);
-    let fog = mix(sky_linear(globals.fog_color.rgb), night_horizon, material.moon.w);
     let sunward = smoothstep(-0.35, 0.85, dot(normalize(vec3(ray.xy, 0.001)), normalize(vec3(sun.xy, 0.001))));
     let warm_horizon = mix(fog, vec3(0.82, 0.30, 0.09), clamp(dusk * mix(0.30, 0.85, sunward) * material.appearance.w, 0.0, 1.0));
     var colour = mix(sky, warm_horizon, horizon * 0.85);
@@ -100,14 +103,11 @@ fn atmosphere(ray: vec3<f32>, sun: vec3<f32>, coverage: f32) -> vec3<f32> {
     let mie = 0.035 * (1.0 - 0.76 * 0.76) / pow(max(1.0 + 0.76 * 0.76 - 1.52 * mu, 0.01), 1.5);
     colour += sun_colour(sun) * mie * (0.4 + 0.6 * horizon);
     colour = mix(colour, vec3(dot(colour, vec3(0.24, 0.56, 0.20))) * vec3(0.90, 0.97, 1.05), coverage * 0.55);
-    // Clear night should retain a subtle horizon without resembling a daytime blue sky.
-    let cycle_night = mix(vec3(0.023, 0.035, 0.060), night_horizon, horizon);
-    let night_sky = mix(vec3(0.008, 0.013, 0.027), cycle_night, material.celestial.w);
-    colour = mix(night_sky, colour, daylight);
-    return mix(colour, fog, 1.0 - smoothstep(-0.12, 0.03, ray.z));
+    return mix(mix(night_sky, colour, daylight), fog, fog_amount);
 }
 
 fn solar_disk(ray: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    if sun.z <= -0.12 || material.appearance.y <= 0.0 { return vec3(0.0); }
     let mu = clamp(dot(ray, sun), -1.0, 1.0);
     // Baseline 0.53 degree disk; default size 2 gives a more readable 1.06 degrees.
     let radius = 0.00465 * material.appearance.x;
@@ -131,12 +131,20 @@ fn sky_output(background: vec3<f32>, disk: vec3<f32>) -> vec3<f32> {
     return clamp(sky_encoded(mapped + disk), vec3(0.0), vec3(1.0));
 }
 
-// Four midpoint samples through the 4 km slab: the shared map is rebuilt in bands every frame, so the light march is
-// kept short. The optical depth is the same integral as before, only more coarsely sampled.
-const LIGHT_STEPS: u32 = 4u;
-const LIGHT_STEP: f32 = CLOUD_THICKNESS / 4.0;
+// Spend more of the four sunlight samples near the visible cloud boundary.
+// The intervals still cover four kilometres, with a matching mip footprint per interval.
+const LIGHT_WIDTHS = array<f32, 4>(0.4, 0.7, 1.1, 1.8);
 
-fn clouds(ray: vec3<f32>, sun: vec3<f32>, coverage: f32, pixel: vec2<f32>) -> vec4<f32> {
+// The GPU comparison test switches to one light march per sample as a reference.
+override PAIR_CLOUD_LIGHT: bool = true;
+
+fn cloud_opacity(p: vec3<f32>, coverage: f32, distance_km: f32, step_size: f32) -> f32 {
+    let d = density(p, coverage, max(step_size, distance_km * 0.0041));
+    if d <= 0.001 { return 0.0; }
+    return 1.0 - exp(-d * step_size * 10.0);
+}
+
+fn clouds(ray: vec3<f32>, sun: vec3<f32>, coverage: f32) -> vec4<f32> {
     if coverage < 0.005 || ray.z < 0.015 { return vec4(0.0, 0.0, 0.0, 1.0); }
     let origin = vec3(globals.camera_pos.xy * 0.001, clamp(globals.camera_pos.z * 0.001, -0.2, 0.8));
     let entry = (CLOUD_BOTTOM - origin.z) / ray.z;
@@ -146,32 +154,49 @@ fn clouds(ray: vec3<f32>, sun: vec3<f32>, coverage: f32, pixel: vec2<f32>) -> ve
     let step_size = (exit - entry) / steps;
     // Midpoint quadrature has no screen-space dither lattice. Filter density to
     // the ray segment and angular footprint instead of concealing undersampling.
-    let phase = 0.5;
     var transmittance = 1.0;
     var radiance = vec3(0.0);
     let daylight = smoothstep(-0.12, 0.18, sun.z);
     let sky_fill = mix(vec3(0.48, 0.56, 0.68), vec3(0.48, 0.51, 0.55), coverage);
-    let phases = cloud_phases(dot(ray, sun));
-    let sunlight = sun_colour(sun)*5.0;
-    for (var i = 0u; i < u32(steps); i++) {
-        let p = origin + ray * (entry + (f32(i) + phase) * step_size);
-        let footprint = max(step_size, length(p-origin) * 0.0041);
-        let d = density(p, coverage, footprint);
-        if d > 0.001 {
-            let opacity = 1.0-exp(-d*step_size*10.0);
-            // With no daylight the direct and fill terms are both zero. Clouds still attenuate the stars and moon behind them.
-            if daylight > 0.0 {
-                var optical_depth = 0.0;
-                for (var light_step = 0u; light_step < LIGHT_STEPS; light_step++) {
-                    optical_depth += density(p + sun * ((f32(light_step)+0.5)*LIGHT_STEP), coverage, max(footprint, LIGHT_STEP)) * LIGHT_STEP;
-                }
-                let direct = cloud_scattering(optical_depth, phases);
-                let height = clamp((p.z-CLOUD_BOTTOM)/CLOUD_THICKNESS, 0.0, 1.0);
-                let light = sky_fill * mix(0.3, 0.6, height) + sunlight*direct;
-                radiance += transmittance * opacity * light * daylight;
-            }
-            transmittance *= 1.0 - opacity;
+    var phases = vec4(0.0);
+    var sunlight = vec3(0.0);
+    if daylight > 0.0 {
+        phases = cloud_phases(dot(ray, sun));
+        sunlight = sun_colour(sun)*5.0;
+    }
+    let pair = PAIR_CLOUD_LIGHT && daylight > 0.0;
+    let stride = select(1u, 2u, pair);
+    for (var i = 0u; i < u32(steps); i += stride) {
+        let distance_a = entry + (f32(i) + 0.5) * step_size;
+        let a = origin + ray * distance_a;
+        let alpha_a = cloud_opacity(a, coverage, distance_a, step_size);
+        let after_a = transmittance * (1.0 - alpha_a);
+        var alpha_b = 0.0;
+        if pair && i + 1u < u32(steps) && after_a >= 0.015 {
+            let distance_b = entry + (f32(i) + 1.5) * step_size;
+            alpha_b = cloud_opacity(origin + ray * distance_b, coverage, distance_b, step_size);
         }
+        // Keep both extinction samples. Sunlight uses a 0.4–1.8 km footprint,
+        // coarser than the view steps. Evaluate it at the visible opacity centroid
+        // so an empty neighbour cannot displace the light across a cloud edge.
+        let weight_b = after_a * alpha_b;
+        let weight = transmittance * alpha_a + weight_b;
+        if weight > 0.0 && daylight > 0.0 {
+            let p = a + ray * (step_size * weight_b / weight);
+            var optical_depth = 0.0;
+            var start = 0.0;
+            for (var light_step = 0u; light_step < 4u; light_step++) {
+                let width = LIGHT_WIDTHS[light_step];
+                let probe = p + sun * (start + 0.5 * width);
+                optical_depth += density(probe, coverage, width) * width;
+                start += width;
+            }
+            let direct = cloud_scattering(optical_depth, phases);
+            let height = clamp((p.z-CLOUD_BOTTOM)/CLOUD_THICKNESS, 0.0, 1.0);
+            let light = sky_fill * mix(0.3, 0.6, height) + sunlight*direct;
+            radiance += weight * light * daylight;
+        }
+        transmittance = after_a * (1.0 - alpha_b);
         if transmittance < 0.015 { break; }
     }
     // Distant clouds dissolve into the same horizon haze instead of forming a hard ring.
@@ -246,7 +271,9 @@ fn moon_picture_colour(ray: vec3<f32>, moon: vec3<f32>) -> vec3<f32> {
     if ray.z < 0.015 { cloud = vec4(0.0, 0.0, 0.0, 1.0); }
     let brightness = material.appearance.z;
     var celestial = vec3(0.0);
-    if material.moon.w > 0.0 && ray.z > 0.0 {
+    // The veil is exactly zero in full overcast. Keep the derivative in
+    // uniform flow, then restrict procedural moon noise to the visible disc.
+    if material.moon.w > 0.0 && coverage < 0.95 {
         let moon = normalize(material.moon.xyz);
         let moon_angle = acos(clamp(dot(ray, moon), -0.9999999, 0.9999999));
         let edge = max(fwidth(moon_angle), 0.0001);
@@ -255,7 +282,10 @@ fn moon_picture_colour(ray: vec3<f32>, moon: vec3<f32>) -> vec3<f32> {
         let cell = floor(ray * 700.0);
         let random = fract(sin(dot(cell, vec3(12.9898, 78.233, 39.425))) * 43758.5453);
         let star = smoothstep(0.9985, 0.9998, random) * (1.0 - smoothstep(0.15, 0.5, length(fract(ray*700.0)-vec3(0.5))));
-        var moon_colour = moon_surface(ray, moon, moon_angle) * moon_disk;
+        var moon_colour = vec3(0.0);
+        if moon_disk > 0.0 && material.moon_pic.x <= 0.5 {
+            moon_colour = moon_surface(ray, moon, moon_angle) * moon_disk;
+        }
         // A faint glow around the disc, as moonlight scatters in the air.
         moon_colour += vec3(0.55,0.62,0.78) * 0.03 * exp(-moon_angle / 0.035) * smoothstep(-0.02, 0.04, ray.z);
         if material.moon_pic.x > 0.5 { moon_colour = moon_picture_colour(ray, moon) * 0.9; }
@@ -280,5 +310,5 @@ fn moon_picture_colour(ray: vec3<f32>, moon: vec3<f32>) -> vec3<f32> {
     let elevation = uv.y*1.5707963;
     let ray = vec3(cos(azimuth)*cos(elevation), sin(azimuth)*cos(elevation), sin(elevation));
     if material.pano.x > 0.5 { return panorama_clouds(ray); }
-    return clouds(ray, sun_direction(), material.options.w, pixel.xy);
+    return clouds(ray, sun_direction(), material.options.w);
 }
