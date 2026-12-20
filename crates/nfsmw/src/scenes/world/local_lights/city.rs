@@ -20,6 +20,12 @@ pub(in crate::scenes::world) enum Style {
     Theater,
     Neon,
     Sign,
+    Amber,
+    Barricade,
+    Green,
+    LaneCross,
+    LaneArrow,
+    SignLamp,
     Tube,
 }
 
@@ -30,6 +36,10 @@ impl Style {
             Self::Globe | Self::Shelter | Self::Tube => Vec3::new(0.92, 1.03, 1.13),
             Self::Neon => Vec3::new(0.22, 0.68, 1.45),
             Self::Theater => Vec3::new(1.40, 0.84, 0.48),
+            Self::Amber | Self::Barricade => Vec3::new(1.0, 0.39, 0.055),
+            Self::LaneCross => Vec3::new(1.0, 0.055, 0.019),
+            Self::Green | Self::LaneArrow => Vec3::new(0.055, 1.0, 0.26),
+            Self::SignLamp => Vec3::new(0.97, 1.04, 1.16),
             _ => Vec3::new(1.26, 0.95, 0.64),
         }
     }
@@ -48,6 +58,9 @@ impl Style {
             Self::Theater => (19.0, 0.78),
             Self::Neon => (19.0, 0.52),
             Self::Sign => (0.0, 0.0),
+            Self::Amber | Self::Barricade | Self::Green => (7.5, 0.32),
+            Self::LaneCross | Self::LaneArrow => (9.0, 0.37),
+            Self::SignLamp => (9.5, 0.50),
             Self::Tube | Self::Road => (f32::INFINITY, 1.0),
         }
     }
@@ -57,12 +70,19 @@ impl Style {
             Self::Sign => 0.62,
             Self::Neon => 0.35,
             Self::Theater => 0.66,
+            Self::Amber | Self::Barricade => 1.55,
+            Self::Green => 2.4,
+            Self::LaneCross | Self::LaneArrow => 1.25,
             _ => 1.0,
         }
     }
 
     pub(super) fn visible_bulb(self) -> bool {
-        !matches!(self, Self::Theater | Self::Neon | Self::Sign | Self::Shelter)
+        !matches!(self, Self::Theater | Self::Neon | Self::Sign | Self::Shelter | Self::SignLamp)
+    }
+
+    pub(in crate::scenes::world) fn warning(self) -> bool {
+        matches!(self, Self::Amber | Self::Barricade | Self::Green | Self::LaneCross | Self::LaneArrow)
     }
 
     pub(in crate::scenes::world) fn optics(self) -> bool {
@@ -125,7 +145,13 @@ impl Face {
             Style::Tube => self.uv.iter().all(|v| v.x > 0.55 && (0.29..0.71).contains(&v.y)),
             Style::Theater => texture == 1918833625,
             Style::Neon | Style::Shelter | Style::Sign => true,
-            Style::Road => false,
+            Style::Road
+            | Style::Amber
+            | Style::Barricade
+            | Style::Green
+            | Style::LaneArrow
+            | Style::LaneCross
+            | Style::SignLamp => false,
         }
     }
 }

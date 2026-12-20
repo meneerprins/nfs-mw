@@ -78,7 +78,11 @@ fn drop_light(at: Vec3, lamps: &[super::super::local_lights::StreetGlow], night:
         }
         let cone = ((delta.z / d2.sqrt() - 0.22) / 0.47).clamp(0.0, 1.0);
         let edge = 1.0 - d2 / 400.0;
-        light += super::super::local_lights::street_tint(lamp.x, lamp.y) * (lamp.intensity * cone * cone * edge * edge);
+        let tint = match lamp.style.warning() {
+            true => lamp.style.tint() * 0.30,
+            false => super::super::local_lights::street_tint(lamp.x, lamp.y),
+        };
+        light += tint * (lamp.intensity * cone * cone * edge * edge);
     }
     let lit = (light * night).min(Vec3::ONE);
     (Vec3::splat(128.0) + lit * 126.0).extend(128.0 + lit.max_element() * 56.0).to_array().map(|x| x as u8)

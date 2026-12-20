@@ -39,7 +39,7 @@ fn local_light_mask(world:vec3<f32>, bucket:u32)->u32 {
 // sample the same hotspot, lateral fill and cutoff.
 fn cutoff_gain(ray:vec3<f32>,axis:vec3<f32>,plane:vec4<f32>)->f32 {
     let h=dot(ray,plane.xyz);
-    if plane.w<1.5 { return 1.0-smoothstep(0.10,0.30,h); }
+    if plane.w==1.0 || plane.w==3.0 { return 1.0-smoothstep(0.10,0.30,h); }
     let right=normalize(cross(axis,plane.xyz));
     let side=dot(ray,right);
     let step_up=0.075*smoothstep(-0.02,0.13,side);
@@ -116,7 +116,8 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let side_min=select(-0.1,-0.7,size>0.0);
         if cone<=0.0 && (!glinting || facing<=side_min) { continue; }
         var spill=0.0;
-        if shadow_data.local_uppers[i].w>1.5 {
+        let beam_mode = shadow_data.local_uppers[i].w;
+        if beam_mode==2.0 || beam_mode==4.0 {
             // Approximate faint reflected light above a dipped projector at close range.
             // Confine it to diffuse, upright receivers inside the visible cone.
             let height=dot(-l,shadow_data.local_uppers[i].xyz);
@@ -198,7 +199,17 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
         let reach=max(1.0-distance2/(light.w*light.w),0.0);
         let falloff=reach*reach/(1.0+0.04*distance2);
         let colour=shadow_data.local_colors[i].rgb*(falloff*visibility);
-        if lit { result.diffuse+=colour*(lambert*diffuse_cone); }
+        if lit {
+            result.diffuse+=colour*(lambert*diffuse_cone);
+            // A narrow forward lobe fills the road beyond the near pool. Keep the
+            // cutoff, shadow and smooth range fade, without boosting mirror glints.
+            if beam_mode>2.5 {
+                let focus=smoothstep(0.915,0.998,facing)*smoothstep(3.0,15.0,d);
+                let core=focus*reach*reach/(1.0+0.0016*distance2);
+                let receiver=lambert/(1.0+4.0*lambert);
+                result.diffuse+=shadow_data.local_colors[i].rgb*(1.55*receiver*cone*core*visibility);
+            }
+        }
         if lit_highlight { result.specular+=colour*(highlight*cone); }
         // The emitter term carries its own cone and fades gently with distance (a lamp far down the road still streaks).
         // On car paint the lamp's size already shrinks it with distance; only the light's reach fades it out.

@@ -158,8 +158,9 @@ impl Renderer {
             params.directions[slot] = direction.extend(light.outer_cos).to_array();
             params.colors[slot] = Vec3::from_array(light.color).extend(light.inner_cos).to_array();
             if let Some(up) = light.upper_plane {
-                params.uppers[slot] =
-                    Vec3::from_array(up.normal).extend(if up.asymmetric_projector { 2.0 } else { 1.0 }).to_array();
+                // Zero denotes an ordinary spot. Modes 1/2 have a cutoff, 3/4 add the long-throw core.
+                let mode = 1 + u8::from(up.asymmetric_projector) + 2 * u8::from(up.long_throw);
+                params.uppers[slot] = Vec3::from_array(up.normal).extend(f32::from(mode)).to_array();
             }
             if slot >= shadow_count || !light.casts_shadow {
                 continue;

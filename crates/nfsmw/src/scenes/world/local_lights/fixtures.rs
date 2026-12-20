@@ -30,6 +30,9 @@ impl Fixture {
         let combined = name.contains("_DEINST");
         if !round && !strip && !street {
             if name.starts_with("XO_") || name.starts_with("XS_") || name.starts_with("TRN_NEON") {
+                if let Some(lights) = super::roadside::fixtures(&name, solid) {
+                    return lights;
+                }
                 return super::city::fixtures(&name, solid);
             }
             return Vec::new();

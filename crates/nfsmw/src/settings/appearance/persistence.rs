@@ -6,17 +6,37 @@ macro_rules! lighting {
     ($($field:ident : $kind:ty),* $(,)?) => {
         #[derive(Serialize, Deserialize)]
         #[serde(default)]
-        struct Lighting { projected_shadows: bool, $($field: $kind,)* }
+        struct Lighting {
+            projected_shadows: bool,
+            // Older profiles have a single strength setting for both sets of lamps.
+            #[serde(default)]
+            local_traffic_headlight_strength: Option<f32>,
+            $($field: $kind,)*
+        }
         impl Default for Lighting { fn default() -> Self { Self::from(RenderExperiments { street_optics: true, vehicle_glare: true, road_drainage: true, ..Default::default() }) } }
         impl From<RenderExperiments> for Lighting {
-            fn from(v: RenderExperiments) -> Self { Self { projected_shadows: v.shadow_projection.is_some(), $($field: v.$field,)* } }
+            fn from(v: RenderExperiments) -> Self {
+                Self {
+                    projected_shadows: v.shadow_projection.is_some(),
+                    local_traffic_headlight_strength: Some(v.local_traffic_headlight_strength),
+                    $($field: v.$field,)*
+                }
+            }
         }
         impl From<Lighting> for RenderExperiments {
-            fn from(v: Lighting) -> Self { Self { shadow_projection: v.projected_shadows.then_some(super::shadows::PROJECTION), $($field: v.$field,)* ..Self::default() }.sanitized() }
+            fn from(v: Lighting) -> Self {
+                Self {
+                    shadow_projection: v.projected_shadows.then_some(super::shadows::PROJECTION),
+                    local_traffic_headlight_strength: v.local_traffic_headlight_strength.unwrap_or(v.local_headlight_strength),
+                    $($field: v.$field,)*
+                    ..Self::default()
+                }.sanitized()
+            }
         }
     }
 }
 lighting! {
+    local_player_beam_reach: f32, local_player_beam_lift: f32,
     street_optics: bool, vehicle_glare: bool, road_drainage: bool,
     enhanced_windows: bool, per_car_environment: bool,
     moving_spill_shadows: bool,
@@ -49,6 +69,20 @@ lighting! {
     cached_shadows: bool, wide_shadow_detail: bool, shadow_detail_resolution: u32, cached_reflections: bool, screen_reflections: bool,
     sun_angle: f32, shadow_resolution: u32, shadow_distance: f32, shadow_caster_min_radius: f32, shadow_filter: f32, contact_length: f32,
 }
+#[cfg(test)]
+#[test]
+fn legacy_light_strength_seeds_both_beams_once() {
+    let saved: Lighting = toml::from_str("local_headlight_strength = 1.35").unwrap();
+    let mut options = RenderExperiments::from(saved);
+    assert_eq!(options.local_headlight_strength, 1.35);
+    assert_eq!(options.local_traffic_headlight_strength, 1.35);
+    options.local_headlight_strength = 0.4;
+    let text = toml::to_string(&Lighting::from(options)).unwrap();
+    let loaded = RenderExperiments::from(toml::from_str::<Lighting>(&text).unwrap());
+    assert_eq!(loaded.local_headlight_strength, 0.4);
+    assert_eq!(loaded.local_traffic_headlight_strength, 1.35);
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct Stored {

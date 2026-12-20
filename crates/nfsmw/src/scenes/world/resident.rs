@@ -242,11 +242,12 @@ impl SectionResources {
                 }
             }
             let name = solid.name.to_ascii_uppercase();
-            if name.starts_with("XS_") || name.starts_with("TRN_NEON") {
+            if name.starts_with("XS_") || name.starts_with("XO_") || name.starts_with("TRN_NEON") {
                 for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
                     let Some(texture) = group.diffuse_texture(solid) else { continue };
                     if group.effect_id == 0
-                        && super::local_lights::city::sign(&name, texture).is_some()
+                        && (super::local_lights::city::sign(&name, texture).is_some()
+                            || super::local_lights::roadside::warning(&name, texture).is_some())
                         && lookup(texture).is_some_and(|(_, blend)| blend == BlendMode::Opaque)
                     {
                         *material = Some(Shading::WorldEmissive);

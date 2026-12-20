@@ -234,7 +234,12 @@ fn local_lights(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
         super::controls::choice(ui, "Fog grid quality", &mut lab.options.local_light_fog_quality, &[1, 2, 3], defaults.local_light_fog_quality);
         ui.small("Fog grid: 1 = low, 2 = medium, 3 = high. Higher quality and light counts can increase GPU cost. Loaded fixtures limit coverage.");
         super::controls::slider(ui, &mut lab.options.local_street_range, 10.0..=120.0, "Street light reach (m)", defaults.local_street_range);
-        super::controls::slider(ui, &mut lab.options.local_headlight_strength, 0.0..=5.0, "Headlight strength", defaults.local_headlight_strength);
+        super::controls::slider(ui, &mut lab.options.local_headlight_strength, 0.0..=5.0, "Player headlight strength", defaults.local_headlight_strength);
+        super::controls::slider(ui, &mut lab.options.local_player_beam_reach, 0.75..=2.0, "Player headlight reach (×)", defaults.local_player_beam_reach)
+            .on_hover_text("Multiplies the reach set by the car's optics in the garage.");
+        super::controls::slider(ui, &mut lab.options.local_player_beam_lift, -1.0..=1.5, "Player headlight lift (°)", defaults.local_player_beam_lift)
+            .on_hover_text("Positive angles raise the beam and its upper edge. The lights follow vehicle pitch.");
+        super::controls::slider(ui, &mut lab.options.local_traffic_headlight_strength, 0.0..=5.0, "Traffic headlight strength", defaults.local_traffic_headlight_strength);
         super::controls::choice(ui, "Active light limit", &mut lab.options.local_light_limit, &[8, 16, 32, 64, 128], defaults.local_light_limit);
         super::controls::choice(ui, "Shadowed lights", &mut lab.options.local_shadow_count, &[0, 2, 4, 8, 16], defaults.local_shadow_count);
         super::controls::choice(ui, "Local shadow resolution", &mut lab.options.local_shadow_resolution, &[512, 1024, 2048], defaults.local_shadow_resolution);

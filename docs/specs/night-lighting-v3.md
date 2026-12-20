@@ -78,3 +78,19 @@ the same distance, damage and budget checks as other street fixtures.
 Limit decorative lighting to recognized surfaces and use short pools for
 covered entrances, shelters and industrial fixtures. Validate the same
 views with lights off, in daylight, in rain and without replacement mods.
+
+## Roadside warning lights and player beams
+
+These are artistic enhancements to the local lighting options. Recognize
+warning glass, lane symbols and freeway sign projectors by installed model
+and material. Use the existing scenery animation or marker phase for both
+the visible source and nearby spill. Keep the warning color on the beacon
+above a group of crash barrels. Leave unmarked barrels dark. Aim sign
+lights from the lower rail toward the front of the panel. Keep shadows
+available for the player, with short, unshadowed pools for these fixtures.
+
+Preserve the per-car optics, beam switch, damage and vehicle pitch.
+Give the player adjustable extra throw and a gentler upper transition.
+Keep traffic at the old shared brightness when reading a saved profile
+without a separate traffic setting. The two controls then work independently.
+Check the Viper on a dark straight, the sign gantry and a curve in rain.

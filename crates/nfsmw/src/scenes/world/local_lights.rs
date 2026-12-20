@@ -21,6 +21,9 @@ mod fixtures;
 pub(super) mod lantern;
 mod light_bars;
 mod profile;
+pub(super) mod roadside;
+#[cfg(test)]
+mod roadside_tests;
 mod selection;
 mod spill_shadows;
 mod taillights;
@@ -74,6 +77,7 @@ pub(super) fn headlight(
         upper_plane: Some(blackbox_gfx::BeamCutoff {
             normal: upper.to_array(),
             asymmetric_projector: optics.is_some_and(|p| p.projector == Some(true)),
+            long_throw: false,
         }),
         casts_shadow: true,
         shadow_exclude: None,
@@ -82,6 +86,30 @@ pub(super) fn headlight(
         inner_cos,
         color: (colour * strength).to_array(),
     }
+}
+
+/// Start with the installed lamp position and the garage optics. Only the player's
+/// pair gets the extra throw and user adjustment. Apply both in the car's frame.
+fn player_beam(
+    transform: glam::Mat4,
+    lamp: &super::car_lights::Lamp,
+    level: f32,
+    optics: Option<crate::garage::vehicle_lighting::Optics>,
+    options: &blackbox_gfx::RenderExperiments,
+) -> LocalLight {
+    let mut beam = headlight(transform, lamp, level * options.local_headlight_strength, optics);
+    let axis = transform.transform_vector3(lamp.direction).normalize_or_zero();
+    let up = transform.transform_vector3(Vec3::Z).normalize_or_zero();
+    let lift = options.local_player_beam_lift.to_radians();
+    beam.range *= options.local_player_beam_reach;
+    beam.direction = (axis + up * (lift - 0.035).tan()).normalize_or_zero().to_array();
+    if let Some(plane) = &mut beam.upper_plane {
+        // The shader's fade spans 0.10..0.30. Widen it to about 3.6 degrees
+        // around the original 0.69-degree dip, then raise both edges together.
+        plane.normal = (up * 3.2 + axis * (0.20 + 3.2 * (0.012 - lift).tan())).to_array();
+        plane.long_throw = true;
+    }
+    beam
 }
 
 impl WorldScene {
@@ -104,15 +132,10 @@ impl WorldScene {
                 true => Some(state.optics),
                 false => self.garage.lighting.custom(&drive.car_name),
             };
-            if state.beam_level() > 0.0 {
+            if state.beam_level() > 0.0 && options.local_headlight_strength > 0.0 {
                 for lamp in lamps.lamps().iter().filter(|l| l.kind == Kind::Head && l.flags & state.broken == 0).take(2)
                 {
-                    lights.push(headlight(
-                        transform,
-                        lamp,
-                        options.local_headlight_strength * state.beam_level(),
-                        optics,
-                    ));
+                    lights.push(player_beam(transform, lamp, state.beam_level(), optics, &options));
                 }
             }
         }
@@ -127,13 +150,14 @@ impl WorldScene {
             false => 1.0,
         };
         if options.local_traffic_headlights
+            && options.local_traffic_headlight_strength > 0.0
             && let Some(cars) = &self.traffic
         {
             let camera = self.gameplay_lens(renderer.aspect_ratio()).position;
             let available_cars = selection::remaining_slots(options.local_light_limit, lights.len() + tail.len()) / 2;
             cars.local_headlights(
                 camera,
-                options.local_headlight_strength,
+                options.local_traffic_headlight_strength,
                 options.local_traffic_limit.min(available_cars as u32),
                 traffic,
             );
@@ -207,6 +231,7 @@ impl WorldScene {
     /// The admitted fixtures of the drawn tiles within `distance` of `camera`, recording street glass emission.
     fn scan_fixtures(&mut self, camera: Vec3, switches: &Switches, distance: f32, out: &mut Vec<Candidate>) {
         let props = self.residency.props();
+        let cross_on = roadside::cross_on(&self.residency.shared.anims, self.clock);
         for (placed, place) in self.residency.fixture_placements() {
             if !self.scenery_groups.admits(placed.group) {
                 continue;
@@ -215,6 +240,9 @@ impl WorldScene {
             let up = transform.transform_vector3(Vec3::Z);
             for (index, fixture) in place.fixtures.iter().enumerate() {
                 if !selection::admits(fixture, switches, || props.fixture_powered(placed.prop_id), up) {
+                    continue;
+                }
+                if !roadside::lit(fixture, transform, &self.environment_lights.blink, cross_on) {
                     continue;
                 }
                 if fixture.street {
@@ -227,6 +255,7 @@ impl WorldScene {
                 let all = lods.fold(0u8, |mask, (slot, _)| mask | 1 << slot);
                 let glass = place.glass_lods != 0 && place.glass_lods & all == all;
                 let mut candidate = selection::candidate(fixture, transform, placed.key, index, camera, switches);
+                roadside::shape(fixture.style, &mut candidate.light);
                 candidate.glass = glass;
                 if !glass && place.glass_lods != 0 {
                     for (slot, mesh) in placed.lods.iter().enumerate() {

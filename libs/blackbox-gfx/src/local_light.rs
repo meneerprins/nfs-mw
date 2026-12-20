@@ -4,10 +4,12 @@
 pub struct BeamCutoff {
     pub normal: [f32; 3],
     pub asymmetric_projector: bool,
+    /// Concentrate additional diffuse light near the optical axis beyond the foreground.
+    pub long_throw: bool,
 }
 impl From<[f32; 3]> for BeamCutoff {
     fn from(normal: [f32; 3]) -> Self {
-        Self { normal, asymmetric_projector: false }
+        Self { normal, asymmetric_projector: false, long_throw: false }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq)]

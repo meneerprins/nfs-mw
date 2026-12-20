@@ -401,6 +401,9 @@ fn enhanced_water_tuning_round_trips_and_original_style_stays_unchanged() {
     s.appearance.lighting.local_street_haze_count = 64;
     s.appearance.lighting.local_light_fog_count = 24;
     s.appearance.lighting.local_headlight_strength = 0.6;
+    s.appearance.lighting.local_traffic_headlight_strength = 1.8;
+    s.appearance.lighting.local_player_beam_reach = 1.25;
+    s.appearance.lighting.local_player_beam_lift = -0.5;
     s.appearance.lighting.local_light_limit = 32;
     s.appearance.lighting.local_shadow_count = 16;
     s.appearance.lighting.local_shadow_resolution = 2048;

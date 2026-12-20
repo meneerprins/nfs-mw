@@ -81,6 +81,24 @@ pub(super) fn append(
         Style::Road => street_tint(lamp.x, lamp.y),
         _ => lamp.style.tint(),
     };
+    if lamp.style.warning() {
+        if depth <= 0.3 {
+            return;
+        }
+        // The animated face supplies the symbol. A restrained, depth-tested
+        // halo lets the colour carry in rain without obscuring its outline.
+        let panel = matches!(lamp.style, Style::LaneCross | Style::LaneArrow);
+        let offset = if panel { 0.0 } else { 0.18 };
+        let center = at + (view.camera - at).normalize_or_zero() * offset;
+        let haze = gain * (1.0 + 0.5 * optics.unwrap_or_default());
+        let radius = (depth.sqrt() * 0.15).clamp(0.52, 1.8);
+        let hue = tint.extend(1.0).to_array();
+        glow(out, center, radius, color(hue, 0.30 * haze), view.camera, view.forward);
+        if !panel {
+            glow(out, center, radius * 0.42, color(hue, 0.65 * gain), view.camera, view.forward);
+        }
+        return;
+    }
     let lens_tint = match optics {
         Some(_) => tint,
         None => Vec3::new(1.0, 0.92, 0.72),
