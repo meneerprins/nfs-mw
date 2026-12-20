@@ -38,3 +38,16 @@ The film smooths the fine grain while larger variations in the road normal break
 up the highlight. Its strength follows the wet light setting, lamp colour, shadow
 visibility and distance. Both the screen and hardware ray paths use the same
 local light pass. No additional rays, light lists or frame history are required.
+
+With drainage on, saturation progressively fills the asphalt grain between
+pools. The wet sheen control and the filtered specular texture set the film
+coverage. It darkens the diffuse surface and reflects more sky at grazing
+angles. A zero reflection mask stays zero. Full pools keep the ripple normal
+and their previous mirror response. Dry shading is unchanged.
+
+Enhanced skylight treats tree cards as clusters of leaves. Some skylight
+reaches gaps in the canopy and some direct light passes through backlit
+leaves. Clouds and shadow visibility still attenuate the direct term. The
+world skylight slider controls this response. With car skylight enabled,
+upward-facing painted panels retain more of their indirect colour at night.
+Unlit surfaces, lamps and glass keep their previous night response.

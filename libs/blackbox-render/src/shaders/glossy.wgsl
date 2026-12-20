@@ -365,7 +365,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
         // Night dims the paint's own colour fully, but what it reflects only by half (in log terms), as on the wet
         // road: otherwise a glossy coat loses its reflections and reads matte in the dark.
         let reflected = max(out.rgb - diffuse_rgb, vec3(0.0));
-        out.rgb = min(out.rgb, diffuse_rgb)*night + reflected*sqrt(night);
+        out.rgb = min(out.rgb, diffuse_rgb)*paint_night_tint(night,painted,n.z) + reflected*sqrt(night);
     }
     if globals.fog_range.w < 0.5 {
         // Glossy finishes also mirror the lamps themselves, near sharply on a clear coat, each lamp at its own size.

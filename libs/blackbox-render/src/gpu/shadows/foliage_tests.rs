@@ -9,6 +9,53 @@ use glam::{Mat4, Vec3};
 
 #[test]
 #[ignore = "requires a real GPU"]
+fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless((240, 160)).expect("foliage GPU");
+    let (mut frame, _, _) = super::tests::scene(&mut r);
+    let mut card = MeshBuilder::new();
+    card.state(None, BlendMode::Opaque, Shading::Tree);
+    card.flat_quad(
+        [
+            Vec3::new(-15.0, -15.0, 0.0),
+            Vec3::new(15.0, -15.0, 0.0),
+            Vec3::new(15.0, 15.0, 0.0),
+            Vec3::new(-15.0, 15.0, 0.0),
+        ],
+        [128; 4],
+    );
+    let mut card = card.finish();
+    for vertex in &mut card.vertices {
+        vertex.normal = frame.light_dir.to_array();
+    }
+    let leaves = [Instance::new(card.upload(&mut r, "backlit foliage"), Mat4::IDENTITY)];
+    frame.surface_light = Some(SurfaceLight {
+        ambient: [0.0; 3],
+        ambient_alpha: 1.0,
+        diffuse: [0.7; 3],
+        specular: [0.0; 3],
+        specular_power: 1.0,
+        reflection_scale: 0.0,
+        reflective_specular_scale: 1.0,
+        shadow_strength: 1.0,
+    });
+    let mut draw = |world_skylight, world_skylight_strength| {
+        r.set_render_experiments(RenderExperiments {
+            original_world_materials: true,
+            world_skylight,
+            world_skylight_strength,
+            ..Default::default()
+        });
+        r.capture(240, 160, &frame, &leaves).unwrap()
+    };
+    let legacy = draw(false, 0.65);
+    assert_eq!(legacy, draw(true, 0.0));
+    let enhanced = draw(true, 0.65);
+    assert!(super::tests::dark_pixels(&enhanced, &legacy) > 500, "thin leaves should transmit backlight");
+}
+
+#[test]
+#[ignore = "requires a real GPU"]
 fn foliage_contact_plane_does_not_create_self_shadows_during_camera_motion() {
     let _serial = test_support::serial();
     let mut r = test_support::headless((240, 160)).expect("foliage GPU");

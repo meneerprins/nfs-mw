@@ -3,6 +3,51 @@ use super::*;
 
 #[test]
 #[ignore = "requires a GPU"]
+fn saturated_asphalt_reflects_sky_between_pools_and_preserves_masked_regions() {
+    let _gpu = test_support::serial();
+    let mut r = Renderer::headless((65, 65), test_support::options()).unwrap();
+    let black = upload(&mut r, [0, 0, 0, 255]);
+    let normal = upload(&mut r, [128, 128, 255, 255]);
+    let sky = upload(&mut r, [180, 190, 210, 255]);
+    let mut f = frame();
+    f.camera_position = Vec3::new(0.0, -6.0, 2.0);
+    let mut sample = |mask, sheen, dampness| {
+        let specular = upload(&mut r, [mask; 4]);
+        let road = r
+            .create_normal_material(&NormalMaterialDesc {
+                model: NormalModel::Reflective,
+                diffuse: black,
+                normal,
+                specular,
+                reflection: Some(sky),
+                roughness: Some(0.86),
+                uv_offset: [0.0; 2],
+                surface: RoadSurface::Asphalt,
+            })
+            .unwrap();
+        let mesh = quad(&mut r, [-1.0, -1.0, 1.0, 1.0], [255; 4], black, Shading::WorldNormal(road));
+        r.set_surface_water(SurfaceWater { dampness, ..Default::default() });
+        r.set_render_experiments(RenderExperiments {
+            original_world_materials: true,
+            enhanced_wet_surfaces: true,
+            road_drainage: true,
+            wet_sheen: sheen,
+            wet_light_strength: 1.0,
+            ..Default::default()
+        });
+        r.render(&f, &[Instance::new(mesh, Mat4::IDENTITY)]).unwrap();
+        r.read_output().unwrap().unwrap().pixel(32, 32).unwrap()[2]
+    };
+    assert_eq!(sample(0, 1.0, 1.0), 0);
+    assert_eq!(sample(32, 0.0, 0.0), sample(32, 1.0, 0.0));
+    let matte = sample(32, 0.0, 1.0);
+    let wet = sample(32, 0.5, 1.0);
+    assert!(wet > matte.saturating_add(12), "continuous film {wet}, matte {matte}");
+    assert!(sample(32, 1.0, 1.0) > wet);
+}
+
+#[test]
+#[ignore = "requires a GPU"]
 fn night_lamp_streak_follows_the_view_and_respects_the_wet_light_control() {
     let _gpu = test_support::serial();
     let mut r = Renderer::headless((129, 129), test_support::options()).unwrap();

@@ -376,17 +376,29 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     var sheen = light.controls.z;
     // Paint is not porous: water lies on it as a continuous, glossier film (`road_surface.wgsl`).
     if road_paint > 0.0 { sheen = mix(sheen,1.0,0.7*road_paint); }
-    if drainage { sheen *= 0.63+0.37*pool; }
+    // Saturation fills pores well before water pools. Worn parts polish first.
+    // The existing specular map follows the road UVs, including its filtered
+    // detail in the distance. Keep zero sheen and the deep pool response intact.
+    let saturation = smoothstep(0.10,0.90,damp);
+    if drainage {
+        let polish = smoothstep(0.08,0.62,spec_tex.r);
+        let finish = mix(0.63*sheen,sheen+sheen*(1.0-sheen)*(0.36+0.54*polish),saturation);
+        sheen = mix(finish,sheen,pool);
+    }
     let film = max(pool,0.45*sheen);
     // Water smooths the road micro-normal, but keeps its geometric slope.
     let water_n = unit(mix(n,vec3(ripple,1.0),max(pool*0.94,0.55*sheen)));
     let nv = clamp(dot(water_n,v),0.0,1.0);
-    let fresnel = 0.02+0.98*pow(1.0-nv,5.0);
+    let film_cover = select(0.0,saturation*sheen*(1.0-pool),drainage);
+    // Blend in the broader road slope at grazing angles. The ripple normal
+    // still drives mirror reflections and the asphalt grain still breaks up sun.
+    let film_nv = mix(nv,clamp(v.z,0.0,1.0),0.50*film_cover);
+    let fresnel = 0.02+0.98*pow(1.0-film_nv,5.0);
     let mask = clamp(2.0*spec_tex.r*tex.a*in.ambient.a,0.0,1.0);
     // The legacy mask already attenuates the old nonphysical reflection. Keep its zero regions,
     // but let a continuous water layer approach dielectric reflectance within eligible regions.
-    let water_mask = mix(mask,smoothstep(0.0,0.08,mask),pool);
-    let reflectance = fresnel*mix(mix(0.3,0.75,sheen),1.0,pool)*water_mask;
+    let water_mask = mix(mask,smoothstep(0.0,0.08,mask),pool+0.46*film_cover);
+    let reflectance = fresnel*(mix(mix(0.3,0.75,sheen),1.0,pool)+0.16*film_cover)*water_mask;
     // Receiver pixel size for the road march's origin bias. Derivatives must stay in uniform control flow.
     let world_footprint = ray_footprint;
     var filtered = vec3(0.0);
@@ -434,9 +446,9 @@ fn wet_surface(in:Output,tex:vec4<f32>,spec_tex:vec4<f32>,n:vec3<f32>,l:vec3<f32
     }
     // The glint is light carried from the emitter, added as linear radiance: decoding it like a surface colour would
     // crush the faint, distant reflections that make a wet street's light streaks.
-    let glint_linear = local_glint*water_mask*light_boost;
+    let glint_linear = local_glint*water_mask*light_boost*(1.0+0.42*film_cover*night_film);
     // A film darkens asphalt beyond the damp look: the water fills the pores that scatter light.
-    var soak = mix(1.0,0.72-0.14*sheen,damp);
+    var soak = mix(1.0,0.72-0.14*sheen,damp)*(1.0-0.14*film_cover);
     // ... and barely darkens it.
     if road_paint > 0.0 { soak = mix(soak,mix(1.0,0.92,damp),road_paint); }
     let diffuse = wet_linear(base)*soak*mix(1.0,0.78,pool)*(1.0-reflectance);
