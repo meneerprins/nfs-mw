@@ -81,10 +81,23 @@ fn toggles_flip_and_cycle_and_record_the_change() {
 fn every_category_has_rows() {
     assert_eq!(rows(Category::Audio, &crate::settings::test_caps::native()).len(), 6);
     assert!(rows(Category::Video, &crate::settings::test_caps::native()).len() < 40);
-    assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 25);
+    assert_eq!(rows(Category::Gameplay, &crate::settings::test_caps::native()).len(), 26);
     assert_eq!(rows(Category::Player, &crate::settings::test_caps::native()).len(), 3);
     assert_eq!(rows(Category::Controls, &crate::settings::test_caps::native()).len(), 8);
     assert_eq!(rows(Category::Discord, &crate::settings::test_caps::native()).len(), 3);
+}
+#[test]
+fn boot_to_menu_toggles_without_changing_skip_intro() {
+    let (mut settings, mut changes) = (defaults(), Partial::default());
+    let gameplay = rows(Category::Gameplay, &crate::settings::test_caps::native());
+    let row = gameplay.iter().find(|r| r.setting == Setting::BootToMenu).unwrap();
+    assert!(!settings.boot_to_menu);
+    for enabled in [true, false] {
+        assert!(row.setting.step(&mut settings, &mut changes, enabled));
+        assert_eq!(settings.boot_to_menu, enabled);
+        assert_eq!(changes.boot_to_menu, Some(enabled));
+        assert_eq!(changes.skip_intro, None);
+    }
 }
 #[test]
 fn the_speech_volume_row_is_a_slider_that_records_its_change() {

@@ -59,11 +59,9 @@ fn the_native_renderer_hides_the_quality_mode_and_dims_ray_tracing() {
         6,
         "master, effects, engine, menu music, game music and dispatch"
     );
-    assert_eq!(
-        titles(Category::Gameplay, &test_caps::native()).len(),
-        25,
-        "the map mode per context, Autosave, the Game Moment Camera with its four kinds, the CustomHUD skin, the Rider Gear toggle, the three Riding Styles and the fingers, and Air Control"
-    );
+    let gameplay = titles(Category::Gameplay, &test_caps::native());
+    assert_eq!(gameplay.len(), 26);
+    assert!(gameplay.contains(&text("Boot to main menu")));
     assert_eq!(titles(Category::Player, &test_caps::native()).len(), 3);
     assert_eq!(titles(Category::Discord, &test_caps::native()).len(), 3, "the Discord toggles have their own category");
 }

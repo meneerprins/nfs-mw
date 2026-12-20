@@ -171,7 +171,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Command::Play { skip_boot, drive, aliases, ui_script, boot_flow, career_run, view, .. } => {
             let (dir, mods) = crate::modding::open_install(game_dir, &view)?;
             let settings = Settings::load(view.settings_layer());
-            let scripted = skip_boot || (ui_script.is_some() && !boot_flow);
+            let scripted = skip_boot || ((ui_script.is_some() || settings.boot_to_menu) && !boot_flow);
             let start = match career_run.new_career {
                 Some(alias) => crate::frontend::Start::NewCareer(alias),
                 None => start::of(drive || session_starts(&launch), aliases, scripted, settings.skip_intro),
@@ -188,8 +188,11 @@ pub fn run(cli: Cli) -> Result<()> {
                 "hud" => crate::frontend::Category::Hud,
                 "controls" => crate::frontend::Category::Controls,
                 "discord" => crate::frontend::Category::Discord,
+                "mods" => crate::frontend::Category::Mods,
                 other => {
-                    anyhow::bail!("unknown category {other:?} (audio, video, gameplay, player, hud, controls, discord)")
+                    anyhow::bail!(
+                        "unknown category {other:?} (audio, video, gameplay, player, hud, controls, discord, mods)"
+                    )
                 }
             };
             if crate::ui::Catalog::load(&dir, &crate::ui::SCREEN_FILES).find(&name).is_none() {
