@@ -2,6 +2,27 @@
 use super::{Shadows, casts};
 use crate::gpu::Renderer;
 use blackbox_gfx::{BlendMode, ExperimentStats, Instance, Shading};
+/// Which draws of the casters a call records.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Part {
+    All,
+    Opaque,
+    Cutout,
+}
+
+impl Part {
+    /// Whether a draw with this blend and shading casts a shadow and belongs to the part.
+    fn takes(self, blend: BlendMode, shading: Shading) -> bool {
+        let cutout = blend == BlendMode::AlphaTest;
+        let wanted = match self {
+            Self::All => true,
+            Self::Opaque => !cutout,
+            Self::Cutout => cutout,
+        };
+        wanted && casts(blend, shading)
+    }
+}
+
 impl Shadows {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_selected(
@@ -11,7 +32,7 @@ impl Shadows {
         cascade: usize,
         target: &wgpu::TextureView,
         size: f32,
-        load: wgpu::LoadOp<f32>,
+        (load, part): (wgpu::LoadOp<f32>, Part),
         buffer: &wgpu::Buffer,
         selected: &[usize],
         casters: &[Instance],
@@ -45,10 +66,14 @@ impl Shadows {
             let mesh_handle = casters[selected[first]].mesh;
             let end = first + selected[first..].iter().take_while(|&&index| casters[index].mesh == mesh_handle).count();
             let mesh = renderer.meshes.get(mesh_handle.raw()).expect("selected resident mesh");
+            if !mesh.draws.iter().any(|draw| part.takes(draw.blend, draw.shading)) {
+                first = end;
+                continue;
+            }
             pass.set_vertex_buffer(0, mesh.vertices.slice(..));
             pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint16);
             for draw in &mesh.draws {
-                if !casts(draw.blend, draw.shading) {
+                if !part.takes(draw.blend, draw.shading) {
                     continue;
                 }
                 let pipeline = match draw.blend {

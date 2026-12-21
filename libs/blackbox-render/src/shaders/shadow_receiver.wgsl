@@ -282,6 +282,27 @@ fn sun_sample(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     return sample;
 }
 
+// Whether a near cascade may lack the foliage that shadows this point: its map holds only the cutouts that shadow the
+// view's own slice (`shadows/slice.rs`). debug.z is the cosine of the widest cone inside the view, zero when no caster
+// is left out.
+fn beside_slice(world: vec3<f32>, cascade: u32) -> bool {
+    if shadow_data.debug.z <= 0.0 || cascade > 1u { return false; }
+    let offset = world - shadow_data.camera.xyz;
+    let depth = dot(offset, shadow_data.forward.xyz);
+    var start = 0.0;
+    if cascade == 1u { start = shadow_data.splits.x * 0.65; }
+    return depth < start || depth > shadow_data.splits[cascade] || depth < length(offset) * shadow_data.debug.z;
+}
+
+// The third cascade's shadow, which leaves no caster out. The near map keeps every opaque caster, so this only adds
+// foliage: a wide bias keeps the coarse map from shadowing the surfaces it holds itself.
+fn whole_map_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
+    let clip = shadow_data.matrices[2] * vec4<f32>(world + normal * shadow_data.texels.z * 1.5, 1.0);
+    let uv = vec2<f32>(clip.x, -clip.y) * 0.5 + vec2<f32>(0.5);
+    if any(uv < vec2<f32>(0.01)) || any(uv > vec2<f32>(0.99)) || clip.z < 0.0 || clip.z > 1.0 { return 1.0; }
+    return shadow_compare(uv, 2u, clip.z - 0.5 / shadow_data.depth_spans.z);
+}
+
 // Capture coordinates are unrelated to main-view screen masks. Reuse only current atlas depth.
 // Behind-camera receivers select by atlas containment instead of camera-forward depth.
 fn capture_sun_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
@@ -294,7 +315,9 @@ fn capture_sun_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
         let position = clip.xyz / clip.w;
         let uv = vec2<f32>(position.x, -position.y) * 0.5 + vec2<f32>(0.5);
         if any(uv < vec2<f32>(0.01)) || any(uv > vec2<f32>(0.99)) || position.z < 0.0 || position.z > 1.0 { continue; }
-        return shadow_compare(uv, i, position.z - 0.0001);
+        let near = shadow_compare(uv, i, position.z - 0.0001);
+        if near > 0.0 && beside_slice(world, i) { return min(near, whole_map_visibility(world, n)); }
+        return near;
     }
     return 1.0;
 }

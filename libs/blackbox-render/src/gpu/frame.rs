@@ -189,8 +189,12 @@ impl Renderer {
         self.time(encoder, pair::SHADOWS, false);
         self.split_frame(encoder);
         self.time(encoder, pair::LOCAL_SHADOWS, true);
+        self.time(encoder, pair::LAMP_SHADOWS, true);
         self.encode_local_shadows(encoder, frame, instances);
+        self.time(encoder, pair::LAMP_SHADOWS, false);
+        self.time(encoder, pair::CASCADE_HISTORY, true);
         self.encode_cascade_history(encoder, frame);
+        self.time(encoder, pair::CASCADE_HISTORY, false);
         if self.experiments.cloud_shadows
             && self.sky.as_ref().is_some_and(|sky| sky.cloud_shadow_active())
             && matches!(frame.projection, blackbox_gfx::Projection::PerspectiveInfiniteReverse { .. })
