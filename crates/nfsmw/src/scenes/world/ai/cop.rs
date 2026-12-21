@@ -172,7 +172,7 @@ impl CopState {
             governor: SpeedGovernor::begin(speed),
             think_delta: THINK_PERIOD,
             road_nos: road_nos::State::default(),
-            stuck: StuckDetector::default(),
+            stuck: StuckDetector::with_headway(),
             last_find: Vec3::ZERO,
             last_speed: speed,
             path_state: None,

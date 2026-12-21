@@ -224,12 +224,18 @@ limit. [decomp]
 
 ```
 if flag 4 not set or reverse override active or no transmission: return
-if gearbox not in reverse and speed >= 15: reversing_speed = false; return
+if gearbox not in reverse and signed speed >= 15: reversing_speed = false; return
 reversing_speed = true
 d = unit(drive_target - position)   (3-D);   facing = dot(forward, d)
 if in reverse and facing > 0:           shift to first
 elif not in reverse and facing < -0.707: shift to reverse     # target is more than 135 degrees behind
 ```
+
+`signed speed` is the length of the body's velocity with the sign of its component along the body's forward
+axis (the same value the PID gas controller reads, [ai-driver-control-pid.md](ai-driver-control-pid.md)
+section 2). A car travelling backwards is therefore below 15 at any speed: after a spin with the target more than
+135 degrees behind it selects reverse at once and backs on under power instead of braking down to 15 m/s first.
+[decomp, PC code]
 
 Shifting is the plain gear change of the drivetrain (a short shift delay, clutch open) from
 [vehicle-engine-drivetrain.md](vehicle-engine-drivetrain.md) and [vehicle-manual-shifting.md](vehicle-manual-shifting.md).
