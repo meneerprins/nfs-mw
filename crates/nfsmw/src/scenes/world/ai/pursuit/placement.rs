@@ -43,6 +43,27 @@ impl TrafficWorld {
         false
     }
 
+    /// A chase cop while a race with a course runs: on the course ahead of the target, at rest, inside the spawn
+    /// window. There is no second placement: a spot the checks refuse places nothing this time.
+    pub(super) fn spawn_race_cop(
+        &mut self,
+        name: &str,
+        focus: Focus,
+        target: Vec3,
+        player: Performance,
+        collision: &CollisionWorld,
+        surfaces: &SurfaceTable,
+    ) -> bool {
+        let Some(body) = focus.body else { return false };
+        if !self.has_cop_model(name) {
+            return false;
+        }
+        let Some(nav) = self.race_spawn_cursor(&body) else { return false };
+        let band = Some((MIN_DISTANCE, MAX_DISTANCE));
+        let spot = CopSpot { at: nav.position, target, speed: REINFORCEMENT_START_SPEED, player, band };
+        self.spawn_cop_on_road(name, spot, nav, collision, surfaces)
+    }
+
     /// Puts a cop car of `name` on the cop road at `spot.at`, rolling at `spot.speed` and facing `spot.target`. The spawn path
     /// of every cop, the wave's and the support cars' (`ai/support/spawn.rs`). Returns whether the car stands.
     pub(in crate::scenes::world::ai) fn spawn_cop_at(
