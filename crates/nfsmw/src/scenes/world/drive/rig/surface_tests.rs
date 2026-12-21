@@ -55,7 +55,7 @@ fn installed_broken_brake_swaps_preserve_individual_sides_and_head_textures() {
 }
 
 fn draw(rig: &CarRig, actor: u32, glass: u16, broken: u32, lamps: [bool; 2]) -> Vec<Instance> {
-    let pose = CarPose { position: Vec3::ZERO, rotation: Quat::IDENTITY, wheels: [Default::default(); 4] };
+    let pose = CarPose { position: Vec3::ZERO, rotation: glam::Quat::IDENTITY, wheels: [Default::default(); 4] };
     let mut out = Vec::new();
     rig.instances_detail(
         &pose,
