@@ -2,7 +2,8 @@
 //! Spec: `docs/specs/ai-pursuit-cops.md` (sections 1 and 3.2), `docs/formats/pursuit-data.md` section 5.
 //!
 //! While the lockout runs no cop is spawned and every active one is removed. It is 60 s when a session starts and
-//! 120 s (the free-roam `TimeInactiveFor911`) after the player evades or pays a ticket. Starting a chase clears it.
+//! 120 s (the free-roam `TimeInactiveFor911`) after the player evades or pays a ticket; a race started from a menu
+//! uses 60 s for those and for its own start. Starting a chase clears it.
 
 use blackbox_roads::{TrackZone, to_zone_space};
 use glam::Vec3;
@@ -88,10 +89,19 @@ impl CopManager {
         self.barred
     }
 
-    /// Locks the cops out for the free-roam time after an evade, or a ticket paid (`LockoutCops(true)`).
-    pub fn lock_out(&mut self) {
-        self.lockout = LOCKOUT_FREE_ROAM;
+    /// Locks the cops out after an evade, a paid ticket or a race's police reset (`LockoutCops(true)`): the free-roam
+    /// time when `roaming`, 60 s in a race started from a menu.
+    pub fn lock_out_in(&mut self, roaming: bool) {
+        self.lockout = match roaming {
+            true => LOCKOUT_FREE_ROAM,
+            false => LOCKOUT_START,
+        };
         self.roam.restart();
+    }
+
+    /// Locks the cops out for the free-roam time.
+    pub fn lock_out(&mut self) {
+        self.lock_out_in(true);
     }
 
     /// Clears the lockout: a chase starts (`LockoutCops(false)`).

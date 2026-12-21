@@ -6,6 +6,7 @@ use nfsmw_data::gameplay::Race;
 
 use super::{RaceOptions, RaceSession};
 use crate::scenes::world::WorldScene;
+use crate::scenes::world::ai::RaceReset;
 use crate::scenes::world::road::Spawn;
 
 /// What a restart runs again: the race, the options it was started with and the course a mod gave it.
@@ -75,7 +76,11 @@ impl WorldScene {
     pub(super) fn reset_race_police(&mut self, session: &RaceSession) {
         if let Some(traffic) = self.traffic.as_mut() {
             let challenge = session.challenge.is_some() || session.kind == nfsmw_data::gameplay::RaceType::Challenge;
-            traffic.reset_race_police(challenge);
+            traffic.reset_race_police(match (challenge, session.options.from_menu) {
+                (true, _) => RaceReset::Challenge,
+                (false, true) => RaceReset::Menu,
+                (false, false) => RaceReset::World,
+            });
         }
     }
 

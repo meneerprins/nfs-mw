@@ -209,10 +209,7 @@ impl WorldScene {
         self.view = crate::scenes::world::View::Chase;
         let previous_traffic = self.traffic_manual;
         self.flush_race_traffic();
-        crate::scenes::world::ai::configure_pursuit_context(
-            self,
-            super::police_context::context_of(race, options.career),
-        )?;
+        crate::scenes::world::ai::configure_pursuit_context(self, super::police_context::context_of(race, &options))?;
         if options.career {
             self.apply_career_environment(&race.story);
         }

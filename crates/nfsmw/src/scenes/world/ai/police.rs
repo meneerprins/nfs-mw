@@ -464,6 +464,7 @@ mod patrol;
 mod rep;
 pub use rep::Takedown;
 mod race_reset;
+pub(in crate::scenes::world) use race_reset::RaceReset;
 mod roadblock;
 mod roam_911;
 mod roll;

@@ -105,6 +105,7 @@ use manager::TypeTimers;
 pub(super) use models::load_requested;
 pub use net_export::{NetCar, NetCarKind};
 pub use pattern::{Pattern, Patterns};
+pub(in crate::scenes::world) use police::RaceReset;
 pub use police::{PlayerView, PursuitContext, Takedown};
 pub use population::{ModelRequest, PatrolPlan};
 #[cfg(test)]

@@ -127,3 +127,40 @@ fn loaded_police_race_resets_on_pause_and_results_retries() {
     }
     scene.close(&mut renderer);
 }
+
+#[test]
+#[ignore = "needs installed sprint, heat tables, police and road data"]
+fn loaded_race_start_resets_the_car_and_the_ambient_police() {
+    use nfsmw_data::gameplay::RaceType;
+
+    let (mut scene, mut renderer) = loaded_world_for("BMWM3GTRE46");
+    let data = scene.gameplay.clone().unwrap();
+    let sprint = |race: &&nfsmw_data::gameplay::Race| {
+        race.params.cops_in_race && !race.params.pursuit_race && race.race_type == Some(RaceType::Sprint)
+    };
+    let race = data.races.iter().find(sprint).expect("a sprint with ambient police").name.clone();
+    for (from_menu, lockout) in [(false, 120.0), (true, 60.0)] {
+        // Free roam: burn nitrous, spend the Speedbreaker, and get chased.
+        let spend = DriveInput { throttle: 1.0, nos: true, speedbreaker: true, ..Default::default() };
+        scene.players.lead_mut().unwrap().set_remote_input(Some(spend));
+        for _ in 0..400 {
+            scene.update(&mut renderer, &ActionState::default(), STEP);
+        }
+        scene.players.lead_mut().unwrap().set_remote_input(None);
+        let hud = scene.hud_frame().unwrap();
+        eprintln!("{race}: before the start nitrous {:.2}, speedbreaker {:.2}", hud.nos, hud.speedbreaker);
+        assert!(hud.nos < 0.95, "the tank was used");
+        crate::scenes::world::ai::start_event_pursuit(&mut scene, &mut renderer, 2).unwrap();
+        assert!(scene.traffic.as_ref().unwrap().is_pursuing());
+        scene.start_race(&race, RaceOptions { from_menu, ..Default::default() }).unwrap();
+        let traffic = scene.traffic.as_ref().unwrap();
+        assert!(!traffic.is_pursuing(), "the chase does not come into the race");
+        assert_eq!(traffic.cop_lockout_left(), lockout, "from a menu: {from_menu}");
+        scene.update(&mut renderer, &ActionState::default(), STEP);
+        let hud = scene.hud_frame().unwrap();
+        assert_eq!((hud.nos, hud.speedbreaker), (1.0, 1.0), "a full tank and a full meter on the grid");
+        assert!(scene.abandon_race());
+        assert_eq!(scene.traffic.as_ref().unwrap().cop_lockout_left(), 120.0, "the end of the race locks the cops out");
+    }
+    scene.close(&mut renderer);
+}

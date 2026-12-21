@@ -370,12 +370,15 @@ and jump types do not occur in this install.
 
 ## 14. Pursuit challenges
 
-**Police in races [ours].** Only a pursuit race (`PursuitRace`, 37 races) and a pursuit challenge have police. In every other race
-the cops are barred (`CopManager::bar`, set each frame by `race_bars_cops`): none spawns or stays, a chase that is on is ended
-when the race starts, and neither the lockout timer nor a 911 call lifts the bar. The data's `CopsInRace` is True for 108
-races **[verified]**; the rewrite does not follow it, because a quick or career race with a patrol in it is not wanted. The bar
-ends with the race. While a race runs the minimap shows its own route only: no garages, car lots, safe houses, free-roam speed
-traps or other races' start icons, and no entry discs are drawn on the road.
+**Police in races.** A pursuit race (`PursuitRace`, 37 races) and a pursuit challenge have their own police. An ordinary race
+has the ambient police of its data: `CopsInRace` is True for 108 races **[verified]**, and with it the race starts clear of cops,
+locks them out for a while and then lets patrols in, with the chase rules of a race
+([ai-pursuit-context.md](ai-pursuit-context.md), "Statistics in a race", "Start" and "End of a race"). A Heat Level chosen in
+the custom race page replaces that: None bars the cops, a level starts a chase at the green light **[ours]**. In a race without
+police the cops are barred (`CopManager::bar`, set each frame by `race_bars_cops`): none spawns or stays, a chase that is on is
+ended when the race starts, and neither the lockout timer nor a 911 call lifts the bar. The bar ends with the race. While a race
+runs the minimap shows its own route only: no garages, car lots, safe houses, free-roam speed traps or other races' start icons,
+and no entry discs are drawn on the road.
 
 A `challenge` race has no checkpoints, no finish and no opponents (`rewrite/scenes/world/race/challenge.rs`). It runs
 as [career-scripts-events.md](career-scripts-events.md) section 6.1 says **[verified]**:
