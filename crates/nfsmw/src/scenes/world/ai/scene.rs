@@ -71,9 +71,20 @@ impl WorldScene {
         }
     }
 
+    /// The traffic policy and whether the cars obey the lights, now. A race runs with the original's ranges and
+    /// without the lights, which the original does not have, whatever the open world is set to
+    /// (`docs/specs/traffic-presets.md`, "Races").
+    fn traffic_rules(&self) -> (crate::settings::TrafficPolicy, bool) {
+        let setting = &self.traffic_setting;
+        match self.race.is_some() {
+            true => (setting.policy.in_race(), false),
+            false => (setting.policy, setting.lights),
+        }
+    }
+
     pub(in crate::scenes::world) fn prepare_traffic_support(&mut self) {
         let focus = self.traffic_focus();
-        let policy = self.traffic_setting.policy.sanitized();
+        let policy = self.traffic_rules().0.sanitized();
         let density = self.race.as_ref().map_or(100, |session| session.traffic_context().0);
         let range = match self.traffic_wanted() > 0 && policy.density_percent > 0 && density > 0 {
             true => policy.spawn_max as f32 + focus.speed.abs().min(200.0) + 100.0,
@@ -93,6 +104,7 @@ impl WorldScene {
         let blocking_models = self.rules.blocking_models;
         let (density, pattern) = self.race.as_ref().map_or((100, None), |session| session.traffic_context());
         let held = self.race.as_ref().is_some_and(|session| session.holds_traffic());
+        let (policy, lights) = self.traffic_rules();
         let Some(traffic) = self.traffic.as_mut() else { return };
         if self.race.is_none() {
             traffic.set_race_roads(None, []);
@@ -101,13 +113,13 @@ impl WorldScene {
         traffic.set_pursuit_options(self.traffic_setting.pursuit);
         traffic.configure(wanted, share);
         traffic.bar_cops(barred);
-        traffic.set_policy(self.traffic_setting.policy);
+        traffic.set_policy(policy);
         let density = match held {
             true => 0,
             false => density,
         };
         traffic.set_event_traffic(density, pattern);
-        traffic.set_lights(self.traffic_setting.lights);
+        traffic.set_lights(lights);
         // The models the manager asks for are read on the loader's worker. A warm-up run (`traffic warmup`) waits for
         // them in the frame they are asked for, so it sees the same cars every time; a playing scene does not wait, unless
         // a session's rules make the server's model choice independent of the loader's timing (`session_rules.rs`).

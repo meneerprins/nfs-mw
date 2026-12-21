@@ -58,6 +58,17 @@ cars and makes a new one at most every four seconds
 High, budgets above 20 and custom fills do not. No startup or live preset change flushes existing
 traffic; a race start does. Lower budgets drain through recycling.
 
+## Races
+
+While a race session runs, whatever its kind, traffic uses the Reference ranges
+(spawn band, unseen range, offscreen grace, no minimap keeping) and the cars do
+not stop for the traffic lights, which the original does not have. The player's
+range preset and lights setting apply again when the race is released. The
+density scale, the actor budget and the population tuning stay the player's own.
+The Extended ranges are made for open-world driving: in a race they put new
+cars farther up the course and keep passed cars in the shared budget for
+longer, which changes how much traffic a race meets. **[ours]**
+
 ## Custom population presets
 
 F8 has a separate population selector: Normal uses a 20-slot budget and native
