@@ -120,14 +120,16 @@ pub type Cast<'a> = &'a dyn Fn(Vec3, Vec3) -> Option<Hit>;
 
 /// Ray casts against the resident collision packs: faces and barriers.
 ///
-/// The caller supplies the body's driver mask; scenery groups are independently inactive in free roam.
+/// The caller supplies the body's driver mask; scenery groups are independently inactive in free roam. The mask also
+/// covers the walls of a group that is in the world: traffic and police drive through a race's walls and the career's
+/// gates, which stop the player and the racers only (`docs/specs/race-barriers.md` section 6).
 /// A barrier is a wall from its front side only unless it is marked two-sided, or its scenery group is (a race's walls,
 /// [`CollisionWorld::set_group_two_sided`]); a ray that reaches it from behind passes (`docs/formats/collision.md`,
 /// "Query semantics" 6).
 pub fn world_cast_with_mask(collision: &CollisionWorld, exclusion: u16) -> impl Fn(Vec3, Vec3) -> Option<Hit> + '_ {
     let options = RayOptions { exclude: u32::from(exclusion), skip_groups: true, ..RayOptions::default() };
     move |from, to| {
-        let accept = |hit: &blackbox_collision::Hit| eligible(hit, collision);
+        let accept = |hit: &blackbox_collision::Hit| eligible(hit, collision, exclusion);
         let hit = collision.ray_cast_filtered(from.to_array(), to.to_array(), &options, accept)?;
         let info = HitInfo {
             barrier: hit.kind == HitKind::Barrier,
@@ -139,14 +141,21 @@ pub fn world_cast_with_mask(collision: &CollisionWorld, exclusion: u16) -> impl 
     }
 }
 
-/// Reject floors and rear-facing one-way barriers before they can hide a valid wall farther along
-/// the probe. A ray normal faces its origin, so a floor can have either sign of y.
-fn eligible(hit: &blackbox_collision::Hit, collision: &CollisionWorld) -> bool {
+/// Reject floors, rear-facing one-way barriers and the group walls the driver's mask excludes before they can hide a
+/// valid wall farther along the probe. A ray normal faces its origin, so a floor can have either sign of y.
+fn eligible(hit: &blackbox_collision::Hit, collision: &CollisionWorld, exclusion: u16) -> bool {
     if hit.kind == HitKind::Face && hit.normal[1].abs() > FLOOR_NORMAL {
         return false;
     }
+    if hit.kind != HitKind::Barrier {
+        return true;
+    }
+    // The query lifts a switched-on group's baked exclusion bits for every caller; a driver's mask keeps them.
+    if hit.group != 0 && u16::from(hit.surface_flags) & exclusion != 0 {
+        return false;
+    }
     let two_sided = hit.surface_flags & BARRIER_TWO_SIDED != 0 || collision.group_two_sided(hit.group);
-    hit.kind != HitKind::Barrier || two_sided || hit.front_facing
+    two_sided || hit.front_facing
 }
 
 /// The props the body's box overlaps, as wall contacts (physics space): the world's props are found by
