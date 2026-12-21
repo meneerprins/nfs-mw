@@ -79,7 +79,8 @@ The state word of the action is never set to "pulling over" by any code path fou
 
 `SpeedStreet` is the value at action offset 0x50 and `SpeedHighway` the value at 0x54, both copied from the spawn
 message at `begin` (`0.44703 ×` the pattern's mph value) **[decomp]**. The posted speed is `SpeedHighway` when the
-segment has four or more traffic-lane zones, else `SpeedStreet`. The values are 35 and 55 mph in every shipped pattern
+segment has four or more traffic-lane zones, else `SpeedStreet`. The zones of both directions are counted in the
+profile of each end of the segment and the larger of the two counts is used **[decomp + exe]**. The values are 35 and 55 mph in every shipped pattern
 **[verified]**, as in [ai-traffic.md §3.3](ai-traffic.md#33-speed).
 
 ### 4.2 Bends

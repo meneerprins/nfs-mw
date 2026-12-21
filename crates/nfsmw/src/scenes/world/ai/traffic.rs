@@ -108,11 +108,14 @@ impl Default for Cruise {
     }
 }
 
-/// The speed limit posted on the segment the cursor is on.
+/// The speed limit posted on the segment the cursor is on: the highway speed when either end of the segment has
+/// that many traffic lanes, both directions counted.
 pub fn posted_speed(net: &RoadNetwork, nav: &RoadNav, cruise: &Cruise) -> f32 {
-    let seg = net.segment(nav.segment);
-    let profile = net.profile_at(nav.segment, seg.nodes[0]);
-    let lanes = profile.zones.iter().filter(|z| z.kind == zone::TRAFFIC).count();
+    let traffic_lanes = |node: u16| {
+        let profile = net.profile_at(nav.segment, node);
+        profile.zones.iter().filter(|z| z.kind == zone::TRAFFIC).count()
+    };
+    let lanes = net.segment(nav.segment).nodes.into_iter().map(traffic_lanes).max().unwrap_or(0);
     match lanes >= HIGHWAY_LANES {
         true => cruise.highway,
         false => cruise.street,
