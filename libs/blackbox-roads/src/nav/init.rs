@@ -22,6 +22,7 @@ impl RoadNav {
             t: 0.0,
             lane: 0,
             lane_offset: None,
+            offset_snaps: false,
             dead_end: false,
             half_width: DEFAULT_HALF_WIDTH,
             position: Vec3::ZERO,
@@ -48,6 +49,7 @@ impl RoadNav {
         self.node_ind = node_ind;
         self.lane = lane;
         self.lane_offset = None;
+        self.offset_snaps = false;
         self.t = t.clamp(0.0, 1.0);
         self.dead_end = false;
         self.rebuild(net);
@@ -167,6 +169,7 @@ impl RoadNav {
         let offset = travel_profile(net, self.segment, self.node_ind, true).signed_offset(lane);
         self.line = crate::lane::lane_line_at_offsets(net, self.segment, self.node_ind, offset, offset);
         self.lane_offset = None;
+        self.offset_snaps = false;
         self.bound_starts = None;
         self.evaluate();
         true

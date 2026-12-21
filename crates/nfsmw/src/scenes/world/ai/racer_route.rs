@@ -74,6 +74,8 @@ pub fn follow_route(
         let stored = if step.node_ind == 1 { along } else { 1.0 - along };
         let trail = nav.trail().is_some();
         nav.init_at_segment(net, step.segment, stored.clamp(0.0, 1.0), position, point.forward, false);
+        // Seated in a valid lane, keeping the car's lateral position (`ai-road-network.md` §3).
+        let _ = nav.snap_offset_at(net, position);
         if trail {
             nav.enable_trail(net);
         }

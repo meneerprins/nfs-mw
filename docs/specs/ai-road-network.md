@@ -152,6 +152,22 @@ segments, which always run in the stored direction.
 `InitAtPoint` = closest segment + `InitAtSegment`. `InitAtPath(position)` first finds the closest point on the
 current path's segments (straight-line distance) and starts there, with the direction taken from the path order.
 
+**Seating in a valid lane.** An AI car's drive cursor is reset at the car either "in the centre lane"
+(`force_centre_lane`, offset 0) or "in a valid lane": placed at the car with its signed lateral distance as the
+offset, then that offset is snapped by [§4.4](#44-lane-snapping). A racer is seated in a valid lane at the race
+start, whenever its race action (re)starts (including after getting unstuck) and when it is put back on the road
+after leaving its path. Between those resets the offset is never measured from the car again: it is only carried
+from segment to segment by §4.1 and §4.2, each time snapped again by §4.4 on the new segment. So a racer keeps the
+side of the road it was on at its last reset (in practice its grid column for the whole race) instead of driving
+a lane centre, and moves only as far as needed to stay inside a selectable lane and away from the road's edges.
+[decomp]
+
+**[ours]** The rewrite applies this to racers only: their seats (grid, restart after unstuck, off-path re-seat,
+the far-from-cursor re-seat and the join onto the race route, the last two being the rewrite's own) snap the
+offset, and a racing cursor seated that way snaps its carried offset again on each new segment. Police cursors and
+offsets kept as raw positions (the race grid layout walker, placements) carry their offset unchanged from segment
+to segment; the original would snap those too.
+
 ### 3.3 Installed target-trace geometry checks **[ours]**
 
 An opt-in installed-city pursuit fixture can read an explicitly selected private
@@ -310,6 +326,9 @@ The new lane's offset is read from the profile of the far node.
    `lane_offset ± lane_width / 2`, then clamp it to the drivable extent: from the outermost contiguous drivable
    zone on each side of the chosen lane, minus a safety margin of `vehicle_half_width + 1.5` m on each side.
    Other cursors use the lane centre.
+
+The lanes are read from the profile at the end the cursor heads to. The same rule gives the offset carried onto
+each new segment (§4.2) and the offset of a cursor seated in a valid lane (§3.2). [decomp]
 
 ## 5. Race filters, shortcuts, barriers
 

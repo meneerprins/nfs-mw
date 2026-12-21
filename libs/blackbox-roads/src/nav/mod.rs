@@ -47,6 +47,9 @@ pub struct RoadNav {
     pub lane: usize,
     /// Continuous travel-frame offset for callers that do not drive indexed lanes.
     lane_offset: Option<f32>,
+    /// The offset was seated in a valid lane ([`RoadNav::snap_offset_at`]): a racing cursor then snaps it again on
+    /// every new segment (`offset.rs`).
+    offset_snaps: bool,
     /// Set when the cursor could not leave its segment (a traffic cursor stops there).
     pub dead_end: bool,
     /// Half the car's width in metres.

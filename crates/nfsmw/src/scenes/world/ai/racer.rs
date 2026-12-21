@@ -308,13 +308,7 @@ impl RacerState {
             nav.advance_with_lookahead(net, distance, toward, look, rng);
         } else if !self.on_route
             && offset.length() > 2.5 * look
-            && nav.init_at_point(
-                net,
-                index,
-                car.body.position,
-                Vec3::new(car.body.forward.x, 0.0, car.body.forward.y),
-                false,
-            )
+            && nav.seat_in_valid_lane(net, index, car.body.position, heading)
         {
             nav.enable_trail(net);
             self.repath = 0.0;
