@@ -113,6 +113,22 @@ the Heat Level option starts one at the green light. Races started by the
 story inside a running world, by a mod, by the console or over the network
 count as engaged in the world. **[ours]**
 
+## Patrols in a race **[decomp + installed data]**
+
+The patrol pass asks the player's current row for its patrol count and its
+cars (see [the cop manager](ai-pursuit-cops.md), section 2). While the race
+table is selected that row is the race table's row. The installed race rows
+ask for two patrols at every heat level; the open-world rows ask for one at
+levels 1 to 7. Their cars are the same at levels 1 to 5 and 7 and differ at
+6, 8, 9 and 10.
+
+A chase stops new patrols, except that one patrol is still wanted while the
+race has an opponent.
+
+The rewrite gives the patrols the rows of the selected table whenever the
+context changes, and counts a race as having an opponent while one of its
+racers is in the world. **[ours]**
+
 ## End of a race **[exe]**
 
 When the race is over and the world is free roam again, the cops are locked

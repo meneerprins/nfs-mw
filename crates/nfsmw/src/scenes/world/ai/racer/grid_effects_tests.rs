@@ -164,3 +164,31 @@ fn loaded_race_start_resets_the_car_and_the_ambient_police() {
     }
     scene.close(&mut renderer);
 }
+
+#[test]
+#[ignore = "needs installed sprint, heat tables, police and road data"]
+fn loaded_race_patrols_follow_the_race_table() {
+    use nfsmw_data::gameplay::RaceType;
+    use nfsmw_data::pursuit::PursuitTable;
+
+    let (mut scene, mut renderer) = loaded_world_for("BMWM3GTRE46");
+    let data = scene.gameplay.clone().unwrap();
+    let sprint = |race: &&nfsmw_data::gameplay::Race| {
+        race.params.cops_in_race && !race.params.pursuit_race && race.race_type == Some(RaceType::Sprint)
+    };
+    let race = data.races.iter().find(sprint).expect("a sprint with ambient police").name.clone();
+    assert_eq!(scene.traffic.as_ref().unwrap().patrols_wanted(), 1, "free roam at the first heat level");
+    scene.start_race(&race, RaceOptions::default()).unwrap();
+    for _ in 0..20000 {
+        scene.update(&mut renderer, &ActionState::default(), STEP);
+        if scene.traffic.as_ref().unwrap().police.pursuit_context().table() == PursuitTable::Race {
+            break;
+        }
+    }
+    let traffic = scene.traffic.as_ref().unwrap();
+    assert_eq!(traffic.police.pursuit_context().table(), PursuitTable::Race, "{race} reaches the racing play mode");
+    assert_eq!(traffic.patrols_wanted(), 2, "the race table asks for two patrols at every level");
+    assert!(scene.abandon_race());
+    assert_eq!(scene.traffic.as_ref().unwrap().patrols_wanted(), 1, "free roam again");
+    scene.close(&mut renderer);
+}

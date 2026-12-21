@@ -99,3 +99,21 @@ world was not measured; it rests on the startup race being unset for such a
 race, which is inferred from the callers that set it (all menu starts). The
 spoken 911 report of a menu race was not heard in a run, and no race in the
 measured runs lasted long enough with the lockout running to reach it.
+
+## Patrols in a race (2026-12-21)
+
+Spec section "Patrols in a race".
+
+- Reference: the same CC0 sources, `AICopManager.cpp` (the patrol pass: the
+  wanted count from the global row, none during a chase except one in a race
+  with an opponent), `AIPursuit.cpp` (the global row is the pursued player's)
+  and `AIVehicle.cpp` (the race table while the play mode is racing and the
+  race is not a pursuit race). Read for facts only. Not read in the PC
+  executable.
+- Installed data: the patrol counts and the cars of all ten rows of both
+  tables, read from the unmodified install by the test
+  `patrol_counts_and_models_differ_between_the_open_world_and_race_tables`.
+- Implementation: authored Rust in the traffic population and the pursuit
+  context command. Nothing copied or ported.
+- Checked by unit tests (`race_patrol`) and by the installed test
+  `loaded_race_patrols_follow_the_race_table`. Not run in the original.

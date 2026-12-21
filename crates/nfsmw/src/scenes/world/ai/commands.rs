@@ -286,7 +286,9 @@ pub(in crate::scenes::world) fn configure_pursuit_context(
     }
     let db = scene.physics.database();
     let table = context.table();
-    let rows = with_heat_overrides(table.rows(db).ok_or("the pursuit escalation table is incomplete")?);
+    let installed = table.rows(db).ok_or("the pursuit escalation table is incomplete")?;
+    traffic.set_patrol_levels(installed.clone());
+    let rows = with_heat_overrides(installed);
     let backups = table.backups(db).ok_or("the pursuit backup table is incomplete")?;
     let formations = table.formations(db).ok_or("the pursuit formation table is incomplete")?;
     let tuning = table.tuning(db).ok_or("the pursuit level tuning table is incomplete")?;
