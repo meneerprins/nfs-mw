@@ -25,6 +25,9 @@ mod off_path;
 mod opening_roll_tests;
 #[cfg(test)]
 mod pace_tests;
+mod restart;
+#[cfg(test)]
+mod restart_tests;
 
 /// Racers decide at 30 Hz in the 60 Hz simulation (`ai-simulation-lod.md`, section 4).
 pub const RACER_THINK_STEPS: u32 = 2;
@@ -106,6 +109,8 @@ pub struct RacerState {
     nitrous_timer: NitrousTimer,
     nitrous_on: bool,
     last_speed: Option<f32>,
+    /// A stuck reverse manoeuvre runs: the race think pauses until the race action restarts (`racer/restart.rs`).
+    unstuck: bool,
 }
 
 /// What a racer's think decided.
@@ -135,6 +140,7 @@ impl RacerState {
     /// Keep race ownership and gate progress, but discard commands from the overturned car.
     pub(super) fn after_reset(&mut self) {
         self.stuck.reset();
+        self.unstuck = false;
         self.governor = SpeedGovernor::begin(0.0);
         self.nitrous_on = false;
         self.last_speed = None;
@@ -165,6 +171,7 @@ impl RacerState {
             nitrous_timer: NitrousTimer::default(),
             nitrous_on: false,
             last_speed: None,
+            unstuck: false,
             id,
             acceleration_bias: bias[2],
             limits: matched_limits(&performance, &ai, &player, bias),

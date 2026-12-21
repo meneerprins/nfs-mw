@@ -192,7 +192,9 @@ an opponent keeps driving at cruising speed along the road and is removed when t
   the route.
 - **No gate for a teleport [ours].** The race engine counts no gate for a move longer than 60 m in one tick
   (`RaceConfig::max_move`): a reset, a fall back onto the road or any placement only moves the racer.
-- **Stuck racers** reverse with the same recovery as a cop (section 7.1 of [ai-driver-control.md](ai-driver-control.md)).
+- **Stuck racers** reverse with the stuck test and manoeuvre of section 7.1 of
+  [ai-driver-control.md](ai-driver-control.md), which says what the racer's race action does meanwhile and how it
+  restarts ("Getting unstuck") **[decomp]**.
 
 ## Open questions
 
