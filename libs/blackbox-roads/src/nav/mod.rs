@@ -19,7 +19,7 @@ use crate::{Bezier, NodeInd, PathType, SegmentFilter, Trail};
 
 pub use lane_type::LaneType;
 pub use random::{RandomSource, SplitMix};
-pub use traffic_lanes::{forward_traffic_lanes, nth_from_centre, pick_lane};
+pub use traffic_lanes::{forward_traffic_lanes, lane_from_curb, nth_from_centre, pick_lane, rightmost_entrance};
 
 /// How the cursor chooses the segment after the one it is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

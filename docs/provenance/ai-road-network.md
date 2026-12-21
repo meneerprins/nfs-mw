@@ -37,6 +37,28 @@
   Synthetic tests exercise turns and changed zone indices. Installed-data tests measure all legal
   plain-road exits. These check the reconstruction; they do not establish visual or runtime parity.
 
+### Traffic exit and lane at a junction
+
+Spec: [specs/ai-road-network.md](../specs/ai-road-network.md) section 4.3. Read 2026-12-20 in the CC0 reference
+(`World/Common/WRoadNetwork.cpp`: `WRoadNav::GetNextTraffic`, `WRoadNetwork::GetRightMostTrafficEntrance`,
+`WRoadProfile::GetNthTrafficLane`, `GetNthTrafficLaneFromCurb`; `World/WRoadElem.h` for the handle and mirror
+accessors) and in the PC executable above with Ghidra: `GetNextTraffic` (`0x774c50`) and
+`GetRightMostTrafficEntrance` (`0x7749c0`). The PC code agrees with the reference on the order of the cases (dead
+end, plain segment, target vector, random draw), on the absence of a no-traffic or one-way test for the plain
+segment, on the two different lane totals used for counting from the curb, on the draw only being made with more
+than one candidate, and on the entrance rule reading the mirror flag of the road entered for the far node of each
+other segment. The earlier remake chose the right turn by the largest turning angle of the exit, counted the
+last-resort lanes on the road left, and entered a junction before following a plain segment at the same node.
+
+- **Checked by:** unit tests on a synthetic crossing (`libs/blackbox-roads/src/tests/junction.rs`) and the ignored
+  installed test `real_install_rightmost_entrances_come_in_from_the_right` on the unmodified PC install: 541 road
+  ends with an entrance, 496 of them the furthest-right arrival. The existing installed tests for dead ends and
+  lane continuity still pass (6,740 runs, 17 dead ends; 6,739 transitions).
+- **Not run in the original:** no capture of the running game compares the exit or lane a traffic car takes.
+
+The posted speed's lane count ([specs/ai-traffic-obstacles.md](../specs/ai-traffic-obstacles.md) section 4.1) was
+read in the same pass: `WRoadNetwork::GetSegmentNumTrafficLanes` in the reference and at `0x76dd30` on PC take the
+larger count of the two end profiles.
 ### Closest road with direction weighting
 
 The PC closest-segment routine and the CC0 road network reference agree on how to score a directed

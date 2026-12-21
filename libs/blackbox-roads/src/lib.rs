@@ -49,7 +49,10 @@ pub use heli_sheet::{HeliSheet, Surface as HeliSurface, Triangle as HeliTriangle
 pub use index::SegmentIndex;
 pub use lane::{NodeInd, centre_line, lane_line, lane_line_shifted, right_of, travel_profile};
 pub use locate::{Located, SEARCH_RADIUS, SegmentFilter, closest_segment};
-pub use nav::{LaneType, NavKind, RandomSource, RoadNav, SplitMix, forward_traffic_lanes, nth_from_centre, pick_lane};
+pub use nav::{
+    LaneType, NavKind, RandomSource, RoadNav, SplitMix, forward_traffic_lanes, lane_from_curb, nth_from_centre,
+    pick_lane, rightmost_entrance,
+};
 pub use network::RoadNetwork;
 pub use node::RoadNode;
 pub use path::{MAX_PATH_SEGMENTS, PathRequest, PathResult, PathState, PathType, find_path};
