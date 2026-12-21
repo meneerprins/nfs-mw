@@ -105,6 +105,7 @@ use manager::TypeTimers;
 pub(super) use models::load_requested;
 pub use net_export::{NetCar, NetCarKind};
 pub use pattern::{Pattern, Patterns};
+pub(in crate::scenes::world) use police::RaceReset;
 pub use police::{PlayerView, PursuitContext, Takedown};
 pub use population::{ModelRequest, PatrolPlan};
 #[cfg(test)]
@@ -188,6 +189,8 @@ pub struct TrafficWorld {
     instances: instances::Instances,
     /// The roads ambient traffic keeps to while a race runs (`race_roads.rs`).
     race_roads: Option<race_roads::RaceRoads>,
+    /// The route of the race that runs: a chase puts its cops ahead of the target on it (`seek_spawn.rs`).
+    race_course: Option<Rc<blackbox_roads::Route>>,
     trims: trims::Families,
     /// The patrol cop cars and how fast they cruise.
     patrol: Option<PatrolPlan>,
@@ -317,6 +320,7 @@ impl TrafficWorld {
             timers: TypeTimers::default(),
             instances: Default::default(),
             race_roads: None,
+            race_course: None,
             trims: Default::default(),
             patrol: None,
             requests: Vec::new(),

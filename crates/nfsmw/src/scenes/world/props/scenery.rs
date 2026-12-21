@@ -114,7 +114,7 @@ impl SceneryModel {
         }
     }
 
-    fn reset(&mut self) {
+    pub(super) fn reset(&mut self) {
         self.sequence = None;
         self.player = None;
         self.failed = false;
@@ -205,6 +205,15 @@ pub(super) struct SceneryEvents {
     /// Scratch for one explosion sweep: the sorted body ids and the stimuli the sweep queues.
     sweep_ids: Vec<u32>,
     sweep_stimuli: Vec<(u32, u32)>,
+}
+
+impl SceneryEvents {
+    /// Ends what is still running when every model is restored: queued stimuli and explosion waves.
+    pub(super) fn end_running(&mut self) {
+        self.pending.clear();
+        self.ready.clear();
+        self.waves.clear();
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

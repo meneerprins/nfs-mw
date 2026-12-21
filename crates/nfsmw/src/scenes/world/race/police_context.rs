@@ -4,21 +4,23 @@ use nfsmw_data::gameplay::{Race, RaceType};
 
 use crate::scenes::world::ai::PursuitContext;
 
-pub(super) fn context_of(race: &Race, career: bool) -> PursuitContext {
+pub(super) fn context_of(race: &Race, options: &super::RaceOptions) -> PursuitContext {
     PursuitContext {
         racing: true,
         race_heat_active: false,
         pursuit_event: race.params.pursuit_race,
-        career_event: career,
+        career_event: options.career,
         challenge: race.race_type == Some(RaceType::Challenge),
         final_pursuit: race.name == "race_bin_01/epic_pursuit",
+        heat_session: super::heat::chase_heat(options.heat).is_some(),
+        startup_race: options.from_menu,
         event_heat: race.params.pursuit_heat,
     }
 }
 
 impl crate::scenes::world::WorldScene {
     pub(super) fn sync_race_pursuit_context(&mut self, session: &super::RaceSession) {
-        let mut context = context_of(&session.origin.race, session.options.career);
+        let mut context = context_of(&session.origin.race, &session.options);
         context.race_heat_active = session.stage == super::Stage::Running
             && session.engine.as_ref().is_none_or(|engine| engine.phase() == blackbox_race::Phase::Racing);
         if let Err(why) = crate::scenes::world::ai::configure_pursuit_context(self, context) {

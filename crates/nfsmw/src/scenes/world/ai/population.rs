@@ -119,6 +119,14 @@ impl TrafficWorld {
         self.patrol = Some(plan);
     }
 
+    /// The rows the patrols follow: those of the pursuit context's table, the race's own while a race runs
+    /// (`docs/specs/ai-pursuit-context.md`, "Patrols in a race").
+    pub fn set_patrol_levels(&mut self, levels: Vec<nfsmw_data::pursuit::HeatRow>) {
+        if let Some(plan) = self.patrol.as_mut() {
+            plan.levels = levels;
+        }
+    }
+
     /// The models the manager is waiting for; each is returned once.
     pub fn take_model_requests(&mut self) -> Vec<ModelRequest> {
         std::mem::take(&mut self.requests)
@@ -211,6 +219,17 @@ impl TrafficWorld {
         }
     }
 
+    /// The patrols wanted now: the count of the player's row; none during a chase, except one while the race has an
+    /// opponent (`docs/specs/ai-pursuit-cops.md` section 2).
+    pub(in crate::scenes::world) fn patrols_wanted(&self) -> usize {
+        let Some(plan) = self.patrol.as_ref() else { return 0 };
+        match (self.pursuit.is_some(), self.cars.iter().any(|car| car.is_racer())) {
+            (false, _) => plan.limit(self.police.patrol_heat()),
+            (true, true) => 1,
+            (true, false) => 0,
+        }
+    }
+
     /// A separate patrol budget, bounded by the installed heat row. A full traffic population cannot starve it.
     fn needs_patrol(&mut self) -> bool {
         let Some(plan) = self.patrol.as_ref().filter(|p| !p.cars.is_empty()) else { return false };
@@ -218,15 +237,11 @@ impl TrafficWorld {
             return false;
         }
         // No new patrol while a spawn request waits to be placed (`wantpatrolcars = 0`).
-        if self.pursuit.is_some()
-            || !self.police.can_begin()
-            || !self.cops.spawning_enabled()
-            || !self.cops.requests.is_empty()
-        {
+        if !self.police.can_begin() || !self.cops.spawning_enabled() || !self.cops.requests.is_empty() {
             return false;
         }
         let heat = self.police.patrol_heat();
-        let limit = plan.limit(heat);
+        let limit = self.patrols_wanted();
         if self.cars.iter().filter(|car| car.is_patrol() && !car.is_wrecked()).count() >= limit {
             return false;
         }

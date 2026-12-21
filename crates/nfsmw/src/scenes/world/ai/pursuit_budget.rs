@@ -39,6 +39,8 @@ impl TrafficWorld {
         let Some(player) = focus.body else { return };
         let cooldown = self.police.cooldown_status() == CooldownStatus::CoolDown;
         let in_sight = self.police.is_perp_in_sight();
+        // In a race that is not a pursuit event a cop that leaves is not counted: the wave stays whole and no backup comes.
+        let counted = self.police.stats_accumulate();
         let Some(pursuit) = self.pursuit.as_mut() else { return };
         let backup = pursuit.backup();
         let mut now = HashSet::new();
@@ -61,7 +63,9 @@ impl TrafficWorld {
             car.note_engaged();
         }
         let left = pursuit.engaged.difference(&now).count() as u32;
-        pursuit.budget.note_evaded(left);
+        if counted {
+            pursuit.budget.note_evaded(left);
+        }
         pursuit.engaged = now;
         if cooldown {
             pursuit.budget.cancel_call();

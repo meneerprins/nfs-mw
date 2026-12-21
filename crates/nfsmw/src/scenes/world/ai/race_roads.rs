@@ -40,7 +40,9 @@ impl TrafficWorld {
     /// route no leg of which was found, lifts the rule: a failed search must not leave the race without traffic.
     pub fn set_race_roads<'a>(&mut self, route: Option<&Route>, detours: impl IntoIterator<Item = &'a LegPath>) {
         self.race_roads = None;
+        self.race_course = None;
         let Some(route) = route.filter(|route| !route.steps.is_empty()) else { return };
+        self.race_course = Some(std::rc::Rc::new(route.clone()));
         let mut roads: BTreeSet<u16> = route.steps.iter().map(|step| step.segment).collect();
         roads.extend(detours.into_iter().flat_map(|path| path.segments.iter().copied()));
         if let Some(end) = route.legs.last().map(|leg| leg.to) {

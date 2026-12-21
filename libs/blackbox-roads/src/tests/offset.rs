@@ -96,6 +96,65 @@ fn selectable_offset_uses_the_heading_end_profile_on_a_taper() {
     assert!((nav.position.x - 4.0).abs() < 1e-4);
 }
 
+fn racing() -> RoadNav {
+    RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default())
+}
+
+#[test]
+fn a_racing_cursor_seated_in_a_valid_lane_keeps_the_cars_lateral_position() {
+    let net = straight_road();
+    let index = crate::SegmentIndex::build(&net);
+    // Inside the lane at +2 (and on the wrong side of the road at -0.5, which racers may use): kept as it is.
+    for x in [3.25, -0.5] {
+        let mut nav = racing();
+        assert!(nav.seat_in_valid_lane(&net, &index, Vec3::new(x, 0.0, 50.0), Vec3::Z));
+        assert!((nav.position.x - x).abs() < 1e-4, "{x}: {:?}", nav.position);
+    }
+    // On the shoulder (not selectable): pulled into the nearest lane, at its outer edge.
+    let mut nav = racing();
+    assert!(nav.seat_in_valid_lane(&net, &index, Vec3::new(9.0, 0.0, 50.0), Vec3::Z));
+    assert!((nav.position.x - 8.0).abs() < 1e-4, "{:?}", nav.position);
+}
+
+/// `chain_road` whose far end (z = 200) narrows: lanes at +-1.5 and +-4.5, 3 m wide, shoulders at +-7.5.
+fn narrowing_chain() -> crate::RoadNetwork {
+    let mut net = chain_road();
+    let mut narrow = net.profiles[0].clone();
+    for (zone, offset) in narrow.zones.iter_mut().zip([7.5, 4.5, 1.5, 1.5, 4.5, 7.5]) {
+        zone.offset = offset;
+        zone.width = 3.0;
+    }
+    net.profiles.push(narrow);
+    net.nodes[2].profile = 1;
+    net
+}
+
+#[test]
+fn a_seated_racing_offset_is_snapped_again_on_each_new_segment() {
+    let net = narrowing_chain();
+    let index = crate::SegmentIndex::build(&net);
+    let mut nav = racing();
+    assert!(nav.seat_in_valid_lane(&net, &index, Vec3::new(8.0, 0.0, 50.0), Vec3::Z));
+    nav.enable_trail(&net);
+    assert!((nav.position.x - 8.0).abs() < 1e-4);
+    nav.advance(&net, 100.0, Vec3::Z, &mut SplitMix(1));
+    assert_eq!(nav.segment, 1);
+    // The nearest lane of the new segment is the one at 4.5: the offset is kept within 1.5 m of it.
+    assert!((nav.position.x - 6.0).abs() < 1e-3, "{:?}", nav.position);
+}
+
+#[test]
+fn a_preserved_racing_offset_is_carried_unchanged() {
+    // The grid walker keeps a raw offset: no lane snap on the next segment.
+    let net = narrowing_chain();
+    let mut nav = racing();
+    nav.place(&net, 0, 1, 4, 0.5);
+    nav.preserve_offset_at(&net, Vec3::new(8.0, 0.0, 50.0));
+    nav.advance(&net, 100.0, Vec3::Z, &mut SplitMix(1));
+    assert_eq!(nav.segment, 1);
+    assert!((nav.position.x - 8.0).abs() < 1e-3, "{:?}", nav.position);
+}
+
 #[test]
 fn traffic_spawn_uses_the_destination_lane_offset_at_both_ends() {
     let mut net = straight_road();

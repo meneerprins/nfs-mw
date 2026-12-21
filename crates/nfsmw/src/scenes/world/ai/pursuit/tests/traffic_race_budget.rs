@@ -10,7 +10,7 @@ use crate::settings::TrafficPolicy;
 const RACERS: usize = 3;
 
 /// A road with the player and a grid of racers on it.
-fn race(budget: usize, policy: TrafficPolicy) -> TrafficWorld {
+pub(super) fn race(budget: usize, policy: TrafficPolicy) -> TrafficWorld {
     let mut world = TrafficWorld::new(straight_road(1000.0));
     world.add_model(cop_model(&mut renderer(), "racecar", player()).model);
     world.configure(budget, 0);

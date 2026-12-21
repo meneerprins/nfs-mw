@@ -4,10 +4,12 @@
 
 use blackbox_pursuit::EndReason;
 use blackbox_race::Phase;
+use nfsmw_data::gameplay::RaceParams;
 
 use super::finish::RACE_OVER_SECS;
 use super::{Banner, RaceResult, RaceSession, Stage};
 use crate::scenes::world::WorldScene;
+use crate::scenes::world::ai::{RaceReset, TrafficWorld};
 
 /// Where a race's chase stands: waiting for the green light, or begun (a bust then ends the race).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +30,29 @@ pub(super) enum Police {
 }
 
 impl Police {
+    /// Readies the world's police for the start, the first as much as a restart. A race that keeps its ambient police
+    /// starts clear of them: a chase that is on, its roadblocks and every cop go, and the cops stay out for the
+    /// lockout, as the original resets them before every start (`docs/specs/ai-pursuit-context.md`, "Start"). The car
+    /// keeps its heat, at least the race's forced level. A pursuit race's police are its own.
+    pub(super) fn ready(self, traffic: &mut TrafficWorld, params: &RaceParams, from_menu: bool) {
+        match self {
+            Police::Chase(heat) => traffic.set_carried_heat(heat as f32),
+            Police::CallOff => traffic.stop_pursuit(),
+            Police::Keep => {
+                let heat = traffic.heat_value();
+                if !params.pursuit_race {
+                    traffic.reset_race_police(match from_menu {
+                        true => RaceReset::Menu,
+                        false => RaceReset::World,
+                    });
+                }
+                if params.force_heat_level > 0 {
+                    traffic.set_carried_heat(heat.max(params.force_heat_level as f32));
+                }
+            }
+        }
+    }
+
     /// The heat of the chase this asks for, if any.
     pub(super) fn chase(self) -> Option<u32> {
         match self {

@@ -21,6 +21,8 @@ pub(super) fn candidate(net: &RoadNetwork, index: &SegmentIndex, nav: &RoadNav, 
     {
         return None;
     }
+    // The accepted cursor is seated in a valid lane, keeping the car's lateral position (`ai-road-network.md` §3).
+    let _ = fresh.snap_offset_at(net, car.position);
     fresh.enable_trail(net);
     Some(fresh)
 }

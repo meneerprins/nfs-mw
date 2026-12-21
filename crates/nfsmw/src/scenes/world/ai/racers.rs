@@ -110,11 +110,12 @@ impl TrafficWorld {
         let physics_at = Vec3::from(space::to_physics(spec.spawn.position));
         let dir = Vec3::from(space::to_physics(Vec3::new(spec.spawn.heading.cos(), spec.spawn.heading.sin(), 0.0)));
         let mut nav = RoadNav::new(NavKind::Direction, LaneType::Racing, SegmentFilter::default());
-        if !nav.init_at_point(&self.network, &self.index, physics_at, dir, false) {
+        // The half width sets the corridor inset the seat keeps the car's lateral position within.
+        nav.half_width = model.physics.spec.dimension.x;
+        if !nav.seat_in_valid_lane(&self.network, &self.index, physics_at, dir) {
             log::warn!("race: no road at the grid slot of racer {}", spec.id);
             return false;
         }
-        nav.half_width = model.physics.spec.dimension.x;
         nav.enable_trail(&self.network);
         // Action planning uses the native estimate; a physical launch trial includes delays absent from that curve.
         let own = measured::ai_performance_of_spec(&model.physics.spec, model.physics.tire_integration);

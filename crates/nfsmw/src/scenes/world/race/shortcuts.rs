@@ -82,7 +82,7 @@ fn seed_of(race: u32, id: usize, leg: usize) -> u64 {
 /// later lap calls for a new decision with the driver's current skill.
 pub(super) fn choose(traffic: &mut TrafficWorld, race: u32, id: usize, leg: usize, shortcuts: &[Shortcut]) {
     let Some(state) = traffic.racer_mut(id) else { return };
-    let skill = state.skill();
+    let skill = state.shortcut_skill();
     let seed = seed_of(race, id, leg);
     let Some(choice) = shortcuts.iter().find(|s| s.legs.contains(&leg) && permits(&s.required, skill, seed)) else {
         return;

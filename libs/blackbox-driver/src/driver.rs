@@ -39,6 +39,17 @@ pub struct VehicleView {
     pub staging: bool,
 }
 
+impl VehicleView {
+    /// The length of the body's velocity with the sign of its component along the body's forward axis: the one
+    /// speed the reverse logic and the gas/brake controller read (`docs/specs/ai-driver-control.md` section 4).
+    pub fn signed_speed(&self) -> f32 {
+        if self.forward_speed < 0.0 {
+            return -self.speed;
+        }
+        self.speed
+    }
+}
+
 /// What the action asks for: where to go, how fast, and which controllers to run.
 #[derive(Debug, Clone, Copy)]
 pub struct DriveRequest {
@@ -165,7 +176,8 @@ impl Driver {
     }
 
     fn reverse_logic(&mut self, view: &VehicleView, request: &DriveRequest) -> Option<GearRequest> {
-        if !view.gear_is_reverse && view.planar_speed >= REVERSE_MAX_SPEED {
+        // Signed: a car sliding backwards at any speed counts as slow and may shift to reverse at once.
+        if !view.gear_is_reverse && view.signed_speed() >= REVERSE_MAX_SPEED {
             self.reversing_speed = false;
             return None;
         }
@@ -210,8 +222,7 @@ impl Driver {
         match self.kind {
             ControllerKind::Pid => {
                 let input = ThrottleInput {
-                    speed: view.forward_speed,
-                    body_speed: view.speed,
+                    speed: view.signed_speed(),
                     want: request.speed,
                     reversing_gear: view.gear_is_reverse,
                     staging: view.staging,

@@ -23,9 +23,14 @@ converted from map to physics space.
   GPS-style look-ahead) **[decomp]**, and searched again when the car reaches the checkpoint or leaves the path.
 - **[exe]** Shortcut markers identify whole roads. Locate the marker on an ordinary road with unit heading weight, skipping decision connectors. A racer may enter a shortcut if its path search
   accepts the marker. Convert minimum and maximum chances above one from percentages,
-  interpolate by current skill (base plus catch-up, clamped to 0..1), then compare a random
+  interpolate by the racer's shortcut skill, then compare a random
   sample in [0,1) with that chance. A search remembers both passes and failures. The player
-  path query keeps a shortcut the player is already on. It does not roll.
+  path query keeps a shortcut the player is already on. It does not roll. **[decomp, PC code]** The shortcut
+  skill is `clamp(base skill + catch-up output, 0, 1)`, where the catch-up output is the controller's normalized
+  value (-1..1, before the amplitude and before the per-skill scaling of
+  [ai-racers-catchup.md](ai-racers-catchup.md)); it is 1 in a career boss race and 0 while the catch-up does not
+  run (staging, catch-up off). It is not the driving skill (base plus scaled catch-up): a trailing opponent cuts
+  more often and a leader less often, and a boss rival always gets the marker's maximum chance.
 - **The rewrite's route [ours].** The whole route is built once when the race starts: the road from the grid through
   every gate of every lap, with the race's barrier lines closing the roads they cross (`blackbox_roads::build_route`,
   `ai/race_route.rs`). Each leg first searches with the lines up. **[exe]** For the route
@@ -171,8 +176,13 @@ racer **[decomp]**:
 
 An opponent reaches checkpoint `n` when its position crosses the box ([race-mode.md](race-mode.md) section 3); it
 is reported with the same notification as the player's, so the rank list treats all racers alike. After the last
-checkpoint it drives to the finish line, then (for a circuit) on to checkpoint 1 for the next lap. After the finish
-an opponent keeps driving at cruising speed along the road and is removed when the race is over.
+checkpoint it drives to the finish line, then (for a circuit) on to checkpoint 1 for the next lap. When an opponent
+finishes, its target is cleared: its race think then asks for a speed of 0, which the gas/brake controller turns
+into full brake, so it stops just past the line; its cursor still runs on along the road and it steers at it (or
+round the cars ahead) as before, and nitrous is barred. This happens to each opponent at its own finish, while the
+race is still running for the others **[decomp, PC code]**. What opponents do once the player has also finished is
+not known; they are removed when the race is over. **[ours]** An opponent that is out of the race without having
+finished (and the player's car handed to the AI) keeps driving along the road at cruising speed.
 
 ## 6. What the rewrite does differently from a plain path
 
@@ -192,7 +202,9 @@ an opponent keeps driving at cruising speed along the road and is removed when t
   the route.
 - **No gate for a teleport [ours].** The race engine counts no gate for a move longer than 60 m in one tick
   (`RaceConfig::max_move`): a reset, a fall back onto the road or any placement only moves the racer.
-- **Stuck racers** reverse with the same recovery as a cop (section 7.1 of [ai-driver-control.md](ai-driver-control.md)).
+- **Stuck racers** reverse with the stuck test and manoeuvre of section 7.1 of
+  [ai-driver-control.md](ai-driver-control.md), which says what the racer's race action does meanwhile and how it
+  restarts ("Getting unstuck") **[decomp]**.
 
 ## Open questions
 

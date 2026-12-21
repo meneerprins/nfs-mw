@@ -294,7 +294,7 @@ impl TrafficWorld {
         self.pursuit = None;
         self.police.end(reason);
         if reason == EndReason::Evaded {
-            self.cops.lock_out();
+            self.lock_out_cops();
         }
         match reason == EndReason::Busted && self.arrest_active() {
             true => {

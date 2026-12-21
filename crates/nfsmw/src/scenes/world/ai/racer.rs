@@ -15,6 +15,9 @@ use super::car::Ctx;
 use super::racer_route::follow_route;
 use super::traffic::CarState;
 
+mod finished;
+#[cfg(test)]
+mod finished_tests;
 #[cfg(test)]
 mod grid_effects_tests;
 #[cfg(test)]
@@ -25,6 +28,9 @@ mod off_path;
 mod opening_roll_tests;
 #[cfg(test)]
 mod pace_tests;
+mod restart;
+#[cfg(test)]
+mod restart_tests;
 
 /// Racers decide at 30 Hz in the 60 Hz simulation (`ai-simulation-lod.md`, section 4).
 pub const RACER_THINK_STEPS: u32 = 2;
@@ -69,7 +75,8 @@ pub struct RacerState {
     think_delta: f32,
     pub stuck: StuckDetector,
     pub(super) reset: crate::scenes::world::drive::reset_trail::ResetState,
-    /// The next gate, in physics space; `None` after the finish (the racer cruises on).
+    /// The next gate, in physics space; `None` once the racer is done (it brakes to a stop after finishing, and
+    /// cruises on otherwise).
     goal: Option<Vec3>,
     repath: f32,
     path_state: Option<PathState>,
@@ -78,6 +85,8 @@ pub struct RacerState {
     /// The base skill of the character (0 to 1) and the catch-up offset added to it.
     pub base_skill: f32,
     pub glue: f32,
+    /// The normalized catch-up output (-1..1, 1 for a boss rival) the shortcut chance adds to the base skill.
+    glue_output: f32,
     /// Held on the grid until GO.
     pub held: bool,
     /// Native drag style excludes the non-drag racer steering-drag rule.
@@ -106,6 +115,10 @@ pub struct RacerState {
     nitrous_timer: NitrousTimer,
     nitrous_on: bool,
     last_speed: Option<f32>,
+    /// A stuck reverse manoeuvre runs: the race think pauses until the race action restarts (`racer/restart.rs`).
+    unstuck: bool,
+    /// The racer has crossed the finish line: it brakes to a stop instead of cruising (`racer/finished.rs`).
+    finished: bool,
 }
 
 /// What a racer's think decided.
@@ -135,6 +148,7 @@ impl RacerState {
     /// Keep race ownership and gate progress, but discard commands from the overturned car.
     pub(super) fn after_reset(&mut self) {
         self.stuck.reset();
+        self.unstuck = false;
         self.governor = SpeedGovernor::begin(0.0);
         self.nitrous_on = false;
         self.last_speed = None;
@@ -165,6 +179,8 @@ impl RacerState {
             nitrous_timer: NitrousTimer::default(),
             nitrous_on: false,
             last_speed: None,
+            unstuck: false,
+            finished: false,
             id,
             acceleration_bias: bias[2],
             limits: matched_limits(&performance, &ai, &player, bias),
@@ -180,6 +196,7 @@ impl RacerState {
             grid_aim: id != 0,
             base_skill: base_skill.clamp(0.0, 1.0),
             glue: 0.0,
+            glue_output: 0.0,
             held: true,
             drag: false,
             speed_traps: Box::default(),
@@ -197,6 +214,19 @@ impl RacerState {
     /// (`docs/specs/ai-driver-speed-skill.md` section 8.1).
     pub fn skill(&self) -> f32 {
         (self.base_skill + self.glue).clamp(0.0, 1.0)
+    }
+
+    /// The catch-up offset the driver adds to its skill, and the normalized catch-up output it adds to its shortcut
+    /// skill (`race/catch_up.rs`).
+    pub fn set_catch_up(&mut self, glue: f32, output: f32) {
+        self.glue = glue;
+        self.glue_output = output;
+    }
+
+    /// The skill a shortcut decision uses: the base skill plus the normalized catch-up output, kept in 0..1
+    /// (`docs/specs/ai-racers-route.md` section 2).
+    pub fn shortcut_skill(&self) -> f32 {
+        (self.base_skill + self.glue_output).clamp(0.0, 1.0)
     }
 
     /// The avoidance radius the racer advertises: the look-ahead of its last road think (`DEFAULT_AVOID_RADIUS` before
@@ -288,6 +318,9 @@ impl RacerState {
                 let speed = self.governor.stage(speed, self.skill());
                 return RacerThink { target: nav.position, speed };
             }
+            if self.finished() {
+                return self.finished_think(ctx, nav, car, traffic);
+            }
             return self.cruise_think(ctx, nav, car, traffic);
         };
         self.repath -= self.think_delta;
@@ -308,13 +341,7 @@ impl RacerState {
             nav.advance_with_lookahead(net, distance, toward, look, rng);
         } else if !self.on_route
             && offset.length() > 2.5 * look
-            && nav.init_at_point(
-                net,
-                index,
-                car.body.position,
-                Vec3::new(car.body.forward.x, 0.0, car.body.forward.y),
-                false,
-            )
+            && nav.seat_in_valid_lane(net, index, car.body.position, heading)
         {
             nav.enable_trail(net);
             self.repath = 0.0;
@@ -426,7 +453,8 @@ impl RacerState {
         }
     }
 
-    /// After the finish: follow the road at a cruising speed.
+    /// Without a goal and not finished (out of the race, or handed over from the player's autopilot): follow the road
+    /// at a cruising speed.
     fn cruise_think<R: RandomSource>(
         &mut self,
         ctx: &mut Ctx<'_, R>,

@@ -45,7 +45,7 @@ road-network code are only listed. **[verified]** values, **[decomp]** meanings.
 | `FullEngagementRadius` | 50 x7, 200, 50, 200 m | a cop within this distance counts as "fully engaged" (HUD cop count, evaded-cop count) |
 | `NumCopsToTriggerBackup` | 2 x7, 3, 5, 5 | when the remaining required cops drop to this number, the backup countdown starts |
 | `BackupCallTimer` | 180, 120, 120, 120, 90, 90, 90, 60, 45, 60 s | length of the backup countdown (HUD "backup in"; ends by re-locking the wave) |
-| `NumPatrolCars` | 1 x7, 2, 8, 2 | patrol cars in free roam (cop manager); also the cop count wanted during cool-down |
+| `NumPatrolCars` | 1 x7, 2, 8, 2 | patrol cars in free roam (cop manager); also the cop count wanted during cool-down. The race table's rows hold 2 at every level |
 | `TimeBetweenFirstFourSpawn` | 40, 30, 20, 15, 10 x5 s | wait after a cop joins while fewer than 3 cops have been involved |
 | `TimeBetweenCopSpawn` | 10, 10, 5, 5, 2, 5, 2, 2, 2, 2 s | wait after a cop joins once 3 or more have been involved; also the cap when cool-down starts |
 | `TimeBetweenHeliActive` | 0, 0, 120, 180, 180, 180, 180, 120, 60, 5 s | delay before a new helicopter after one leaves |

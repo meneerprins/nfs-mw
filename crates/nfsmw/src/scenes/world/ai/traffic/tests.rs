@@ -124,6 +124,21 @@ fn a_free_road_means_the_posted_speed_and_the_cursor() {
 }
 
 #[test]
+fn a_segment_with_four_traffic_lanes_at_either_end_is_posted_as_a_highway() {
+    let mut net = straight_net();
+    let lane = |offset| Zone { kind: zone::TRAFFIC, width: 4.0, offset };
+    net.profiles.push(RoadProfile { middle: 2, zones: vec![lane(6.0), lane(2.0), lane(2.0), lane(6.0)] });
+    let nav = lane_nav(&net, 0.1);
+    for (wide, narrow) in [(0, 1), (1, 0)] {
+        net.nodes[wide].profile = 1;
+        net.nodes[narrow].profile = 0;
+        assert_eq!(posted_speed(&net, &nav, &Cruise::default()), HIGHWAY_SPEED, "wide end {wide}");
+    }
+    net.nodes[1].profile = 0;
+    assert_eq!(posted_speed(&net, &nav, &Cruise::default()), STREET_SPEED);
+}
+
+#[test]
 fn shared_tick_delta_scales_acceleration_cap() {
     let net = straight_net();
     let car = car_at(40.0, 10.0);

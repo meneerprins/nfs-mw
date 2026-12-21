@@ -225,7 +225,12 @@ Three cases, in order: **[decomp]**
    the player, and put the car there. If that fails (or the game is warping): a point 200 m ahead of the target along
    its velocity plus a random point in a circle of radius 190 m, snapped to the cop road network, with the same checks.
    Failure returns nothing and the timer is not reset (it retries next run).
-3. **During a race event:** 230 m ahead of the target on the cop path (`min distance + 80`), facing it.
+3. **While the play mode is racing** (from the race's start to the return to free roam): 230 m ahead of the target
+   (`min distance + 80`). A road cursor is put at the target and walked that far: over the race's own roads, headed the
+   way the race runs, when the target is racing to a goal; else over the cop roads along the target's facing. The car
+   is put at the end of the walk **heading the way the cursor does**, away from the target, at rest; the direction is
+   reversed (and the window not checked) only for a forced free-roam start or a warp. The spot must pass 3.2. There
+   is no second placement: a refused spot places nothing this run. **[decomp + exe]**
 
 The case is chosen by the pursuit's cool-down status, not by whether the target is in sight: a cop due after the target
 was lost but before cooling down began still comes on the chase placement. **[PC runtime: in a recorded stock pursuit
@@ -325,6 +330,13 @@ duration or `StaggerFormationTime`), only while no finisher runs, the pursuit is
 ## Implemented in the rewrite
 
 Written after the code, to say what exists and what is approximated. Evidence tags as above.
+
+- **Race placement** (`ai/seek_spawn.rs` `race_spawn_cursor`, `pursuit/placement.rs` `spawn_race_cop`): case 3 of
+  section 4.1 for a race that has a course and is not a pursuit event, a challenge or the final pursuit. The target is
+  found on the race's route (within the 32 m of a road search) and the cop is put 230 m farther along it, heading the
+  way the route runs, at rest, inside the window. A target off the route, on a shortcut or within 150 m of the end of a
+  sprint gets no cop that run. **[ours]** for the route standing in for the walk over race roads. Pursuit events keep
+  the free-roam placements: their case (the walk over the cop roads) is not applied. **[ours]**
 
 - **Lockout** (`scenes/world/ai/cop_manager.rs`): 60 s at session start, 120 s after an evade or a paid ticket
   (`TimeInactiveFor911`, free roam); a chase start clears it. While it runs no patrol spawns and every active cop is

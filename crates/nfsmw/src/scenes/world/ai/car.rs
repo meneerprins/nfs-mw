@@ -26,6 +26,7 @@ mod lighting;
 mod net;
 mod original_camera;
 mod patrol;
+mod racer_think;
 mod racing;
 mod rain;
 mod setup;
@@ -401,46 +402,7 @@ impl AiCar {
                 self.blocked = think.blocked;
                 self.avoidable_radius = think.avoidable_radius;
             }
-            Role::Racer(racer) => {
-                let pressing = self.controls.gas >= 0.5;
-                let reversing = self.driver.reverse_override_left() > 0.0;
-                // A stand-in is not driven, so it cannot be stuck.
-                let stuck = !racer.held
-                    && !self.stand_in.active
-                    && racer.stuck.update(
-                        self.think_delta,
-                        pressing,
-                        reversing,
-                        false,
-                        state.body.position,
-                        view.forward_speed,
-                    );
-                if stuck {
-                    log::info!("race: {} is stuck, reversing", self.name);
-                    let gear = self.driver.start_reverse_override(RECOVERY_SECONDS, view.gear_is_reverse);
-                    let at = state.body.position;
-                    let forward = Vec3::new(state.body.forward.x, 0.0, state.body.forward.y);
-                    if self.nav.init_at_point(ctx.net, ctx.index, at, forward, false) {
-                        self.nav.enable_trail(ctx.net);
-                    }
-                    shift(&mut self.sim, Some(gear));
-                }
-                let neighbours = traffic::neighbours(ctx.bodies, ctx.radii, ctx.me, ctx.player);
-                let think = racer.think(
-                    ctx,
-                    &mut self.nav,
-                    &state,
-                    neighbours,
-                    (self.steps + self.stagger).is_multiple_of(4),
-                    racer::TankView {
-                        slope_forward_y: if self.stand_in.active { 0.0 } else { view.forward.y },
-                        tank: self.sim.telemetry().nos,
-                        held: self.controls.nos,
-                    },
-                );
-                self.target = think.target;
-                self.speed = think.speed;
-            }
+            Role::Racer(_) => self.think_racer(ctx, &state, &view),
             Role::Cop(cop) => {
                 let Some(player) = ctx.player else {
                     self.speed = 0.0;

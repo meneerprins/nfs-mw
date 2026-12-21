@@ -188,7 +188,7 @@ impl super::super::TrafficWorld {
         self.police.reset_blink = 0.0;
         self.cars.retain(|car| !car.is_police());
         // The original restarts the world after the ticket, which locks the cops out again.
-        self.cops.lock_out();
+        self.lock_out_cops();
         true
     }
 
@@ -203,6 +203,11 @@ impl super::super::TrafficWorld {
 
     pub fn pursuit_time(&self) -> f32 {
         self.police.pursuit_time
+    }
+
+    /// Whether the chase's statistics run ([`super::PursuitContext::stats_accumulate`]).
+    pub fn chase_counted(&self) -> bool {
+        self.police.stats_accumulate()
     }
 
     /// Signed proximity/arrest warning consumed by the authored five-part pursuit bar.

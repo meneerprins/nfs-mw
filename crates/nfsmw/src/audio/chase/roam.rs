@@ -33,6 +33,11 @@ pub struct RoamFeed {
     pub restarted: bool,
     /// The counters hold something: the machine runs even though it is idle.
     pub armed: bool,
+    /// A race started from a menu is on: the world is not free roam for the 911 rule. The counters make no call and
+    /// the last seconds of the lockout do.
+    pub menu_race: bool,
+    /// That race is a pursuit race, which has no scripted call.
+    pub pursuit_race: bool,
 }
 
 /// The machine's snapshot of a free-roam frame: no pursuit, the player, and the heat row's 911 figures.
@@ -60,7 +65,8 @@ pub fn snapshot(feed: &RoamFeed, level: &LevelSpeech) -> Snapshot {
         hits_for_911: level.hits_for_911,
         lifetime_911: level.lifetime_911,
         cops_enabled: true,
-        roaming: true,
+        roaming: !feed.menu_race,
+        pursuit_race: feed.pursuit_race,
         lockout_remaining: feed.lockout_remaining,
         ..Level::default()
     };
@@ -97,6 +103,8 @@ mod tests {
         assert_eq!(snap.level.lifetime_911, 45.0);
         assert_eq!(snap.level.lockout_remaining, 12.0);
         assert_eq!(snap.pursuit.heat, 3.0);
+        let raced = snapshot(&RoamFeed { menu_race: true, pursuit_race: true, ..feed }, &level);
+        assert!(!raced.level.roaming && raced.level.pursuit_race, "a menu race is not free roam for the 911 rule");
     }
 
     #[test]

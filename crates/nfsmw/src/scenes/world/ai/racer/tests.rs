@@ -67,6 +67,20 @@ fn the_skill_adds_the_catch_up_and_stays_in_range() {
 }
 
 #[test]
+fn the_shortcut_skill_adds_the_normalized_catch_up_output_not_the_scaled_skill() {
+    let mut state =
+        RacerState::new(1, performance(80.0, 1.2), AiVehicle::default(), performance(80.0, 1.2), [1.0; 3], 0.5, 0.0);
+    assert_eq!(state.shortcut_skill(), 0.5, "the base skill before any catch-up");
+    state.set_catch_up(0.1, 0.3);
+    assert_eq!(state.skill(), 0.6);
+    assert_eq!(state.shortcut_skill(), 0.8);
+    state.set_catch_up(0.2, 1.0);
+    assert_eq!(state.shortcut_skill(), 1.0, "kept in 0..1");
+    state.set_catch_up(-0.1, -0.9);
+    assert_eq!(state.shortcut_skill(), 0.0);
+}
+
+#[test]
 fn catch_up_increases_level_road_acceleration_and_does_not_become_a_grade() {
     let mut state =
         RacerState::new(1, performance(80.0, 1.2), AiVehicle::default(), performance(80.0, 1.2), [0.0; 3], 1.0, 0.0);

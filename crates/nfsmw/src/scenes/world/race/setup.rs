@@ -31,6 +31,9 @@ pub struct RaceOptions {
     pub career: bool,
     /// A demo run: the player's car is put at each gate in turn (`demo.rs`).
     pub demo: bool,
+    /// Started from a menu with a load of the world, not engaged in the world: the original's startup race, which
+    /// decides the cop lockout and the 911 call of the race (`docs/specs/ai-pursuit-context.md`, "Start").
+    pub from_menu: bool,
 }
 
 /// The gate of a stored box trigger (physics space, y up): its first extent lies along its heading, the second across.

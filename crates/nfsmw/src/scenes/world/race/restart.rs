@@ -6,6 +6,8 @@ use nfsmw_data::gameplay::Race;
 
 use super::{RaceOptions, RaceSession};
 use crate::scenes::world::WorldScene;
+use crate::scenes::world::ai::RaceReset;
+use crate::scenes::world::road::Spawn;
 
 /// What a restart runs again: the race, the options it was started with and the course a mod gave it.
 pub(in crate::scenes::world) type Kit = (Race, RaceOptions, Option<Course>);
@@ -49,9 +51,6 @@ impl WorldScene {
         // The original resets the cops as the restart begins (`ResetCopsForRestart`): a chase, its roadblocks and spike
         // strips end, so the new start is clear of them.
         self.reset_race_police(&session);
-        // The damage of the abandoned run does not carry over (the car's state at the first start is not kept, and a repair
-        // costs nothing in the rewrite) **[ours]**.
-        self.repair_player_car();
         // The same two players race again.
         self.queued_split = self.split.as_ref().map(|split| split.setup.clone());
         if let Err(why) = self.begin_again((race, options, course)) {
@@ -60,10 +59,28 @@ impl WorldScene {
         true
     }
 
+    /// Readies the world and the lead's car for a start, the first as much as a restart: every prop is back in place
+    /// and every breaker icon shown, and the car goes to `spawn` repaired, with a full nitrous tank and a full
+    /// Speedbreaker meter, as the original prepares every racer (`docs/specs/race-restart.md` section 2).
+    pub(super) fn ready_race_start(&mut self, spawn: Spawn, speed: f32, held: bool, drag: bool) {
+        let (_, props) = self.residency.world_parts();
+        props.restore_all();
+        self.breaker_icons.show_all();
+        let Some(drive) = self.players.lead_mut() else { return };
+        drive.set_launch_mode(drag);
+        drive.place_exactly(spawn, speed);
+        drive.prepare_for_race();
+        drive.stage_race(held, self.physics.database());
+    }
+
     pub(super) fn reset_race_police(&mut self, session: &RaceSession) {
         if let Some(traffic) = self.traffic.as_mut() {
             let challenge = session.challenge.is_some() || session.kind == nfsmw_data::gameplay::RaceType::Challenge;
-            traffic.reset_race_police(challenge);
+            traffic.reset_race_police(match (challenge, session.options.from_menu) {
+                (true, _) => RaceReset::Challenge,
+                (false, true) => RaceReset::Menu,
+                (false, false) => RaceReset::World,
+            });
         }
     }
 
@@ -73,6 +90,10 @@ impl WorldScene {
         let line = self.begin_race(race, options, course)?;
         if let Some(started) = self.race.as_mut() {
             started.restarted = true;
+        }
+        // The original's restart also takes the skid marks off the road.
+        if let Some(drive) = self.players.lead_mut() {
+            drive.effects.clear();
         }
         Ok(line)
     }

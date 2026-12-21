@@ -193,6 +193,8 @@ impl WorldScene {
         self.end_photo_shot();
         if let Some(traffic) = self.traffic.as_mut() {
             traffic.clear_racers();
+            // The original locks the cops out as the world goes back to free roam, unless the player is being chased.
+            traffic.lock_out_after_race();
         }
         if let Err(why) = crate::scenes::world::ai::configure_pursuit_context(self, Default::default()) {
             log::warn!("race: could not restore open-world pursuit data: {why}");

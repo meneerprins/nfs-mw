@@ -221,7 +221,7 @@ impl WorldScene {
         }
     }
 
-    /// Each opponent drives to the next gate of its own progress; a racer that is done has no goal and cruises on.
+    /// Each opponent drives to the next gate of its own progress; one that is done has no goal (`ai/racer.rs`).
     pub(super) fn race_goals(&mut self, session: &RaceSession) {
         let (Some(engine), Some(traffic)) = (session.engine.as_ref(), self.traffic.as_mut()) else { return };
         for (id, racer) in engine.racers().iter().enumerate().skip(1) {
@@ -231,6 +231,7 @@ impl WorldScene {
             };
             if let Some(state) = traffic.racer_mut(id) {
                 state.set_goal(goal);
+                state.set_finished(racer.finished_at.is_some());
                 let next = super::route::leg_of(engine.course(), &racer.progress);
                 // The path window includes the following leg. Commit to its
                 // fork before the look-ahead crosses it, and keep that choice
@@ -266,10 +267,8 @@ impl WorldScene {
             let error = blackbox_race::CatchUp::error(length, player, racer.percent, session.player_top_speed_rating);
             let Some(state) = traffic.racer_mut(id) else { continue };
             let skill = session.glue[id].update(error, interval, racer.percent, emulated, session.catch_up);
-            state.glue = match emulated {
-                true => skill,
-                false => setup::scale_glue(skill, state.base_skill, half),
-            };
+            let scaled = setup::scale_glue(skill, state.base_skill, half);
+            state.set_catch_up(if emulated { skill } else { scaled }, session.glue[id].shortcut_output());
         }
     }
 

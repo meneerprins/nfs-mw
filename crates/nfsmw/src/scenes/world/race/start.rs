@@ -178,11 +178,7 @@ impl WorldScene {
         let held = !prepared.rolling || plan[0].rolling_speed.is_some();
         let speed = if held { 0.0 } else { prepared.initial_speed };
         let player_spawn = plan[0].spawn;
-        if let Some(drive) = self.players.lead_mut() {
-            drive.set_launch_mode(race.race_type == Some(RaceType::Drag));
-            drive.place_exactly(player_spawn, speed);
-            drive.stage_race(held, self.physics.database());
-        }
+        self.ready_race_start(player_spawn, speed, held, race.race_type == Some(RaceType::Drag));
         self.view = View::Chase;
         let previous_traffic = self.traffic_manual;
         let drag = race.race_type == Some(RaceType::Drag);
@@ -200,16 +196,7 @@ impl WorldScene {
             false => heat::police_of(options.heat, p.pursuit_race, p.cops_in_race),
         };
         if let Some(traffic) = self.traffic.as_mut() {
-            match police {
-                Police::Chase(heat) => traffic.set_carried_heat(heat as f32),
-                Police::CallOff => traffic.stop_pursuit(),
-                Police::Keep => {
-                    if p.force_heat_level > 0 {
-                        let carried = traffic.heat_value().max(p.force_heat_level as f32);
-                        traffic.set_carried_heat(carried);
-                    }
-                }
-            }
+            police.ready(traffic, p, options.from_menu);
         }
         let heat_chase = police.chase().map(HeatChase::Waiting);
         log::info!(
@@ -242,10 +229,7 @@ impl WorldScene {
             Some(_) => self.finish_flares.clear(),
             None => self.show_finish_flares(&data, &race),
         }
-        crate::scenes::world::ai::configure_pursuit_context(
-            self,
-            super::police_context::context_of(&race, options.career),
-        )?;
+        crate::scenes::world::ai::configure_pursuit_context(self, super::police_context::context_of(&race, &options))?;
         if options.career {
             self.apply_career_environment(&race.story);
         }

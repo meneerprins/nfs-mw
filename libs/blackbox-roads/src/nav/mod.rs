@@ -19,7 +19,7 @@ use crate::{Bezier, NodeInd, PathType, SegmentFilter, Trail};
 
 pub use lane_type::LaneType;
 pub use random::{RandomSource, SplitMix};
-pub use traffic_lanes::{forward_traffic_lanes, nth_from_centre, pick_lane};
+pub use traffic_lanes::{forward_traffic_lanes, lane_from_curb, nth_from_centre, pick_lane, rightmost_entrance};
 
 /// How the cursor chooses the segment after the one it is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +47,9 @@ pub struct RoadNav {
     pub lane: usize,
     /// Continuous travel-frame offset for callers that do not drive indexed lanes.
     lane_offset: Option<f32>,
+    /// The offset was seated in a valid lane ([`RoadNav::snap_offset_at`]): a racing cursor then snaps it again on
+    /// every new segment (`offset.rs`).
+    offset_snaps: bool,
     /// Set when the cursor could not leave its segment (a traffic cursor stops there).
     pub dead_end: bool,
     /// Half the car's width in metres.

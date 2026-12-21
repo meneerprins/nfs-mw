@@ -100,6 +100,10 @@ impl WorldScene {
 }
 
 #[cfg(test)]
+#[path = "barriers_installed_tests.rs"]
+mod installed_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use blackbox_scenery::SceneryGroup;

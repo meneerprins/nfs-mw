@@ -1,6 +1,8 @@
 mod geometry;
 mod gps;
 mod install;
+mod install_junction;
+mod junction;
 mod locate;
 mod nav;
 mod offset;

@@ -78,7 +78,10 @@ impl RoadNav {
                     self.t = 0.0;
                     match self.kind {
                         NavKind::Traffic => self.continue_from_end(net, start, bounds),
-                        _ => self.rebuild(net),
+                        _ => {
+                            self.resnap_carried_offset(net);
+                            self.rebuild(net)
+                        }
                     }
                 }
             }
