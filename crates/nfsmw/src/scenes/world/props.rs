@@ -14,6 +14,7 @@ mod pairs;
 mod phases;
 mod placed;
 mod release;
+mod restore;
 pub(super) mod scenery;
 mod sounds;
 mod streaming;

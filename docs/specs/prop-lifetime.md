@@ -105,6 +105,24 @@ The rewrite retains only hidden IDs and consumed-breaker metadata across tile
 unload, never meshes, bodies, textures or child ownership. The original's finite
 section-cache eviction policy and 2048-bit section limit remain separate limits.
 
+## Restoring every prop
+
+**[decomp + exe]** The global restore puts the whole world back: every scenery model restores its scene (placement,
+parts, hidden state), every explosion in progress is killed, all pursuit breaker icons come back, the world's
+animations are reset and the section cache above is cleared, so sections that are not loaded come back intact too.
+While the play mode is racing it also releases the models whose exclude flags have bit 4 (props kept out of races).
+
+It runs at two moments. **[lua]** The race graph fires the prop-reset event when it enters its intro state: once per
+race entry, for a race engaged in the world, a chained next event and a quick race alike, and not on a restart.
+**[exe]** The restart event runs the same restore itself, then removes the skid marks and flushes the traffic.
+A third caller in the executable was not identified.
+
+The rewrite restores at every race start, first or restart (`PropWorld::restore_all`, called from
+`ready_race_start`): bodies back at their placements and asleep, models reset and shown, released parts and debris
+removed, queued stimuli and explosion waves dropped, the record of unloaded sections cleared, all breaker icons
+shown. Not modelled: the race-excluded props and the animation reset. Pursuit challenges do not restore
+**[unconfirmed]** (their start in the original was not read).
+
 All clocks and sinking movement advance on the shared 60 Hz world timeline.
 Tests must cover visible/invisible transitions, exact expiry boundaries, resting
 without dropout, sinking without ground reattachment, off-world exceptions,

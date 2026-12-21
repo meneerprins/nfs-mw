@@ -178,11 +178,7 @@ impl WorldScene {
         let held = !prepared.rolling || plan[0].rolling_speed.is_some();
         let speed = if held { 0.0 } else { prepared.initial_speed };
         let player_spawn = plan[0].spawn;
-        if let Some(drive) = self.players.lead_mut() {
-            drive.set_launch_mode(race.race_type == Some(RaceType::Drag));
-            drive.place_exactly(player_spawn, speed);
-            drive.stage_race(held, self.physics.database());
-        }
+        self.ready_race_start(player_spawn, speed, held, race.race_type == Some(RaceType::Drag));
         self.view = View::Chase;
         let previous_traffic = self.traffic_manual;
         let drag = race.race_type == Some(RaceType::Drag);

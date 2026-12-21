@@ -116,6 +116,17 @@ impl Drive {
     }
 }
 
+impl Drive {
+    /// Makes the car ready for a race start, as the original prepares every racer at each start and restart: the
+    /// damage is repaired, the nitrous tank and the Speedbreaker meter are full and the Speedbreaker is off
+    /// (`docs/specs/race-restart.md` section 5).
+    pub fn prepare_for_race(&mut self) {
+        self.repair();
+        self.refill_extra(true, false);
+        self.breaker.refill();
+    }
+}
+
 impl DriveInput {
     /// The input of a grid car: driver controls stay; nitrous and Speedbreaker are unavailable.
     pub(super) fn on_grid(self, held: bool) -> Self {
