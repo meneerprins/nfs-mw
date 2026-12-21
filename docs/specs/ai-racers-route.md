@@ -23,9 +23,14 @@ converted from map to physics space.
   GPS-style look-ahead) **[decomp]**, and searched again when the car reaches the checkpoint or leaves the path.
 - **[exe]** Shortcut markers identify whole roads. Locate the marker on an ordinary road with unit heading weight, skipping decision connectors. A racer may enter a shortcut if its path search
   accepts the marker. Convert minimum and maximum chances above one from percentages,
-  interpolate by current skill (base plus catch-up, clamped to 0..1), then compare a random
+  interpolate by the racer's shortcut skill, then compare a random
   sample in [0,1) with that chance. A search remembers both passes and failures. The player
-  path query keeps a shortcut the player is already on. It does not roll.
+  path query keeps a shortcut the player is already on. It does not roll. **[decomp, PC code]** The shortcut
+  skill is `clamp(base skill + catch-up output, 0, 1)`, where the catch-up output is the controller's normalized
+  value (-1..1, before the amplitude and before the per-skill scaling of
+  [ai-racers-catchup.md](ai-racers-catchup.md)); it is 1 in a career boss race and 0 while the catch-up does not
+  run (staging, catch-up off). It is not the driving skill (base plus scaled catch-up): a trailing opponent cuts
+  more often and a leader less often, and a boss rival always gets the marker's maximum chance.
 - **The rewrite's route [ours].** The whole route is built once when the race starts: the road from the grid through
   every gate of every lap, with the race's barrier lines closing the roads they cross (`blackbox_roads::build_route`,
   `ai/race_route.rs`). Each leg first searches with the lines up. **[exe]** For the route

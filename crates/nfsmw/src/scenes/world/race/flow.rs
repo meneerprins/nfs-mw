@@ -267,10 +267,8 @@ impl WorldScene {
             let error = blackbox_race::CatchUp::error(length, player, racer.percent, session.player_top_speed_rating);
             let Some(state) = traffic.racer_mut(id) else { continue };
             let skill = session.glue[id].update(error, interval, racer.percent, emulated, session.catch_up);
-            state.glue = match emulated {
-                true => skill,
-                false => setup::scale_glue(skill, state.base_skill, half),
-            };
+            let scaled = setup::scale_glue(skill, state.base_skill, half);
+            state.set_catch_up(if emulated { skill } else { scaled }, session.glue[id].shortcut_output());
         }
     }
 

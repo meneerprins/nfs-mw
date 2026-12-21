@@ -85,6 +85,8 @@ pub struct RacerState {
     /// The base skill of the character (0 to 1) and the catch-up offset added to it.
     pub base_skill: f32,
     pub glue: f32,
+    /// The normalized catch-up output (-1..1, 1 for a boss rival) the shortcut chance adds to the base skill.
+    glue_output: f32,
     /// Held on the grid until GO.
     pub held: bool,
     /// Native drag style excludes the non-drag racer steering-drag rule.
@@ -194,6 +196,7 @@ impl RacerState {
             grid_aim: id != 0,
             base_skill: base_skill.clamp(0.0, 1.0),
             glue: 0.0,
+            glue_output: 0.0,
             held: true,
             drag: false,
             speed_traps: Box::default(),
@@ -211,6 +214,19 @@ impl RacerState {
     /// (`docs/specs/ai-driver-speed-skill.md` section 8.1).
     pub fn skill(&self) -> f32 {
         (self.base_skill + self.glue).clamp(0.0, 1.0)
+    }
+
+    /// The catch-up offset the driver adds to its skill, and the normalized catch-up output it adds to its shortcut
+    /// skill (`race/catch_up.rs`).
+    pub fn set_catch_up(&mut self, glue: f32, output: f32) {
+        self.glue = glue;
+        self.glue_output = output;
+    }
+
+    /// The skill a shortcut decision uses: the base skill plus the normalized catch-up output, kept in 0..1
+    /// (`docs/specs/ai-racers-route.md` section 2).
+    pub fn shortcut_skill(&self) -> f32 {
+        (self.base_skill + self.glue_output).clamp(0.0, 1.0)
     }
 
     /// The avoidance radius the racer advertises: the look-ahead of its last road think (`DEFAULT_AVOID_RADIUS` before

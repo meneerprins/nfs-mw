@@ -347,7 +347,8 @@ Race setup writes a shortcut number into each road whose centre is nearest a sho
 segment of such a road gets `Shortcut`. The **shortcut decision** for a segment with number `s`:
 the player's path type allows it only when the player is already on shortcut `s`; a racer decides **once per
 number per search** and caches the result: allowed with probability `min + skill × (max − min)` where `skill`
-is the AI vehicle's shortcut skill and `min`/`max` are the marker's chances (values above 1 are percentages and
+is the AI vehicle's shortcut skill (base skill plus the normalized catch-up output, clamped to 0..1, 1 for a boss
+rival; [ai-racers-route.md](ai-racers-route.md) section 2) and `min`/`max` are the marker's chances (values above 1 are percentages and
 are multiplied by 0.01); all other nav types allow shortcuts. Distance along a shortcut road is multiplied by
 the road's scale when path length is summed.
 

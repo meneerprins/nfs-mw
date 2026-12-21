@@ -82,6 +82,34 @@ instead read one sample earlier relative to the body response. The correction pl
 opponent driver after body advance and before the shared contact and wheel response passes.
 Human input, traffic and police retain their separate scheduling.
 
+### Racer parity fixes (2026-12-21)
+
+Specs: [ai-driver-control.md](../specs/ai-driver-control.md) sections 4.3 and 7.1,
+[ai-driver-control-pid.md](../specs/ai-driver-control-pid.md) section 2,
+[ai-racers-route.md](../specs/ai-racers-route.md) sections 2 and 5. Read in dbalatoni13/nfsmw (CC0-1.0) at revision
+`80993f35224c61d2f1b135beba76c6f8234c7940`, `src/Speed/Indep/Src/`: `AI/Common/AIVehicle.cpp`
+(`AIVehicle::OnReverse`, `AIVehicle::ResetDriveToNav`, `AIPerpVehicle::Update`, `AIPerpVehicle::GetSkill`),
+`AI/AIVehicle.h` (`GetShortcutSkill`), `AI/Common/AIVehicleRacecar.cpp` (`AIVehiclePid::OnGasBrake`),
+`AI/Actions/AIActionGetUnstuck.cpp` (`CanBeAttempted`, `FinishAction`, `IsFinished`, `Update`),
+`AI/Actions/AIActionRace.cpp` (`BeginAction`, `FinishAction`, `Update`) and `World/Common/WRoadNetwork.cpp`
+(`WRoadNav::MakeShortcutDecision`). The PC executable (SHA-256 `80774c2e…d253c`) was read by the private
+2026-12-20 racer audit for the parts the reference lacks: the signed vehicle speed (written at `0x669230`), the
+reverse logic (`0x415140`) and stuck test (`0x4115c0`), the per-racer finish (`0x6119f0`, `0x5e97b0`: the
+finisher's target is cleared) and the boss override of the catch-up output (`0x5ff990`, flag from `0x5fbd90`).
+
+- One signed speed (velocity length with the sign of its forward component) for the reverse decision and every
+  gas/brake rule; the stuck test without the rewrite's headway term for racers (police keep it); the race think
+  paused for the 2 s reverse and the race action restarted after it (cursor at the car in a valid lane, fresh
+  trail, speed limit from the car's speed, nitrous timer 0, new road search); a finished opponent asks for speed
+  0 with nitrous barred; the shortcut chance from the base skill plus the normalized catch-up output.
+- **Checked by:** unit tests in `libs/blackbox-driver/src/tests/controllers.rs`, `ai/racer/restart_tests.rs`,
+  `ai/racer/finished_tests.rs`, `ai/racer/tests.rs`, `race/catch_up.rs` and
+  `ai/car/traffic_steering/tests/racing.rs`; the installed regression cases `race-six-opponents`,
+  `race-play-path` and `race-flat-scrape` on the unmodified PC install still pass.
+- **Not compared with the running original:** no capture yet of a spun racer reversing, a racer restarting after
+  an unstuck, a finished opponent stopping or shortcut rates. The nitrous timer's zero point at the race start is
+  unchanged (it needs a live read at GO).
+
 ### Rejoining a split road
 
 In a PC six-opponent sprint the race marked both sides of a divided road through the

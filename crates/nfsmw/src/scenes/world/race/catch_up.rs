@@ -37,11 +37,22 @@ pub(in crate::scenes::world) struct Glue {
     clock: f32,
     history: PidError,
     difficulty: f32,
+    /// A career boss race: the normalized output the shortcut chance reads is always 1.
+    boss: bool,
+    /// The normalized output (-1..1) of the last update, before the amplitude: the shortcut chance reads it.
+    normalized: f32,
 }
 
 impl Glue {
     pub fn new(context: Context) -> Self {
-        Self { clock: 0.0, history: PidError::new(10, 5, 1.0), difficulty: context.factor() }
+        let boss = matches!(context, Context::Career { boss: true, .. });
+        Self { clock: 0.0, history: PidError::new(10, 5, 1.0), difficulty: context.factor(), boss, normalized: 0.0 }
+    }
+
+    /// The normalized catch-up output of the last update (-1..1, 1 in a boss race, 0 while the catch-up is off): the
+    /// part of the driver's shortcut skill that the catch-up adds (`docs/specs/ai-racers-catchup.md`).
+    pub fn shortcut_output(&self) -> f32 {
+        self.normalized
     }
 
     pub fn with_phase(mut self, phase: f32) -> Self {
@@ -66,10 +77,15 @@ impl Glue {
             false => self.difficulty,
         };
         let h = &self.history;
-        let output = quick_output(h.error(), h.integral(), h.derivative(), percent, difficulty).1;
+        let (normalized, output) = quick_output(h.error(), h.integral(), h.derivative(), percent, difficulty);
         if !enabled && !emulated {
+            self.normalized = 0.0;
             return 0.0;
         }
+        self.normalized = match self.boss {
+            true => 1.0,
+            false => normalized,
+        };
         output
     }
 }
@@ -177,6 +193,21 @@ mod tests {
         assert_eq!(glue.update(1000.0, 1.01, 0.0, false, false), 0.0);
         assert_eq!(glue.update(1000.0, 0.01, 0.0, true, false), 0.75);
         assert_eq!(glue.update(1000.0, 0.01, 0.0, false, false), 0.0);
+    }
+
+    #[test]
+    fn the_shortcut_output_is_the_normalized_output_and_one_for_a_boss() {
+        let mut glue = quick(2);
+        assert_eq!(glue.shortcut_output(), 0.0, "nothing before the first update");
+        assert_eq!(glue.update(10_000.0, 1.01, 75.0, false, true), 0.75);
+        assert_eq!(glue.shortcut_output(), 1.0, "the normalized output, before the 0.75 amplitude");
+        glue.update(-10_000.0, 1.0, 75.0, false, true);
+        assert!(glue.shortcut_output() < 0.0);
+        let mut boss = Glue::new(Context::Career { adaptive: 0.0, boss: true });
+        boss.update(-10_000.0, 1.01, 20.0, false, true);
+        assert_eq!(boss.shortcut_output(), 1.0, "a boss rival always gets the top chance");
+        boss.update(0.0, 0.1, 20.0, false, false);
+        assert_eq!(boss.shortcut_output(), 0.0, "no catch-up, no output");
     }
 
     #[test]
