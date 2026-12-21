@@ -1,5 +1,5 @@
 //! Bounded spotlights sharing the material-identical raster caster path, without an RT scene.
-use super::{Shadows, maps, upload};
+use super::{Shadows, draw::Part, maps, upload};
 use crate::gpu::Renderer;
 use blackbox_gfx::{ExperimentStats, FrameParams, Instance, LocalLight, Projection, RenderBackend};
 use bytemuck::Zeroable;
@@ -8,20 +8,24 @@ use glam::{Mat4, Vec3};
 mod cache;
 mod light_grid;
 
+use blackbox_gfx::{MAX_LOCAL_LIGHTS as LIGHTS, MAX_LOCAL_SHADOWS as SHADOWED};
+
+/// The local-light block after the sun's in the shadow uniform buffer. The array sizes must match `ShadowData` in
+/// `shadow_receiver.wgsl` and `light_fog_grid.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(in crate::gpu) struct Params {
-    matrices: [[f32; 16]; 16],
-    positions: [[f32; 4]; 128],
-    directions: [[f32; 4]; 128],
-    colors: [[f32; 4]; 128],
-    uppers: [[f32; 4]; 128],
-    weights: [[f32; 4]; 4],
+    matrices: [[f32; 16]; SHADOWED],
+    positions: [[f32; 4]; LIGHTS],
+    directions: [[f32; 4]; LIGHTS],
+    colors: [[f32; 4]; LIGHTS],
+    uppers: [[f32; 4]; LIGHTS],
+    weights: [[f32; 4]; SHADOWED / 4],
     /// Light count (zero skips all local shading), shadowed count, filter radius, night blend.
     options: [f32; 4],
     /// Specular strength, light-grid origin x and y, light-grid cell edge (`light_grid.rs`).
     tuning: [f32; 4],
-    grid: [[u32; 4]; 256],
+    grid: light_grid::Masks,
     /// Car paint at night: reflection level, light strength, RT lamp lighting (0 or 1), lamp radius.
     car: [f32; 4],
 }
@@ -38,7 +42,7 @@ pub(in crate::gpu) struct Local {
 impl Renderer {
     pub fn set_local_lights(&mut self, lights: &[LocalLight]) {
         self.local_lights.clear();
-        self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(128).copied());
+        self.local_lights.extend(lights.iter().filter(|l| l.valid()).take(LIGHTS).copied());
     }
     pub(in crate::gpu) fn encode_local_shadows(
         &mut self,
@@ -232,6 +236,7 @@ impl Renderer {
             }
             if fixed.is_empty() {
                 local.cache.set_layer(slot, None);
+                local.cache.set_drawn(slot, None);
                 depth.scratch.upload(
                     &self.device,
                     &self.queue,
@@ -246,7 +251,7 @@ impl Renderer {
                     slot,
                     &local.layers[slot],
                     resolution as f32,
-                    wgpu::LoadOp::Clear(1.0),
+                    (wgpu::LoadOp::Clear(1.0), Part::All),
                     &depth.instances[slot].buffer,
                     &depth.selected,
                     casters,
@@ -265,7 +270,7 @@ impl Renderer {
                     slot,
                     &kept.image,
                     resolution as f32,
-                    wgpu::LoadOp::Clear(1.0),
+                    (wgpu::LoadOp::Clear(1.0), Part::All),
                     &depth.static_instances[slot].buffer,
                     &fixed,
                     casters,
@@ -278,6 +283,9 @@ impl Renderer {
             if !kept.stale && moving.is_empty() && local.cache.holds(slot, projection, fingerprint) {
                 continue;
             }
+            if !moving.is_empty() && local.cache.waits(slot, projection, fingerprint) {
+                continue;
+            }
             let mut destination = local.layers[slot].texture().as_image_copy();
             destination.origin.z = slot as u32;
             encoder.copy_texture_to_texture(
@@ -286,6 +294,7 @@ impl Renderer {
                 wgpu::Extent3d { width: resolution, height: resolution, depth_or_array_layers: 1 },
             );
             local.cache.set_layer(slot, moving.is_empty().then_some((projection, fingerprint)));
+            local.cache.set_drawn(slot, Some((projection, fingerprint)));
             if moving.is_empty() {
                 continue;
             }
@@ -296,7 +305,7 @@ impl Renderer {
                 slot,
                 &local.layers[slot],
                 resolution as f32,
-                wgpu::LoadOp::Load,
+                (wgpu::LoadOp::Load, Part::All),
                 &depth.instances[slot].buffer,
                 &moving,
                 casters,

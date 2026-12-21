@@ -81,6 +81,7 @@ fn kept_lamp_depth_matches_a_full_redraw_and_is_reused() {
     assert_ne!(fresh[8].0, fresh[9].0, "the moved lamp must change the image");
     let reused: Vec<u32> = kept.iter().map(|(_, reused)| *reused).collect();
     // A still lamp asks about its casters in its second frame, keeps the resting ones in its third and reuses them
-    // from its fourth. A caster that starts or stops moving, a removed caster and a moved lamp each redraw once.
-    assert_eq!(reused, [0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0]);
+    // from its fourth. A caster that starts moving, a removed caster and a moved lamp each redraw once. The caster
+    // that stops does not: it settles first (`cache::SETTLE`).
+    assert_eq!(reused, [0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0]);
 }

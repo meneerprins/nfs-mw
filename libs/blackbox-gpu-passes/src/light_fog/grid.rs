@@ -94,7 +94,7 @@ impl Grid {
         };
         let fallback_data = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("disabled fog shadows"),
-            size: 16384,
+            size: 65_536,
             usage: wgpu::BufferUsages::UNIFORM,
             mapped_at_creation: false,
         });

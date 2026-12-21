@@ -8,10 +8,10 @@ struct ShadowData {
     depth_spans: vec4<f32>, softness: vec4<f32>, contact: vec4<f32>, ambient: vec4<f32>,
     environment: vec4<f32>, world: vec4<f32>, debug: vec4<f32>, projected: vec4<f32>,
     resolutions: vec4<f32>, cloud: vec4<f32>, world_light: array<vec4<f32>,9>,
-    local_matrices: array<mat4x4<f32>,16>, local_positions: array<vec4<f32>,128>,
-    local_directions: array<vec4<f32>,128>, local_colors: array<vec4<f32>,128>,
-    local_uppers: array<vec4<f32>,128>, local_weights: array<vec4<f32>,4>,
-    local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,256>,
+    local_matrices: array<mat4x4<f32>,64>, local_positions: array<vec4<f32>,256>,
+    local_directions: array<vec4<f32>,256>, local_colors: array<vec4<f32>,256>,
+    local_uppers: array<vec4<f32>,256>, local_weights: array<vec4<f32>,16>,
+    local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var<uniform> params: Params;
@@ -25,7 +25,7 @@ struct ShadowData {
 
 fn shadow_visibility(i:u32,p:vec3<f32>)->f32 {
     let slot=params.shadow_indices[i/4u][i%4u];
-    if slot>=16u || slot>=u32(shadows.local_options.y) { return 1.0; }
+    if slot>=64u || slot>=u32(shadows.local_options.y) { return 1.0; }
     let weight=shadows.local_weights[slot/4u][slot%4u];
     if weight<=0.0 { return 1.0; }
     let clip=shadows.local_matrices[slot]*vec4(p,1.0);

@@ -26,14 +26,16 @@ fn local_shadow_visibility(uv:vec2<f32>,depth:f32,index:u32)->f32 {
         +a.x*b.y*textureSampleCompareLevel(local_shadow_map,shadow_sampler,vec2(lo.x,hi.y),layer,depth)
         +b.x*b.y*textureSampleCompareLevel(local_shadow_map,shadow_sampler,hi,layer,depth);
 }
-// A 16x16 world-space grid fitted to the selected light spheres (origin tuning.yz, cell
+// A 32x32 world-space grid fitted to the selected light spheres (origin tuning.yz, cell
 // edge tuning.w) stores conservative light masks. It covers every light, so a receiver
 // outside it, in any view, is beyond the reach of all of them.
 fn local_light_mask(world:vec3<f32>, bucket:u32)->u32 {
     let cell=vec2<i32>(floor((world.xy-shadow_data.local_tuning.yz)/max(shadow_data.local_tuning.w,0.001)));
-    if any(cell<vec2(0)) || any(cell>=vec2(16)) { return 0u; }
-    return shadow_data.local_grid[u32(cell.y*16+cell.x)][bucket];
+    if any(cell<vec2(0)) || any(cell>=vec2(32)) { return 0u; }
+    return shadow_data.local_grid[u32(cell.y*32+cell.x)+(bucket/4u)*1024u][bucket%4u];
 }
+// The 32-light words in use.
+fn local_light_buckets()->u32 { return (u32(shadow_data.local_options.x)+31u)/32u; }
 // Angular intensity map in the lamp frame. The right-hand shoulder rises
 // slightly above the oncoming side. Both ordinary and retroreflective receivers
 // sample the same hotspot, lateral fill and cutoff.
@@ -95,7 +97,8 @@ fn local_lights(world:vec3<f32>,normal:vec3<f32>,view:vec3<f32>,power:f32,
     // At normal incidence the direction vanishes and the lobe becomes circular.
     let tangent=v-g*dot(v,g);
     let stretch_axis=tangent*inverseSqrt(max(dot(tangent,tangent),0.01));
-    for(var bucket=0u;bucket<4u;bucket++) {
+    let buckets=local_light_buckets();
+    for(var bucket=0u;bucket<buckets;bucket++) {
       var mask=local_light_mask(world,bucket);
       loop {
         if mask==0u { break; }
@@ -229,7 +232,8 @@ fn retro_incident(world: vec3<f32>, normal: vec3<f32>, view: vec3<f32>, width: f
     let v = view / max(length(view), 1e-5);
     let nn = normal / max(length(normal), 1e-5);
     var sum = vec3(0.0);
-    for (var bucket = 0u; bucket < 4u; bucket++) {
+    let buckets = local_light_buckets();
+    for (var bucket = 0u; bucket < buckets; bucket++) {
       var mask = local_light_mask(world, bucket);
       loop {
         if mask == 0u { break; }

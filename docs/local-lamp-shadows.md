@@ -19,7 +19,7 @@ which are expanded into individual emitters. Baked strip normals are not consist
 those combined fixtures use downward illumination as an explicit artistic approximation.
 
 All recognized fixtures in the loaded world are eligible. The fixed test coordinate is gone.
-Up to 128 nearby lights are evaluated, within a configurable 80-600 metres of the main camera (default 160 m). The configurable
+Up to 256 nearby lights are evaluated (default 128), within a configurable 80-1000 metres of the main camera (default 160 m). The configurable
 active-light limit includes player headlights. Lights fade over 32 metres near the distance/budget
 boundary; stable instance identity breaks distance ties. Unrecognized lamp models remain unchanged.
 
@@ -39,8 +39,8 @@ road's glint share each light's cone, attenuation and shadow lookup (taken along
 
 ## Shadow controls
 
-- Active light limit: 8, 16, 32, 64 or 128. Default 128.
-- Shadowed lights: 0, 2, 4, 8 or 16. Default 8; player headlights and up to four nearby traffic beams take priority over tunnel fixtures. Additional traffic beams use remaining shadow slots after tunnel fixtures.
+- Active light limit: 8, 16, 32, 64, 128, 192 or 256. Default 128.
+- Shadowed lights: 0, 2, 4, 8, 16, 24, 32, 48 or 64. Default 8; player headlights and up to four nearby traffic beams take priority over tunnel fixtures. Additional traffic beams use remaining shadow slots after tunnel fixtures.
 - Local shadow resolution: 512, 1024 or 2048. Default 1024.
 - Local shadow softness: comparison filter radius, 0 to 3 texels.
 
@@ -54,7 +54,7 @@ pattern's separate copies. Measured on an RTX 3070 at 2560x1440 (synthetic stree
 against radius 0, from 0.30 ms to 0.22 ms); radius 2 and 3 from 2.01 ms to 1.85 ms. Radius 0.5 and 1 differ from the
 nine taps by at most 3/255 and 1/255; radius 2 and 3 differ visibly on surfaces with shadow acne (by up to 12/255 and
 23/255), and at radius 2 the four taps show less of that acne. With 8 lamps at 1024 no difference was measurable.
-- Local shadow distance: 20 to 240 metres, default 80 m. Lights outside it remain unshadowed.
+- Local shadow distance: 20 to 400 metres, default 80 m. Lights outside it remain unshadowed.
 - Local highlight strength: 0 to 1, default 0.15. Zero skips extra specular shading.
 
 Illumination continues when the shadow budget is zero. Unshadowed lights can illuminate through
@@ -66,14 +66,17 @@ A light that keeps its projection from one frame to the next (a street lamp, a t
 beam) keeps the depth of its resting casters in an image of its own. A frame copies that image into the light's map
 and draws only the moving casters (cars, swaying trees, props in motion) over it; a map with no moving caster in its
 cone is left untouched. The kept image is named by the exact casters, meshes, cutout textures and projection it holds,
-so its pixels are those of a full redraw. A caster that starts or stops moving, or leaves, redraws it once. Moving
+so its pixels are those of a full redraw. A caster that starts moving or leaves redraws it once; one that moved is
+taken back in after it stood for 120 frames, so the pauses of a swaying sign do not redraw every map it falls in.
+This needs resting casters to keep their exact placement: resting props and cars are not interpolated. From the
+seventeenth shadowed light on, a map redraws its moving casters once in four frames. Moving
 lights (headlights) redraw in full every frame, as do casters without a persistent key.
 `BLACKBOX_LAMP_SHADOW_CACHE=0` disables the kept images for comparison; the "Local lamp shadows" trace counter
 reports `reused_maps` and `kept_mib`.
 
 Depth storage is count * resolution squared * 4 bytes for the maps, and up to as much again for the kept images
 of still lights, plus instance buffers and other resources. Default eight 1024 maps use 32 MiB of map storage;
-sixteen 2048 maps use 256 MiB. A disabled shadow budget uses only a tiny placeholder.
+sixteen 2048 maps, or sixty-four 1024 maps, use 256 MiB. A disabled shadow budget uses only a tiny placeholder.
 Raster local shadows reuse material/alpha coverage and dynamic caster poses. They do not require RT.
 
 ## Hardware RT
@@ -127,7 +130,7 @@ panorama response uses the same distance transition. Other building families are
 Synthetic GPU tests cover moving blockers, exact off restoration, raised headlight receivers and
 live shadow-budget/resolution changes with more than four lights. Installed checks cover all nine
 recognized model variants, combined-mesh splitting and fixed-view GPU/capture comparisons.
-A conservative 16 x 16 world-space light grid, fitted each frame to the selected light spheres (cells of at
+A conservative 32 x 32 world-space light grid, fitted each frame to the selected light spheres (cells of at
 least 4 metres), restricts per-pixel work to overlapping lights. It covers every light at any selection distance,
 so receivers outside it test none, and surfaces skip local shading entirely when no light is selected. Streaming and the light limit
 can still cause transitions in dense areas; increasing the limit is not a guarantee of zero pop-in.

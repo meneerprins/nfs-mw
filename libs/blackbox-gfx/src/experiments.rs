@@ -4,6 +4,10 @@ mod debug;
 mod sanitize;
 pub use debug::LightingDebug;
 
+/// The most local lights (lamps, headlights) a frame may shade, and the most of them with a shadow map.
+pub const MAX_LOCAL_LIGHTS: usize = 256;
+pub const MAX_LOCAL_SHADOWS: usize = 64;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RenderExperiments {
     /// Procedural atmosphere and sun-lit cloud volume in the native sky pass.
