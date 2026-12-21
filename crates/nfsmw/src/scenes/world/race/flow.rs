@@ -221,7 +221,7 @@ impl WorldScene {
         }
     }
 
-    /// Each opponent drives to the next gate of its own progress; a racer that is done has no goal and cruises on.
+    /// Each opponent drives to the next gate of its own progress; one that is done has no goal (`ai/racer.rs`).
     pub(super) fn race_goals(&mut self, session: &RaceSession) {
         let (Some(engine), Some(traffic)) = (session.engine.as_ref(), self.traffic.as_mut()) else { return };
         for (id, racer) in engine.racers().iter().enumerate().skip(1) {
@@ -231,6 +231,7 @@ impl WorldScene {
             };
             if let Some(state) = traffic.racer_mut(id) {
                 state.set_goal(goal);
+                state.set_finished(racer.finished_at.is_some());
                 let next = super::route::leg_of(engine.course(), &racer.progress);
                 // The path window includes the following leg. Commit to its
                 // fork before the look-ahead crosses it, and keep that choice

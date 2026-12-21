@@ -15,6 +15,9 @@ use super::car::Ctx;
 use super::racer_route::follow_route;
 use super::traffic::CarState;
 
+mod finished;
+#[cfg(test)]
+mod finished_tests;
 #[cfg(test)]
 mod grid_effects_tests;
 #[cfg(test)]
@@ -72,7 +75,8 @@ pub struct RacerState {
     think_delta: f32,
     pub stuck: StuckDetector,
     pub(super) reset: crate::scenes::world::drive::reset_trail::ResetState,
-    /// The next gate, in physics space; `None` after the finish (the racer cruises on).
+    /// The next gate, in physics space; `None` once the racer is done (it brakes to a stop after finishing, and
+    /// cruises on otherwise).
     goal: Option<Vec3>,
     repath: f32,
     path_state: Option<PathState>,
@@ -111,6 +115,8 @@ pub struct RacerState {
     last_speed: Option<f32>,
     /// A stuck reverse manoeuvre runs: the race think pauses until the race action restarts (`racer/restart.rs`).
     unstuck: bool,
+    /// The racer has crossed the finish line: it brakes to a stop instead of cruising (`racer/finished.rs`).
+    finished: bool,
 }
 
 /// What a racer's think decided.
@@ -172,6 +178,7 @@ impl RacerState {
             nitrous_on: false,
             last_speed: None,
             unstuck: false,
+            finished: false,
             id,
             acceleration_bias: bias[2],
             limits: matched_limits(&performance, &ai, &player, bias),
@@ -294,6 +301,9 @@ impl RacerState {
             if self.grid_aim && self.held {
                 let speed = self.governor.stage(speed, self.skill());
                 return RacerThink { target: nav.position, speed };
+            }
+            if self.finished() {
+                return self.finished_think(ctx, nav, car, traffic);
             }
             return self.cruise_think(ctx, nav, car, traffic);
         };
@@ -427,7 +437,8 @@ impl RacerState {
         }
     }
 
-    /// After the finish: follow the road at a cruising speed.
+    /// Without a goal and not finished (out of the race, or handed over from the player's autopilot): follow the road
+    /// at a cruising speed.
     fn cruise_think<R: RandomSource>(
         &mut self,
         ctx: &mut Ctx<'_, R>,

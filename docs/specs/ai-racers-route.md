@@ -171,8 +171,13 @@ racer **[decomp]**:
 
 An opponent reaches checkpoint `n` when its position crosses the box ([race-mode.md](race-mode.md) section 3); it
 is reported with the same notification as the player's, so the rank list treats all racers alike. After the last
-checkpoint it drives to the finish line, then (for a circuit) on to checkpoint 1 for the next lap. After the finish
-an opponent keeps driving at cruising speed along the road and is removed when the race is over.
+checkpoint it drives to the finish line, then (for a circuit) on to checkpoint 1 for the next lap. When an opponent
+finishes, its target is cleared: its race think then asks for a speed of 0, which the gas/brake controller turns
+into full brake, so it stops just past the line; its cursor still runs on along the road and it steers at it (or
+round the cars ahead) as before, and nitrous is barred. This happens to each opponent at its own finish, while the
+race is still running for the others **[decomp, PC code]**. What opponents do once the player has also finished is
+not known; they are removed when the race is over. **[ours]** An opponent that is out of the race without having
+finished (and the player's car handed to the AI) keeps driving along the road at cruising speed.
 
 ## 6. What the rewrite does differently from a plain path
 
