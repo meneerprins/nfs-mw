@@ -315,6 +315,13 @@ difference between a dip and the average. Tried at four such places and dropped:
 
 Fewer rays do help there (4 instead of 8: 3.7 to 2.5 ms), at the price of noisier edges.
 
+## Round ten: ray-traced geometry of detailed cars (2026-12-23)
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| The hit data of every mesh near the camera shares one buffer of at most 128 MiB, at 64 bytes a vertex. Detailed traffic cars filled it. From then on a mesh that joined could find no room, and the frame packed and uploaded the whole arena (160 MB) again. | A vertex takes 32 bytes: position and texture coordinates as before, colour in its source bytes, the normal as two 16-bit numbers. | A player's trace: 12 such frames of 45 to 54 ms in 20 s, each followed by one of about 30 ms. The same scenes now fill at most half the buffer. |
+| The arena kept a second copy of both buffers in memory, resized as meshes joined. | A mesh's data is held until the frame's upload. A buffer that grows is copied on the GPU. | The slowest update along that trace: 11.6 to 2.9 ms, and 19.6 to 3.7 ms with a detailed car. |
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:

@@ -12,6 +12,7 @@ mod staging;
 mod surfaces;
 #[cfg(test)]
 mod tests;
+mod vertex;
 
 use super::Renderer;
 use blackbox_gfx::{Instance, MeshDesc, Shading};

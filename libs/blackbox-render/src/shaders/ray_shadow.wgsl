@@ -1,7 +1,8 @@
 enable wgpu_ray_query;
 // Central or finite-disc sun visibility. Samples are world-anchored; the opt-in frame cycle varies them.
 // `cycle`: frames that share one sample set, this frame's turn, screen-space sample noise (1), rays of a small surface.
-struct RtVertex { position: vec4<f32>, normal: vec4<f32>, colour: vec4<f32>, uv: vec4<f32> };
+// `colour`: RGBA8. `normal`: octahedral. `surface`: 1 + normal map layer (0: none), shadow mode in the top four bits.
+struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, surface: u32 };
 @group(0) @binding(1) var rt_scene: acceleration_structure;
 @group(0) @binding(2) var<storage,read> rt_vertices: array<RtVertex>;
 @group(0) @binding(3) var<storage,read> rt_triangles: array<vec4<u32>>;
@@ -39,15 +40,15 @@ fn sun_visibility_ray(origin:vec3<f32>,ray:vec3<f32>,bias:f32,flags:u32)->vec2<f
         let candidate=rayQueryGetCandidateIntersection(&query);
         let t=rt_triangles[candidate.instance_custom_data+candidate.primitive_index];
         let a=rt_vertices[t.x]; let b=rt_vertices[t.y]; let c=rt_vertices[t.z];
-        let mode=u32(a.normal.w+0.1);
+        let mode=a.surface>>28u;
         if mode!=0u && !(mode==4u && params.tuning.y>0.5) {
             let bary=vec3(1.0-candidate.barycentrics.x-candidate.barycentrics.y,candidate.barycentrics);
-            let uv=a.uv.xy*bary.x+b.uv.xy*bary.y+c.uv.xy*bary.z;
+            let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
             // Original tree/window cutouts use only texture alpha. Avoid a second
             // texture sample and skip reading three vertex colours in that case.
             var opacity=alpha(t.w&65535u,uv);
             if !(mode==2u && params.tuning.y>0.5) {
-                opacity*=dot(vec3(a.colour.a,b.colour.a,c.colour.a),bary);
+                opacity*=dot(vec3(f32(a.colour>>24u),f32(b.colour>>24u),f32(c.colour>>24u))/255.0,bary);
             }
             if mode==3u && params.tuning.y>0.5 { opacity*=2.0; }
             let world_cutout = mode==5u || mode==3u;

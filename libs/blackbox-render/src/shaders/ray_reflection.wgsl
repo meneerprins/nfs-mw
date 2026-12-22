@@ -1,5 +1,6 @@
 @group(0) @binding(1) var rt_scene: acceleration_structure;
-struct RtVertex { position: vec4<f32>, normal: vec4<f32>, colour: vec4<f32>, uv: vec4<f32> };
+// `colour`: RGBA8. `normal`: octahedral, see `rt_normal`. `surface`: 1 + normal map layer (0: none), shadow mode in the top four bits.
+struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, surface: u32 };
 @group(0) @binding(2) var<storage,read> rt_vertices: array<RtVertex>;
 @group(0) @binding(3) var<storage,read> rt_triangles: array<vec4<u32>>;
 @group(0) @binding(4) var rt_textures: texture_2d_array<f32>;
@@ -14,9 +15,16 @@ fn rt_triangle_index(custom:u32,instance:u32,geometry:u32,primitive:u32)->u32 {
 }
 @group(0) @binding(9) var rt_detail_textures: texture_2d_array<f32>;
 
+fn rt_normal(bits:u32)->vec3<f32> {
+    if bits==0x80008000u { return vec3(0.0); }
+    let e=unpack2x16snorm(bits);
+    let z=1.0-abs(e.x)-abs(e.y);
+    let t=max(-z,0.0);
+    return normalize(vec3(e-select(vec2(-t),vec2(t),e>=vec2(0.0)),z));
+}
 fn rt_tex(triangle:vec4<u32>,bary:vec3<f32>,lod:f32)->vec4<f32> {
     let a=rt_vertices[triangle.x]; let b=rt_vertices[triangle.y]; let c=rt_vertices[triangle.z];
-    let uv=a.uv.xy*bary.x+b.uv.xy*bary.y+c.uv.xy*bary.z;
+    let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
     return rt_sample(triangle.w&65535u,uv,lod);
 }
 fn rt_sample(layer:u32,uv:vec2<f32>,lod:f32)->vec4<f32> {
@@ -78,9 +86,9 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         if (triangle.w&(1u<<25u))!=0u {
             // Match raster sidedness in object space. A mirrored transform cancels
             // raster winding reversal; only the explicit baked-winding flag remains.
-            let a=rt_vertices[triangle.x].position.xyz;
-            let b=rt_vertices[triangle.y].position.xyz;
-            let c=rt_vertices[triangle.z].position.xyz;
+            let a=rt_vertices[triangle.x].position;
+            let b=rt_vertices[triangle.y].position;
+            let c=rt_vertices[triangle.z].position;
             let local_ray=candidate.world_to_object*vec4(ray,0.0);
             let front=dot(cross(b-a,c-a),local_ray)<0.0;
             if front==((rt_instance[candidate.instance_index].x&1u)!=0u) { continue; }
@@ -101,17 +109,18 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
     let triangle=rt_triangles[rt_triangle_index(hit.instance_custom_data,hit.instance_index,hit.geometry_index,hit.primitive_index)];
     let bary=vec3(1.0-hit.barycentrics.x-hit.barycentrics.y,hit.barycentrics);
     let a=rt_vertices[triangle.x]; let b=rt_vertices[triangle.y]; let c=rt_vertices[triangle.z];
-    let colour=a.colour*bary.x+b.colour*bary.y+c.colour*bary.z;
-    var local_n=a.normal.xyz*bary.x+b.normal.xyz*bary.y+c.normal.xyz*bary.z;
+    let colour=unpack4x8unorm(a.colour)*bary.x+unpack4x8unorm(b.colour)*bary.y+unpack4x8unorm(c.colour)*bary.z;
+    var local_n=rt_normal(a.normal)*bary.x+rt_normal(b.normal)*bary.y+rt_normal(c.normal)*bary.z;
     let lod=log2(max(hit.t*0.004,0.0001));
-    if a.uv.z>0.0 {
-        let uv=a.uv.xy*bary.x+b.uv.xy*bary.y+c.uv.xy*bary.z;
-        let bump=rt_sample(u32(a.uv.z)-1u,uv,lod).rgb*2.0-vec3(1.0);
-        let du=b.uv.xy-a.uv.xy; let dv=c.uv.xy-a.uv.xy;
+    let normal_map=a.surface&0x0fffffffu;
+    if normal_map!=0u {
+        let uv=a.uv*bary.x+b.uv*bary.y+c.uv*bary.z;
+        let bump=rt_sample(normal_map-1u,uv,lod).rgb*2.0-vec3(1.0);
+        let du=b.uv-a.uv; let dv=c.uv-a.uv;
         let determinant=du.x*dv.y-du.y*dv.x;
         if abs(determinant)>1e-8 && dot(local_n,local_n)>1e-8 {
             let n0=normalize(local_n);
-            let raw=((b.position.xyz-a.position.xyz)*dv.y-(c.position.xyz-a.position.xyz)*du.y)/determinant;
+            let raw=((b.position-a.position)*dv.y-(c.position-a.position)*du.y)/determinant;
             let orthogonal=raw-n0*dot(raw,n0);
             if dot(orthogonal,orthogonal)>1e-8 {
                 let tangent=normalize(orthogonal);

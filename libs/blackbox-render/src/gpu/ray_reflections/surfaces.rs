@@ -33,8 +33,8 @@ pub(super) fn apply(
                     let mut vertex = mesh.vertices[*index as usize];
                     vertex.uv[0] += surface.uv_offset[0];
                     vertex.uv[1] += surface.uv_offset[1];
-                    // Zero is the absent-map sentinel; the arena remaps logical handles to atlas layers.
-                    vertex.uv[2] = surface.normal.raw() as f32 + 1.0;
+                    // The arena remaps logical handles to atlas layers.
+                    vertex.set_normal_map(Some(surface.normal.raw()));
                     let id = mesh.vertices.len() as u32;
                     mesh.vertices.push(vertex);
                     id
@@ -107,9 +107,9 @@ mod tests {
         );
         let a = mesh.vertices[mesh.triangles[0][0] as usize];
         let b = mesh.vertices[mesh.triangles[1][0] as usize];
-        assert_eq!(&a.uv[..2], &[0.7, 0.55]);
-        assert_eq!(&b.uv[..2], &[0.2, 0.3]);
-        assert_eq!((a.uv[2], b.uv[2]), (3.0, 5.0));
+        assert_eq!(a.uv, [0.7, 0.55]);
+        assert_eq!(b.uv, [0.2, 0.3]);
+        assert_eq!((a.normal_map(), b.normal_map()), (Some(2), Some(4)));
         assert_eq!(mesh.textures, [1, 2, 4]);
         assert_eq!(mesh.vertices.len(), 9);
     }

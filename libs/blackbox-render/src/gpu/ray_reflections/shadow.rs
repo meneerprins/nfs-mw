@@ -47,12 +47,12 @@ pub(super) fn classify(
                     *previous = mode;
                 }
                 if *previous == mode {
-                    mesh.vertices[original as usize].normal[3] = f32::from(mode);
+                    mesh.vertices[original as usize].set_shadow_mode(mode);
                     continue;
                 }
                 *index = *copies.entry((original, mode)).or_insert_with(|| {
                     let mut vertex = mesh.vertices[original as usize];
-                    vertex.normal[3] = f32::from(mode);
+                    vertex.set_shadow_mode(mode);
                     let id = mesh.vertices.len() as u32;
                     mesh.vertices.push(vertex);
                     id

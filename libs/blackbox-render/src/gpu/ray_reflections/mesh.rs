@@ -1,15 +1,8 @@
 //! Immutable per-mesh BLAS and compact CPU hit-shading sidecar.
+use super::vertex::Vertex;
 use blackbox_gfx::{BlendMode, MeshDesc, Shading};
 use wgpu::util::DeviceExt;
 
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub(super) struct Vertex {
-    pub position: [f32; 4],
-    pub normal: [f32; 4],
-    pub colour: [f32; 4],
-    pub uv: [f32; 4],
-}
 pub(super) struct Mesh {
     pub blas: Option<wgpu::Blas>,
     pub center: glam::Vec3,
@@ -26,12 +19,9 @@ impl Mesh {
         let vertices: Vec<_> = desc
             .vertices
             .iter()
-            .map(|v| Vertex {
-                position: [v.position[0], v.position[1], v.position[2], 1.0],
-                normal: [v.normal[0], v.normal[1], v.normal[2], 0.0],
-                colour: [v.color_bgra[2], v.color_bgra[1], v.color_bgra[0], v.color_bgra[3]]
-                    .map(|v| f32::from(v) / 255.0),
-                uv: [v.uv[0], v.uv[1], 0.0, 0.0],
+            .map(|v| {
+                let [blue, green, red, alpha] = v.color_bgra;
+                Vertex::new(v.position, v.normal, [red, green, blue, alpha], v.uv)
             })
             .collect();
         let mut triangles = Vec::with_capacity(desc.indices.len() / 3);
@@ -82,7 +72,7 @@ impl Mesh {
         let mut low = glam::Vec3::splat(f32::INFINITY);
         let mut high = glam::Vec3::splat(f32::NEG_INFINITY);
         for v in &vertices {
-            let p = glam::Vec3::from_slice(&v.position[..3]);
+            let p = glam::Vec3::from_array(v.position);
             low = low.min(p);
             high = high.max(p);
         }
@@ -178,7 +168,7 @@ impl Builds {
                     size,
                     vertex_buffer: &build.vertex_buffer,
                     first_vertex: 0,
-                    vertex_stride: 64,
+                    vertex_stride: size_of::<Vertex>() as u64,
                     index_buffer: Some(&build.index_buffer),
                     first_index: Some(*first),
                     transform_buffer: None,

@@ -154,7 +154,7 @@ mod tests {
         let [(3, Some(there))] = done.as_slice() else { panic!("one result for mesh 3") };
         assert_eq!(there.triangles, here.triangles);
         assert_eq!(there.textures, here.textures);
-        assert_eq!(bytemuck::cast_slice::<_, f32>(&there.vertices), bytemuck::cast_slice::<_, f32>(&here.vertices));
+        assert_eq!(there.vertices, here.vertices);
     }
 
     #[test]
