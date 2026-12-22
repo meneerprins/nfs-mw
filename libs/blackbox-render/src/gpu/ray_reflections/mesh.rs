@@ -102,7 +102,8 @@ impl Mesh {
         cutouts.extend(opaque);
         self.triangles = cutouts;
     }
-    pub fn build(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+    /// Create the BLAS and its inputs, unless the mesh has one. [`Builds::submit`] fills it.
+    pub fn build(&mut self, device: &wgpu::Device, builds: &mut Builds) {
         if self.blas.is_some() {
             return;
         }
@@ -146,24 +147,51 @@ impl Mesh {
                 descriptors: sizes.iter().map(|(_, size)| size.clone()).collect(),
             },
         );
-        let geometries = sizes
+        builds.0.push(Build { blas: blas.clone(), sizes, vertex_buffer, index_buffer });
+        self.blas = Some(blas);
+    }
+}
+
+/// One BLAS waiting to be filled: its geometries (first index and size) and their data.
+struct Build {
+    blas: wgpu::Blas,
+    sizes: Vec<(u32, wgpu::BlasTriangleGeometrySizeDescriptor)>,
+    vertex_buffer: wgpu::Buffer,
+    index_buffer: wgpu::Buffer,
+}
+
+/// The BLASes created since the last submission. They go out together: a submission each cost the frame more than
+/// recording them.
+#[derive(Default)]
+pub(super) struct Builds(Vec<Build>);
+impl Builds {
+    /// Build every waiting BLAS, before the TLAS that refers to them.
+    pub fn submit(self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        if self.0.is_empty() {
+            return;
+        }
+        let entries: Vec<_> = self
+            .0
             .iter()
-            .map(|(first, size)| wgpu::BlasTriangleGeometry {
-                size,
-                vertex_buffer: &vertex_buffer,
-                first_vertex: 0,
-                vertex_stride: 64,
-                index_buffer: Some(&index_buffer),
-                first_index: Some(*first),
-                transform_buffer: None,
-                transform_buffer_offset: None,
+            .map(|build| {
+                let geometries = build.sizes.iter().map(|(first, size)| wgpu::BlasTriangleGeometry {
+                    size,
+                    vertex_buffer: &build.vertex_buffer,
+                    first_vertex: 0,
+                    vertex_stride: 64,
+                    index_buffer: Some(&build.index_buffer),
+                    first_index: Some(*first),
+                    transform_buffer: None,
+                    transform_buffer_offset: None,
+                });
+                wgpu::BlasBuildEntry {
+                    blas: &build.blas,
+                    geometry: wgpu::BlasGeometries::TriangleGeometries(geometries.collect()),
+                }
             })
             .collect();
-        let entry =
-            wgpu::BlasBuildEntry { blas: &blas, geometry: wgpu::BlasGeometries::TriangleGeometries(geometries) };
         let mut encoder = device.create_command_encoder(&Default::default());
-        encoder.build_acceleration_structures([&entry], std::iter::empty());
+        encoder.build_acceleration_structures(&entries, std::iter::empty());
         queue.submit([encoder.finish()]);
-        self.blas = Some(blas);
     }
 }

@@ -69,31 +69,32 @@ impl Arena {
         self.triangles.resize(self.triangle_ranges.end, [0; 4]);
         self.vertices[vertices.clone()].copy_from_slice(&mesh.vertices);
         let white = views.get(&0).and_then(|v| atlas.layer(device, encoder, 0, v)).unwrap_or(0);
+        // Runs of vertices and triangles share a texture: the last one's layer is kept, not looked up again.
+        let mut last = None;
+        let mut layer_of = |handle: usize| match last {
+            Some((kept, layer)) if kept == handle => layer,
+            _ => {
+                let layer = views.get(&handle).and_then(|view| {
+                    if detail_textures.contains(&handle) && detail.can_fit(handle) {
+                        return detail.layer(device, encoder, handle, view).map(|layer| layer | 32768);
+                    }
+                    atlas.layer(device, encoder, handle, view)
+                });
+                last = Some((handle, layer));
+                layer
+            }
+        };
         for vertex in &mut self.vertices[vertices.clone()] {
             if vertex.uv[2] <= 0.0 {
                 continue;
             }
             let handle = vertex.uv[2] as usize - 1;
-            let layer = views.get(&handle).and_then(|view| {
-                if detail_textures.contains(&handle) && detail.can_fit(handle) {
-                    return detail.layer(device, encoder, handle, view).map(|layer| layer | 32768);
-                }
-                atlas.layer(device, encoder, handle, view)
-            });
-            vertex.uv[2] = layer.map_or(0.0, |layer| (layer + 1) as f32);
+            vertex.uv[2] = layer_of(handle).map_or(0.0, |layer| (layer + 1) as f32);
         }
         let base = vertices.start as u32;
         for (dst, t) in self.triangles[triangles.clone()].iter_mut().zip(&mesh.triangles) {
             let handle = (t[3] & 65535) as usize;
-            let layer = views
-                .get(&handle)
-                .and_then(|v| {
-                    if detail_textures.contains(&handle) && detail.can_fit(handle) {
-                        return detail.layer(device, encoder, handle, v).map(|layer| layer | 32768);
-                    }
-                    atlas.layer(device, encoder, handle, v)
-                })
-                .unwrap_or(white);
+            let layer = layer_of(handle).unwrap_or(white);
             *dst = [t[0] + base, t[1] + base, t[2] + base, (t[3] & !65535) | layer];
         }
         self.records.insert(id, Record { vertices, triangles });
