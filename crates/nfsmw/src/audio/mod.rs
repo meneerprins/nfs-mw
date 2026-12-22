@@ -341,8 +341,13 @@ impl Audio {
         if let Some(bytes) = self.banks.get(bank) {
             return Ok(bytes.clone());
         }
-        let bytes = self.dir.read(&format!("SOUND/{bank}")).map_err(|e| format!("{bank}: {e:#}"))?;
-        let bytes = Arc::new(bytes);
+        let bytes = match self.decoder.take_file(bank) {
+            Some(bytes) => bytes,
+            None => {
+                let _trace = blackbox_trace::scope("Audio: read a bank");
+                Arc::new(self.dir.read(&format!("SOUND/{bank}")).map_err(|e| format!("{bank}: {e:#}"))?)
+            }
+        };
         self.banks.insert(bank.to_owned(), bytes.clone());
         Ok(bytes)
     }
@@ -361,6 +366,7 @@ impl Audio {
             decode_worker::Found::Ready(decoded) => decoded,
             decode_worker::Found::Failed(error) => return Err(error),
             decode_worker::Found::Mine(claim) => {
+                let _trace = blackbox_trace::scope("Audio: decode a sound now");
                 let bytes = self.bank_bytes(bank);
                 claim.decode(bank, bytes)?
             }
@@ -417,6 +423,7 @@ impl Audio {
     /// The sound set of car `car`: its records in the database at the installed performance levels, or, for a car a
     /// mod added (which has none), the class-wide defaults and the shared banks (`generic_car_sound`).
     pub(super) fn sound_set(&mut self, car: &str, upgrades: SoundUpgrades) -> Result<CarSound, String> {
+        let _trace = blackbox_trace::scope("Audio: look up a sound set");
         let db = self.database()?;
         if nfsmw_data::car::mods::has_own_sound(car) {
             return nfsmw_data::sound::generic_car_sound(&db, car).map_err(|e| format!("{car}: {e:#}"));

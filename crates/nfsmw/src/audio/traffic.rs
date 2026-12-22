@@ -15,7 +15,7 @@ use glam::Vec3;
 
 pub const HORN_BANK: &str = "IG_GLOBAL/ENV_COMMON_MB.abk";
 pub const WHOOSH_BANK: &str = "IG_GLOBAL/Stitch_Whoosh_MB.abk";
-const ENGINE_BANK: &str = "IG_GLOBAL/TRAFFIC_MB.abk";
+pub(super) const ENGINE_BANK: &str = "IG_GLOBAL/TRAFFIC_MB.abk";
 
 /// Installed IDs belong to class data, never directly to a bank sample index.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

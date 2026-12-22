@@ -72,6 +72,7 @@ impl Audio {
     }
 
     fn load_pursuit_files(&self) -> Files {
+        let _trace = blackbox_trace::scope("Audio: load pursuit music");
         let load = || {
             let map = self.dir.read(MAP).map_err(|e| format!("{MAP}: {e}"))?;
             let mus = self.dir.resolve(STREAMS).ok_or_else(|| format!("{STREAMS} is not in the install"))?;
