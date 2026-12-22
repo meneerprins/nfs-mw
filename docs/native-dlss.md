@@ -175,6 +175,8 @@ The existing limitations of native temporal inputs still apply: transparent
 objects and particles lack their own motion vectors, and transient unkeyed
 objects have camera motion only. Visual quality during driving must be checked
 separately from successful SDK evaluation. OpenGL retains the normal fallback chain.
+Streamline's `eWarnOutOfVRAM` replaces the success of an evaluation it did record, so
+it counts as one: full video memory does not end DLSS for the session.
 
 ## Validation
 
