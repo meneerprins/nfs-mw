@@ -1,7 +1,8 @@
 //! The kept static depth of still lamps must give the pixels of a full redraw, and must actually be reused.
 use super::*;
 use crate::gpu::test_support;
-use blackbox_gfx::{InstanceKey, LocalLight, RenderBackend};
+use blackbox_gfx::{BlendMode, InstanceKey, LocalLight, PixelFormat, RenderBackend, Shading, TextureDesc};
+use blackbox_gfx_testkit::mesh::{MeshBuilder, prelit};
 
 const SIZE: (u32, u32) = (240, 160);
 
@@ -84,4 +85,35 @@ fn kept_lamp_depth_matches_a_full_redraw_and_is_reused() {
     // from its fourth. A caster that starts moving, a removed caster and a moved lamp each redraw once. The caster
     // that stops does not: it settles first (`cache::SETTLE`).
     assert_eq!(reused, [0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0]);
+}
+
+/// How many lamps reused kept depth, and the image, once the caster's texture shows another picture.
+fn redirected(blend: BlendMode) -> (u32, bool) {
+    let mut r = test_support::headless(SIZE).expect("lamp cache GPU");
+    let (frame, ground, _) = super::tests::scene(&mut r);
+    let mut texture = |alpha: u8| {
+        let texel = [255, 255, 255, alpha];
+        let mips = vec![texel.as_slice()];
+        r.create_texture(&TextureDesc { label: "picture", width: 1, height: 1, format: PixelFormat::Rgba8, mips })
+    };
+    let (solid, clear) = (texture(255), texture(0));
+    let mut mesh = MeshBuilder::new();
+    mesh.state(Some(solid), blend, Shading::Prelit);
+    mesh.cuboid(Vec3::new(-0.7, -0.7, 0.0), Vec3::new(0.7, 0.7, 2.0), prelit([0.6; 3], 1.0));
+    let mesh = mesh.finish().upload(&mut r, "animated caster");
+    r.set_shadow_casters(Some(&[Instance::keyed(mesh, Mat4::IDENTITY, InstanceKey::new(7, 0))]));
+    r.set_local_lights(&[lamp(1.0)]);
+    let capture = |r: &mut Renderer| r.capture(SIZE.0, SIZE.1, &frame, &ground).unwrap();
+    let before = (0..5).map(|_| capture(&mut r)).last();
+    r.redirect_texture(solid, Some(clear));
+    let after = capture(&mut r);
+    (r.local_shadows.as_ref().map_or(0, |local| local.reused), before == Some(after))
+}
+
+#[test]
+#[ignore = "requires GPU"]
+fn an_animated_texture_redraws_kept_lamp_depth_only_where_it_cuts_the_shadow() {
+    let _gpu = test_support::serial();
+    assert_eq!(redirected(BlendMode::Opaque), (1, true), "a solid caster keeps its shadow and its map");
+    assert_eq!(redirected(BlendMode::AlphaTest), (0, false), "a cutout follows its picture");
 }
