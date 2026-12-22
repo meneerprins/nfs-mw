@@ -12,7 +12,7 @@ use super::reflections::{CaptureKind, CaptureView};
 use super::scene_pass::{PreparedView, begin_pass};
 use super::targets::SceneTargets;
 use super::timing::pair;
-use crate::{FrameParams, Instance, RenderError};
+use crate::{FrameParams, Instance, RenderError, Shading};
 impl Renderer {
     /// Draw `instances` and present. Returns `Ok(false)` when the frame was skipped
     /// (window minimised or the surface had to be reconfigured). A headless renderer draws into its
@@ -388,10 +388,22 @@ impl Renderer {
                 self.timing.as_mut(),
             );
         }
-        if self.experiments.original_world_materials && !projected {
-            self.prepare_normal(frame, format, culled);
+        // A planar capture of a car draws no scenery: its clip-plane variants, half a second each on a cold driver
+        // cache, are built only for one that does.
+        let draws = |family: fn(Shading) -> bool| {
+            !planar
+                || instances
+                    .iter()
+                    .filter_map(|i| self.meshes.get(i.mesh.raw()))
+                    .any(|mesh| mesh.draws.iter().any(|draw| family(draw.shading)))
+        };
+        let draws_normal = draws(|shading| matches!(shading, Shading::WorldNormal(_)));
+        let draws_window = draws(|shading| matches!(shading, Shading::WorldWindow(_)));
+        if self.experiments.original_world_materials && !projected && draws_normal {
+            self.prepare_normal(frame, (format, culled, !reflection && !reduced));
         }
         if (self.experiments.original_world_materials || projected)
+            && draws_window
             && let Some(window) = &mut self.window
         {
             if !reflection {

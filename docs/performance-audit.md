@@ -298,6 +298,23 @@ Tried and dropped, all measured in the same race:
 What the colour pass still spends in rain (4 ms): the lamps 1.9, cars 1.3 (their reflection ray 0.8, half of it lamps at
 the hit), pooled road reflections 0.85, the wet surface 0.55, light fog 0.25, glass 0.2, glare 0.1. The parts overlap.
 
+## Round nine: the safehouse stall and pipelines nothing draws with (2026-12-22)
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| Leaving the world for the safehouse changes the sun glare setting, which prewarms again. By then the scenery materials existed, so it built their 36 clip-plane pipelines for the garage floor's reflection, which holds only a car. | A planar capture builds the scenery and window variants only when it draws scenery or windows. | A player's trace: one frame of 28 s, the first time after an update of the game. Replayed on a cold driver cache: 4.8 s to 1 ms. |
+| The ray-traced redraw of pooled roads had pipelines for blend modes and colour formats it never draws in, and those of the cars were built one after another. | Only the main view's format and the two modes it draws in; the cars' on worker threads. | 30 pipelines fewer. Loading a world on a cold driver cache: about 25 to 20 s. |
+
+Where RT sun shadows fall through dense foliage they take 3.5 to 5 ms against 1.5 ms elsewhere, which is most of the
+difference between a dip and the average. Tried at four such places and dropped:
+
+- A grid of opacity bounds per texture, to settle most leaf hits without reading the texture: 3.98 to 4.10 ms. One read
+  more per hit costs 0.5 ms, so there is little to win, and reading the grid costs as much.
+- Leaving out the second half of a pixel's rays when the first half agrees: 0.2 to 0.4 ms gained, as pixels are shaded
+  in groups that wait for the slowest. Not worth changing the image for.
+
+Fewer rays do help there (4 instead of 8: 3.7 to 2.5 ms), at the price of noisier edges.
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:

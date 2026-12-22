@@ -2,6 +2,9 @@
 use super::*;
 use crate::gpu::glossy::{screen::Screen, screen_draw::resume};
 
+/// The blend modes of the pooled-road redraw: the first of `BLEND_ORDER`, opaque and alpha-tested.
+pub(super) const REDRAWN_MODES: usize = 2;
+
 pub(super) struct Water {
     pub screen: Screen,
     pub disabled: wgpu::Buffer,
@@ -191,7 +194,7 @@ impl Renderer {
         pass.set_bind_group(0, globals, &[]);
         // Scenery reads u32 slots after the glossy matrix prefix, exactly as the base draw does.
         pass.set_vertex_buffer(1, self.instances.buffer.slice(self.draw_list.store.main_offset()..));
-        for (index, mode) in BLEND_ORDER.into_iter().take(2).enumerate() {
+        for (index, mode) in BLEND_ORDER.into_iter().take(REDRAWN_MODES).enumerate() {
             let list = self.draw_list.water(index).unwrap_or_else(|| self.draw_list.normal(index));
             normal.draw(
                 &mut pass,

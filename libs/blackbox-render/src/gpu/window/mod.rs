@@ -111,7 +111,7 @@ impl Window {
         cache: Option<&wgpu::PipelineCache>,
     ) {
         let (store, shader, layout, clip) = (self.store, &self.shader, &self.layout, self.clip);
-        pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, |mode, face| {
+        pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, &BLEND_ORDER, |mode, face| {
             pipeline::create(device, shader, layout, format, (mode, face), false, store, clip, cache)
         });
     }

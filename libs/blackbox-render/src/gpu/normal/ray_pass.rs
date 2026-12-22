@@ -58,6 +58,7 @@ impl RayPass {
             entries: &bindings.entries(globals),
         }));
     }
+    /// Build the redraw's pipelines, once there is a ray scene for it to read.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -66,8 +67,12 @@ impl RayPass {
         store: bool,
         cache: Option<&wgpu::PipelineCache>,
     ) {
+        if self.group.is_none() {
+            return;
+        }
         let (shader, layout) = (&self.shader, &self.layout);
-        pipeline::fill_faces(self.pipelines.entry(format).or_default(), culled, |mode, face| {
+        let modes = &BLEND_ORDER[..water::REDRAWN_MODES];
+        pipeline::fill_faces(self.pipelines.entry(format).or_default(), culled, modes, |mode, face| {
             pipeline::create(device, shader, layout, format, (mode, face), true, store, false, cache)
         });
     }
