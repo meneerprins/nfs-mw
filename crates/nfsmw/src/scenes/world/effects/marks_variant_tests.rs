@@ -96,7 +96,7 @@ fn textured_marks_are_cut_at_every_repeat_and_lie_just_above_the_road() {
     assert!(layer.surfaces.is_empty(), "the pictures replace the dark strips");
     assert_eq!(layer.textured.len(), 1);
     let vertices = &layer.textured[0].vertices;
-    assert!(!vertices.is_empty() && vertices.len() % 6 == 0);
+    assert!(!vertices.is_empty() && vertices.len().is_multiple_of(6));
     assert!(vertices.iter().all(|v| (0.0..=1.0).contains(&v.uv[0]) && (0.0..=1.0).contains(&v.uv[1])));
     assert!(vertices.iter().all(|v| (v.position[2] - 5.042).abs() < 0.05), "above the road by the offset and the lift");
     // The track is 5.9 m long and a picture covers 2 m of it: at least three repeats.
