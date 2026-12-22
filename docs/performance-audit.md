@@ -260,6 +260,20 @@ binary. Details in the linked docs.
 | Local lamps: 1.3 ms in the per-pixel walk (0.5 of it lamp-shadow lookups), 0.62 ms light fog. | None: the cost follows the lit area; cone and faint-light exits did not pay ([local-lamp-shadows.md](local-lamp-shadows.md)). | |
 | AO 2.7 ms: estimate 1.5, denoise 0.4, composite 0.4. | None: the estimate is bound by its depth reads; a cheaper budget changes the AO ([ambient-occlusion.md](ambient-occlusion.md)). | |
 
+## Round seven: RT shadow edges, near cascades, first sounds (2026-12-22)
+
+Measured in the real game on an RTX 5070 Ti (Vulkan) at 3840x2160 with DLSS Balanced and the settings at or near their
+maximum. Races are the same autopilot race in night rain, 35 s each, two runs per case alternating with the old binary.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| RT sun shadows traced every pixel, though most are fully lit or fully shaded, and 50% resolution broke thin shadows into dashes. | A cheap scout pass finds the edges; only those take the full ray count, at full resolution. Four frames share a larger pattern for the upscaler ([vulkan-ray-shadows.md](vulkan-ray-shadows.md)). | Daytime, eight views, 8 rays: 1.5 ms (50% resolution) to 2.0 ms, against 4.7 ms for 8 rays at 100%. Pixels visibly off a 16-ray 100% image after DLSS: 0.7-1.0% to 0.06-0.13%. In the race: 1.7 to 1.2 ms. |
+| The HDR display pass was followed by a copy that changed nothing, the near cascades drew foliage whose shadow falls outside the view's part of the map, and standing cars and props got slightly new poses every frame. | The display pass writes the output itself, that foliage is left out, and standing objects keep their exact pose. | Together with the row above: 81.7 to 89.0 fps with RT sun shadows (1% low 59.9 to 65.4), 85.1 to 87.1 fps without (1% low unchanged at 61.7). |
+| The first wind, road noise, siren, horn, whoosh or opponent engine read and decoded its bank on the frame thread. | The game-wide banks of a drive and the engine banks of the other racers go to the decode worker ahead of use, which also hands over the file's bytes. | In a pursuit from free roam, 1.2 to 3.3 ms in four frames to none. Loading the police speech (3 ms, once) stays. |
+
+Seen and left: switching RT sun shadows off while driving takes one long frame (37 ms), which makes the full-size shadow
+maps; single frames of 29 ms spent waiting for the GPU appear with the old and the new binary alike.
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:
