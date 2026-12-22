@@ -459,7 +459,8 @@ impl RenderBackend for Renderer {
         }
     }
 
-    fn memory_report(&self) -> Option<blackbox_gfx::GpuMemoryReport> {
-        Renderer::memory_report(self)
+    fn memory_reporter(&self) -> Option<blackbox_gfx::GpuMemoryReporter> {
+        let device = self.device.clone();
+        Some(Box::new(move || super::memory_report::of(&device)))
     }
 }
