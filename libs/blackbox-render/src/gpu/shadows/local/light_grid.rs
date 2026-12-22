@@ -43,8 +43,14 @@ pub(super) fn populate(grid: &mut Masks, lights: &[LocalLight]) -> GridFrame {
         let position = Vec2::new(light.position[0], light.position[1]);
         let first = ((position - light.range - lo) / cell).floor().as_ivec2();
         let last = ((position + light.range - lo) / cell).floor().as_ivec2();
+        // The bounding square's corner cells lie outside the circle. The margin covers the shader's rounding.
+        let reach = (light.range + 0.01 * cell).powi(2);
         for y in first.y.max(0)..=last.y.min(SIDE - 1) {
             for x in first.x.max(0)..=last.x.min(SIDE - 1) {
+                let near = lo + Vec2::new(x as f32, y as f32) * cell;
+                if position.clamp(near, near + cell).distance_squared(position) > reach {
+                    continue;
+                }
                 let cell = (y * SIDE + x) as usize + index / 128 * CELLS;
                 grid[cell][index / 32 % 4] |= 1 << (index % 32);
             }
