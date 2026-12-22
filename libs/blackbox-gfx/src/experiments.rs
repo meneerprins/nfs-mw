@@ -140,6 +140,10 @@ pub struct RenderExperiments {
     pub ray_shadow_resolution: u32,
     /// Blend two adjacent spatial estimates without recursive accumulation.
     pub ray_shadow_temporal: bool,
+    /// Trace at full resolution, with the full ray count on shadow edges only.
+    pub ray_shadow_adaptive: bool,
+    /// Trace another part of the sample pattern each frame, for a temporal upscaler to average.
+    pub ray_shadow_cycle: bool,
     pub ray_shadow_filter: f32,
     pub ray_shadow_range: f32,
     pub ray_shadow_length: f32,
@@ -280,6 +284,8 @@ impl Default for RenderExperiments {
             ray_shadow_samples: 4,
             ray_shadow_resolution: 50,
             ray_shadow_temporal: false,
+            ray_shadow_adaptive: true,
+            ray_shadow_cycle: true,
             ray_shadow_filter: 0.75,
             ray_shadow_range: 100.0,
             ray_shadow_length: 300.0,

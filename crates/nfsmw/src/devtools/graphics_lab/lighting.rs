@@ -35,7 +35,13 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
                     .on_hover_text("Samples the sun disc: contact edges stay tight, elevated blockers cast broader edges. Surface-aware upsampling and optional two-frame stabilization. Lower mask resolution reduces ray cost.");
                 if lab.options.ray_soft_shadows {
                     super::controls::slider(ui, &mut lab.options.sun_angle, 0.0..=2.0, "Sun radius °", defaults.sun_angle);
-                    super::controls::choice(ui, "RT mask resolution %", &mut lab.options.ray_shadow_resolution, &[50, 100], defaults.ray_shadow_resolution);
+                    super::controls::checkbox(ui, &mut lab.options.ray_shadow_adaptive, "Full detail at shadow edges", defaults.ray_shadow_adaptive)
+                        .on_hover_text("Finds the shadow edges at half resolution, then traces only those at full resolution with all rays per pixel. Replaces the mask resolution setting.");
+                    super::controls::checkbox(ui, &mut lab.options.ray_shadow_cycle, "Vary rays every frame", defaults.ray_shadow_cycle)
+                        .on_hover_text("Four frames share one larger ray pattern, which DLSS or FSR 3 averages. Smoother edges for the same rays; without a temporal upscaler it does nothing.");
+                    ui.add_enabled_ui(!lab.options.ray_shadow_adaptive, |ui| {
+                        super::controls::choice(ui, "RT mask resolution %", &mut lab.options.ray_shadow_resolution, &[50, 100], defaults.ray_shadow_resolution);
+                    });
                     ui.small("50% traces one quarter of the pixels and reconstructs full-resolution visibility using depth and normals. Fine unmatched surfaces retain cascades. 100% is the quality reference.");
                     super::controls::choice(ui, "Sun rays per pixel", &mut lab.options.ray_shadow_samples, &[2, 4, 8, 16], defaults.ray_shadow_samples);
                     super::controls::slider(ui, &mut lab.options.ray_shadow_filter, 0.0..=2.0, "RT spatial smoothing", defaults.ray_shadow_filter);
