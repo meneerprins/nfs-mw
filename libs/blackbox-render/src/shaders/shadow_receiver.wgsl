@@ -15,7 +15,7 @@ struct ShadowData {
     // 256 lights, 64 of them shadowed, and 32x32 cells of 256 light bits (`shadows/local.rs`).
     local_matrices: array<mat4x4<f32>,64>, local_positions: array<vec4<f32>,256>,
     local_directions: array<vec4<f32>,256>, local_colors: array<vec4<f32>,256>, local_uppers: array<vec4<f32>,256>,
-    local_weights: array<vec4<f32>,16>, local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
+    local_weights: array<vec4<f32>,16>, local_layers: array<vec4<u32>,16>, local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
     // Car paint at night: reflection level, light strength, RT lamp lighting, lamp radius (`shadows/local.rs`).
     car_night: vec4<f32>,
 };

@@ -11,6 +11,7 @@ struct ShadowData {
     local_matrices: array<mat4x4<f32>,64>, local_positions: array<vec4<f32>,256>,
     local_directions: array<vec4<f32>,256>, local_colors: array<vec4<f32>,256>,
     local_uppers: array<vec4<f32>,256>, local_weights: array<vec4<f32>,16>,
+    local_layers: array<vec4<u32>,16>,
     local_options: vec4<f32>, local_tuning: vec4<f32>, local_grid: array<vec4<u32>,2048>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -33,7 +34,7 @@ fn shadow_visibility(i:u32,p:vec3<f32>)->f32 {
     let position=clip.xyz/clip.w;
     let uv=position.xy*vec2(0.5,-0.5)+0.5;
     if position.z<0.0 || position.z>1.0 || any(uv<vec2(0.0)) || any(uv>vec2(1.0)) { return 1.0; }
-    return mix(1.0,textureSampleCompareLevel(shadow_map,shadow_sampler,uv,i32(slot),position.z-0.00003),weight);
+    return mix(1.0,textureSampleCompareLevel(shadow_map,shadow_sampler,uv,i32(shadows.local_layers[slot/4u][slot%4u]),position.z-0.00003),weight);
 }
 
 fn reproject(p:vec3<f32>,current:vec4<f32>)->vec4<f32> {

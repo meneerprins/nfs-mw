@@ -117,3 +117,81 @@ fn an_animated_texture_redraws_kept_lamp_depth_only_where_it_cuts_the_shadow() {
     assert_eq!(redirected(BlendMode::Opaque), (1, true), "a solid caster keeps its shadow and its map");
     assert_eq!(redirected(BlendMode::AlphaTest), (0, false), "a cutout follows its picture");
 }
+
+/// Renders six lamps while a wide caster appears, a small one crosses and the lamps change order, and gives each
+/// frame's image and how many kept maps it drew.
+fn street(keyed: bool) -> Vec<(Vec<u8>, u32)> {
+    let mut r = test_support::headless(SIZE).expect("lamp cache GPU");
+    let (frame, ground, casters) = super::tests::scene(&mut r);
+    let at = |x: f32, y: f32, scale: f32, index: u32| {
+        let transform = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_scale(Vec3::new(scale, 1.0, 1.0));
+        match keyed {
+            true => Instance::keyed(casters[0].mesh, transform, InstanceKey::new(7, index)),
+            false => Instance::new(casters[0].mesh, transform),
+        }
+    };
+    (0..16)
+        .map(|step| {
+            let mut placed = vec![at(0.0, 0.0, 1.0, 0)];
+            if step >= 6 {
+                placed.push(at(0.0, 2.0, 6.0, 1));
+            }
+            placed.push(at(step as f32 * 0.4 - 4.0, -2.0, 0.5, 2));
+            r.set_shadow_casters(Some(&placed));
+            let mut lamps: Vec<_> = (0..6).map(|i| LocalLight { range: 9.0, ..lamp(i as f32 * 1.5 - 4.0) }).collect();
+            lamps.rotate_left(step / 5);
+            r.set_local_lights(&lamps);
+            let image = r.capture(SIZE.0, SIZE.1, &frame, &ground).unwrap();
+            (image, r.local_shadows.as_ref().map_or(0, |local| local.redraws))
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "requires GPU"]
+fn lamps_take_turns_to_keep_a_new_caster_and_show_it_at_once() {
+    let _gpu = test_support::serial();
+    let (fresh, kept) = (street(false), street(true));
+    for (step, (fresh, kept)) in fresh.iter().zip(&kept).enumerate() {
+        assert_eq!(fresh.0, kept.0, "step {step} must match a full redraw");
+    }
+    assert_ne!(kept[5].0, kept[6].0, "the wide caster shows in its first frame");
+    let redraws: Vec<_> = kept[6..].iter().map(|k| k.1).collect();
+    assert_eq!(redraws.iter().sum::<u32>(), 6, "each lamp keeps the caster once: {redraws:?}");
+    assert_eq!(redraws.iter().max(), Some(&3), "three lamps a frame: {redraws:?}");
+}
+
+#[test]
+#[ignore = "requires GPU"]
+fn small_moves_add_up_until_they_are_drawn() {
+    let _gpu = test_support::serial();
+    let creep = |keyed: bool| -> Vec<Vec<u8>> {
+        let mut r = test_support::headless(SIZE).expect("lamp cache GPU");
+        let (frame, ground, casters) = super::tests::scene(&mut r);
+        (0..40)
+            .map(|step| {
+                let place = |x: f32, index: u32| {
+                    let transform = Mat4::from_translation(Vec3::X * x);
+                    match keyed {
+                        true => Instance::keyed(casters[0].mesh, transform, InstanceKey::new(7, index)),
+                        false => Instance::new(casters[0].mesh, transform),
+                    }
+                };
+                // A fraction of a texel a frame, next to something that rests.
+                r.set_shadow_casters(Some(&[place(-3.0, 0), place(step as f32 * 0.003, 1)]));
+                r.set_local_lights(&[lamp(1.0)]);
+                r.capture(SIZE.0, SIZE.1, &frame, &ground).unwrap()
+            })
+            .collect()
+    };
+    let (fresh, kept) = (creep(false), creep(true));
+    let differ = |a: &[u8], b: &[u8]| a.iter().zip(b).filter(|(a, b)| a.abs_diff(**b) > 12).count();
+    let moved = differ(&fresh[2], &fresh[39]);
+    assert!(moved > 400, "the whole way shows: {moved}");
+    for (step, (fresh, kept)) in fresh.iter().zip(&kept).enumerate() {
+        let behind = differ(fresh, kept);
+        assert!(behind * 8 < moved, "step {step}: {behind} of {moved}");
+    }
+    let changes = kept[3..].windows(2).filter(|pair| pair[0] != pair[1]).count();
+    assert!((3..30).contains(&changes), "drawn again only when it shows: {changes}");
+}

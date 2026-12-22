@@ -75,6 +75,10 @@ impl Cache {
         }
         hash.finish()
     }
+    /// The hash of a caster that a fingerprint of this frame took in.
+    pub fn hash(&self, index: usize) -> u64 {
+        self.hashes[index]
+    }
     pub fn projection(&mut self, cascade: usize, matrix: Mat4, cut: bool) -> bool {
         let bits = matrix.to_cols_array().map(f32::to_bits);
         let same = !cut && self.projections[cascade] == Some(bits);

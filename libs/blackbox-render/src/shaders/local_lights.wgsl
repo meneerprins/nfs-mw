@@ -4,8 +4,9 @@
 @group(SHADOW_GROUP) @binding(8) var local_shadow_map: texture_depth_2d_array;
 fn local_shadow_visibility(uv:vec2<f32>,depth:f32,index:u32)->f32 {
     let radius=shadow_data.local_options.z;
+    let layer=i32(shadow_data.local_layers[index/4u][index%4u]);
     if radius<=0.0 {
-        return textureSampleCompareLevel(local_shadow_map,shadow_sampler,uv,i32(index),depth);
+        return textureSampleCompareLevel(local_shadow_map,shadow_sampler,uv,layer,depth);
     }
     // A 3x3 tent (1,2,1)/4 of bilinear compares spaced `radius` texels, folded into four bilinear compares. At one texel
     // each pair of its four texels per axis is one tap at its weighted centre (exact); narrower, the taps move towards
@@ -20,7 +21,6 @@ fn local_shadow_visibility(uv:vec2<f32>,depth:f32,index:u32)->f32 {
     }
     let b=1.0-a;
     lo=(lo+0.5)/size; hi=(hi+0.5)/size;
-    let layer=i32(index);
     return a.x*a.y*textureSampleCompareLevel(local_shadow_map,shadow_sampler,lo,layer,depth)
         +b.x*a.y*textureSampleCompareLevel(local_shadow_map,shadow_sampler,vec2(hi.x,lo.y),layer,depth)
         +a.x*b.y*textureSampleCompareLevel(local_shadow_map,shadow_sampler,vec2(lo.x,hi.y),layer,depth)

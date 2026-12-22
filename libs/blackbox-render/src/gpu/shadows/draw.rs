@@ -68,7 +68,7 @@ impl Shadows {
         cascade: usize,
         target: &wgpu::TextureView,
         size: f32,
-        (load, part): (wgpu::LoadOp<f32>, Part),
+        (load, part, area): (wgpu::LoadOp<f32>, Part, Option<[u32; 4]>),
         buffer: &wgpu::Buffer,
         selected: &[usize],
         casters: &[Instance],
@@ -89,7 +89,8 @@ impl Shadows {
         });
 
         pass.set_viewport(0.0, 0.0, size, size, 0.0, 1.0);
-        pass.set_scissor_rect(0, 0, size as u32, size as u32);
+        let [x, y, width, height] = area.unwrap_or([0, 0, size as u32, size as u32]);
+        pass.set_scissor_rect(x, y, width, height);
         pass.set_bind_group(0, &self.groups[cascade], &[]);
         if let Some(instances) = renderer.draw_list.store.bind_group().filter(|_| self.store) {
             pass.set_bind_group(2, instances, &[]);

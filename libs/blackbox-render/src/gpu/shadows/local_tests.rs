@@ -454,3 +454,16 @@ fn explicitly_unshadowed_local_lights_do_not_cast_stale_shadows() {
     r.set_render_experiments(RenderExperiments { local_shadow_count: 0, ..opts });
     assert_eq!(unshadowed, r.capture(240, 160, &frame, &ground).unwrap());
 }
+
+#[test]
+fn the_fog_reads_the_shadow_data_the_receivers_do() {
+    let fields = |source: &str| {
+        let start = source.find("struct ShadowData {").expect("the struct") + "struct ShadowData {".len();
+        let body = &source[start..start + source[start..].find('}').expect("its end")];
+        let code: String = body.lines().map(|line| line.split("//").next().unwrap_or_default()).collect();
+        code.split_whitespace().collect::<String>()
+    };
+    let receivers = fields(include_str!("../../shaders/shadow_receiver.wgsl"));
+    let fog = fields(include_str!("../../../../blackbox-gpu-passes/src/shaders/light_fog_grid.wgsl"));
+    assert!(receivers.starts_with(&fog), "{fog}\n{receivers}");
+}

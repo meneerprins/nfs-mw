@@ -63,16 +63,30 @@ get the remaining shadow slots; their shadow strength fades as they approach the
 This smooths selection changes.
 
 A light that keeps its projection from one frame to the next (a street lamp, a tunnel fixture, a parked car's
-beam) keeps the depth of its resting casters in an image of its own. A frame copies that image into the light's map
-and draws only the moving casters (cars, swaying trees, props in motion) over it; a map with no moving caster in its
-cone is left untouched. The kept image is named by the exact casters, meshes, cutout textures and projection it holds,
-so its pixels are those of a full redraw. A caster that starts moving or leaves redraws it once; one that moved is
+beam) keeps the depth of its resting casters in an image of its own, and its map shows that image with the moving
+casters (cars, swaying trees, props in motion) drawn over it. The kept image is named by the exact casters, meshes,
+cutout textures and projection it holds. A caster that starts moving or leaves redraws it once; one that moved is
 taken back in after it stood for 120 frames, so the pauses of a swaying sign do not redraw every map it falls in.
+
+A frame changes as little of a map as it can:
+
+- A caster is drawn again once it moved by a quarter of a map texel since it was last drawn. Trees sway by
+  millimetres a frame where a texel covers centimetres, so most maps under trees stay as they are.
+- Where a caster did move, only the rectangle around its old and its new place is put back from the kept image and
+  drawn again. Past half of the map, the whole image is copied.
+- Three kept images a frame are drawn again, the nearest first. Until its turn, a map shows casters that are new to it
+  at once, drawn over the image, and may show one that is gone for a few frames. The eight nearest lights do not wait
+  for that.
+- A light keeps its layer of the atlas while other lights come, go or change places in the order of distance.
+- Opaque casters are drawn without their textures, so an animated one (the ocean's is in reach of every lamp) changes
+  nothing.
+
 This needs resting casters to keep their exact placement: resting props and cars are not interpolated. From the
 seventeenth shadowed light on, a map redraws its moving casters once in four frames. Moving
-lights (headlights) redraw in full every frame, as do casters without a persistent key.
+lights (headlights) redraw in full every frame. So do casters without a persistent key, except the parts of a prop
+that stands still.
 `BLACKBOX_LAMP_SHADOW_CACHE=0` disables the kept images for comparison; the "Local lamp shadows" trace counter
-reports `reused_maps` and `kept_mib`.
+reports `reused_maps`, `redrawn_kept`, `redrawn_parts`, `redrawn_maps` and `kept_mib`.
 
 Depth storage is count * resolution squared * 4 bytes for the maps, and up to as much again for the kept images
 of still lights, plus instance buffers and other resources. Default eight 1024 maps use 32 MiB of map storage;
