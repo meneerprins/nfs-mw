@@ -274,6 +274,30 @@ maximum. Races are the same autopilot race in night rain, 35 s each, two runs pe
 Seen and left: switching RT sun shadows off while driving takes one long frame (37 ms), which makes the full-size shadow
 maps; single frames of 29 ms spent waiting for the GPU appear with the old and the new binary alike.
 
+## Round eight: lamp shadow maps, once-a-second stalls (2026-12-22)
+
+The same race and settings as round seven.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| With 64 shadowed lamps, most shadow maps in reach of a car, a swaying tree or an animated texture were drawn again in full every frame. | A lamp keeps an image of what stands still, and only the parts of the map that moving casters touch are restored and drawn. Opaque casters whose texture animates no longer count as moving. | Lamp shadows 1.65 to 0.86 ms, their draws 6,300 to 1,250 a frame. With RT sun shadows 78 to 85 fps and 1% low 45 to 64; without, 83 to 89 fps and 48 to 66. |
+| Once a second the health history walked every GPU allocation on the frame thread, in normal play too. | Its worker thread makes the report, every five seconds. | 2 ms in one frame of about 85, to none. |
+| New meshes of the ray scene were submitted one by one, looked up a texture's layer for every vertex, and scored every texture of every instance. | One submission for all new meshes, the layer kept along runs of the same texture, and each mesh scored once. | Frames where the ray scene took over 0.7 ms longer than its median: 281 to 110 in a race. |
+| The lamp grid listed a lamp in the corner cells of its bounding square, which its light cannot reach. | Those cells leave it out. | Within the noise; the image is the same. |
+
+The last three rows together, two release runs per case: with RT sun shadows 85.0 fps before and after, 1% low 65.5 to
+67.4; without, 88.6 to 90.0 fps and 67.4 to 69.6. Runs of one binary differ by about 2 fps, so only the 1% low says much.
+
+Tried and dropped, all measured in the same race:
+
+- Lamp lists per 16-pixel screen tile, on top of the world grid: 0.05 ms gained in rain and 0.17 ms dry, after what
+  building the lists costs.
+- Lamps read from a storage buffer instead of a uniform one: slightly slower.
+- Skipping colour and beam reads for lamps that only add a glint: no gain.
+
+What the colour pass still spends in rain (4 ms): the lamps 1.9, cars 1.3 (their reflection ray 0.8, half of it lamps at
+the hit), pooled road reflections 0.85, the wet surface 0.55, light fog 0.25, glass 0.2, glare 0.1. The parts overlap.
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:
