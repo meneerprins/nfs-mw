@@ -1,5 +1,6 @@
 //! Window, pacing and reconstruction controls; renderer selection stays in Video options.
 use super::{GraphicsLab, view::choice};
+use crate::settings::appearance::reconstruction::ReconstructionPreset;
 use crate::settings::{Monitor, RenderScale, Resolution, Settings, UpscaleMode, UpscaleQuality, WindowMode};
 
 pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings) {
@@ -131,6 +132,9 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings
         );
     });
     ui.small("Auto follows NVIDIA's default for each quality mode. NVIDIA app overrides may take precedence. Frame generation selects its own model.");
+    if super::view::blackbox(lab, settings) {
+        ray_reconstruction(ui, lab, settings);
+    }
     ui.add_enabled_ui(!effective.upscaler.upscaler().is_temporal(), |ui| {
         let default_aa = super::profiles::defaults(settings).post_aa;
         super::controls::choice(
@@ -161,6 +165,35 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings
     );
 }
 
+/// What Ray Reconstruction still needs before it can run.
+fn reconstruction_needs(lab: &GraphicsLab, settings: &Settings) -> Option<&'static str> {
+    if !lab.stats.ray_reconstruction {
+        return Some("Ray Reconstruction needs an RTX card and the DLSS files beside the game.");
+    }
+    if settings.upscaler != UpscaleMode::Dlss {
+        return Some("Ray Reconstruction needs DLSS as the upscaler.");
+    }
+    if !lab.options.ray_sun_shadows {
+        return Some("Ray Reconstruction needs Lighting > Hardware RT sun shadows.");
+    }
+    None
+}
+
+/// Ray Reconstruction beside the DLSS model it replaces, with the reason when it cannot run.
+fn ray_reconstruction(ui: &mut egui::Ui, lab: &GraphicsLab, settings: &mut Settings) {
+    let missing = reconstruction_needs(lab, settings);
+    let chosen = &mut settings.appearance.ray_reconstruction;
+    ui.add_enabled_ui(missing.is_none(), |ui| {
+        ui.checkbox(&mut chosen.enabled, "DLSS Ray Reconstruction")
+            .on_hover_text("Leaves the noise of the shadow rays in the image and lets DLSS remove it while it upscales, in place of the shadow filters. Costs more than normal DLSS.");
+        ui.add_enabled_ui(chosen.enabled, |ui| {
+            choice(ui, "Ray Reconstruction preset", &mut chosen.preset, &ReconstructionPreset::ALL);
+            choice(ui, "Sun rays per pixel (Ray Reconstruction)", &mut chosen.rays, &[1, 2, 4, 8]);
+        });
+    });
+    ui.small(missing.unwrap_or("Ray Reconstruction upscales with its own preset in place of the DLSS upscaling model. Auto follows NVIDIA's default."));
+}
+
 pub(super) fn upscalers(caps: Option<&blackbox_gfx::Capabilities>) -> Vec<UpscaleMode> {
     [
         UpscaleMode::Off,
@@ -188,6 +221,7 @@ pub(super) fn reset(settings: &mut Settings) {
     settings.upscaler = defaults.upscaler;
     settings.upscale_quality = defaults.upscale_quality;
     settings.appearance.dlss_model = defaults.appearance.dlss_model;
+    settings.appearance.ray_reconstruction = defaults.appearance.ray_reconstruction;
     settings.render_scale = defaults.render_scale;
     settings.upscale_sharpness = defaults.upscale_sharpness;
     settings.post_aa = super::profiles::defaults(settings).post_aa;
@@ -218,6 +252,25 @@ fn resolution_summary(ui: &mut egui::Ui, lab: &GraphicsLab) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ray_reconstruction_names_what_is_missing_and_resets_with_video() {
+        let mut settings = Settings::from(crate::settings::Partial::default());
+        settings.upscaler = UpscaleMode::Off;
+        let mut lab = GraphicsLab::default();
+        assert!(reconstruction_needs(&lab, &settings).is_some_and(|text| text.contains("RTX card")));
+        lab.stats.ray_reconstruction = true;
+        assert!(reconstruction_needs(&lab, &settings).is_some_and(|text| text.contains("upscaler")));
+        settings.upscaler = UpscaleMode::Dlss;
+        assert!(reconstruction_needs(&lab, &settings).is_some_and(|text| text.contains("RT sun shadows")));
+        lab.options.ray_sun_shadows = true;
+        assert_eq!(reconstruction_needs(&lab, &settings), None);
+        settings.appearance.ray_reconstruction.enabled = true;
+        settings.appearance.ray_reconstruction.preset = ReconstructionPreset::D;
+        reset(&mut settings);
+        assert_eq!(settings.appearance.ray_reconstruction, Default::default());
+    }
+
     #[test]
     fn moving_aa_to_video_keeps_look_reset_and_calibration_independent() {
         let mut settings = Settings::from(crate::settings::Partial::default());

@@ -124,6 +124,7 @@ impl Renderer {
             frame_generation,
             secondary_view,
             dlss_model: self.graphics.dlss_model,
+            reconstruction_preset: self.graphics.ray_reconstruction.preset,
             // Cube faces and closed parts of the frame may hold the frame's prefix, including the TLAS build.
             // Native DLSS submits this encoder itself, so it sends that prefix ahead of it.
             prefix: Some(&self.queued_captures.commands),

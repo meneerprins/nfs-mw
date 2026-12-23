@@ -39,8 +39,8 @@ struct SunView<'a> {
     motion: Option<&'a super::temporal::EffectMotion>,
     /// Whether the frame goes to a temporal upscaler, which averages a sample pattern that changes per frame.
     upscaled: bool,
-    /// Whether DLSS Ray Reconstruction denoises the frame: the rays then keep their noise.
-    reconstructed: bool,
+    /// Sun rays per pixel while DLSS Ray Reconstruction draws the frame: the rays then keep their noise.
+    reconstructed: Option<u32>,
 }
 
 /// Bind groups keyed by the `N` texture views they bind. A few entries cover ping-pong targets and resizes.
@@ -246,8 +246,10 @@ impl RayShadows {
         let SunView { options, view_proj, rays, cache, motion, upscaled, reconstructed } = view;
         let Projection::PerspectiveInfiniteReverse { near, fov_y, .. } = frame.projection else { return };
         let size = self.size;
-        let filtered =
-            options.ray_soft_shadows && options.sun_angle > 0.0 && options.ray_shadow_filter > 0.0 && !reconstructed;
+        let filtered = options.ray_soft_shadows
+            && options.sun_angle > 0.0
+            && options.ray_shadow_filter > 0.0
+            && reconstructed.is_none();
         let temporal = filtered && options.ray_shadow_temporal;
         let adaptive = filtered && options.ray_shadow_adaptive;
         let ray_size = match filtered && !adaptive && options.ray_shadow_resolution == 50 {
@@ -281,14 +283,11 @@ impl RayShadows {
                     true => options.sun_angle.to_radians().tan(),
                     false => 0.0,
                 },
-                match reconstructed {
-                    true => options.ray_reconstruction_rays as f32,
-                    false => options.ray_shadow_samples as f32,
-                },
+                reconstructed.unwrap_or(options.ray_shadow_samples) as f32,
                 options.ray_shadow_filter,
                 0.0,
             ],
-            cycle: match reconstructed {
+            cycle: match reconstructed.is_some() {
                 true => [1.0, 0.0, WHITE_NOISE, self.turn as f32],
                 false => [
                     frames as f32,
@@ -461,7 +460,7 @@ impl Renderer {
                 cache: self.pipeline_cache.as_ref(),
                 motion: self.effect_motion.as_ref(),
                 upscaled: self.jittered(),
-                reconstructed: self.reconstructing(frame),
+                reconstructed: self.reconstructing(frame).then_some(self.graphics.ray_reconstruction.rays),
             };
             pass.visibility(&self.device, &self.queue, encoder, frame, view, &surfaces.targets);
         }

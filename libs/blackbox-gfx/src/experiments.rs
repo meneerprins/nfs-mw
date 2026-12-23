@@ -144,11 +144,6 @@ pub struct RenderExperiments {
     pub ray_shadow_adaptive: bool,
     /// Trace another part of the sample pattern each frame, for a temporal upscaler to average.
     pub ray_shadow_cycle: bool,
-    /// With DLSS on a supported adapter: leave the noise of the traced shadows in the image and let DLSS Ray
-    /// Reconstruction remove it while it upscales, in place of the mask filters.
-    pub ray_reconstruction: bool,
-    /// Sun rays per pixel under Ray Reconstruction.
-    pub ray_reconstruction_rays: u32,
     /// Trace the light surfaces send to each other in place of an even ambient light (Vulkan ray tracing).
     pub bounce_light: bool,
     /// How much of the traced light replaces the even one, 0 to 1.
@@ -303,8 +298,6 @@ impl Default for RenderExperiments {
             bounce_light_strength: 1.0,
             bounce_light_sun: 3.0,
             bounce_light_floor: 0.5,
-            ray_reconstruction: false,
-            ray_reconstruction_rays: 2,
             ray_shadow_filter: 0.75,
             ray_shadow_range: 100.0,
             ray_shadow_length: 300.0,

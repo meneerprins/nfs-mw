@@ -84,22 +84,24 @@ fn exercise_reconstruction(
         return;
     }
     assert!(renderer.reconstruction_supported(), "the Ray Reconstruction runtime must load on this RTX adapter");
-    let before = renderer.experiments;
+    let (before, graphics) = (renderer.experiments, renderer.graphics);
     let lit = blackbox_gfx::FrameParams { light_dir: glam::Vec3::new(0.3, 0.2, -0.9).normalize(), ..*frame };
     // SAFETY: the serial GPU lock excludes all other tests using this session.
     let counts = || unsafe { (super::native::bb_sl_evaluations(), super::native::bb_sl_reconstructions()) };
     let (plain, reconstructed) = counts();
-    for ray_reconstruction in [true, false] {
-        renderer.set_render_experiments(blackbox_gfx::RenderExperiments {
-            sun_shadows: true,
-            ray_sun_shadows: true,
-            ray_reconstruction,
-            ..before
-        });
+    renderer.set_render_experiments(blackbox_gfx::RenderExperiments {
+        sun_shadows: true,
+        ray_sun_shadows: true,
+        ..before
+    });
+    for (enabled, preset) in [(true, 0), (true, 4), (true, 5), (true, 6), (false, 6)] {
+        let ray_reconstruction = blackbox_gfx::RayReconstruction { enabled, preset, ..Default::default() };
+        renderer.apply_graphics(&GraphicsSettings { ray_reconstruction, ..graphics });
         for _ in 0..4 {
             renderer.render(&lit, instances).expect("render");
         }
     }
-    assert_eq!(counts(), (plain + 4, reconstructed + 4), "each setting must run its own network");
+    assert_eq!(counts(), (plain + 4, reconstructed + 16), "each setting must run its own network");
+    renderer.apply_graphics(&graphics);
     renderer.set_render_experiments(before);
 }

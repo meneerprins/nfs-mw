@@ -92,7 +92,8 @@ simulation, submission, present, SR and generation. The in-game frame limit is
 passed to Reflex instead of running a second software limiter.
 
 F8 Video exposes the DLSS upscaling model: Auto (NVIDIA's default per quality
-mode), K, L, and M. This controls Super Resolution and DLAA, not Frame Generation.
+mode), K, L, and M. This controls Super Resolution and DLAA, not Frame Generation
+or [Ray Reconstruction](#ray-reconstruction), which has its own preset.
 The NVIDIA driver or app may override the requested model. The bundled Streamline
 DLSS-G API does not expose a frame-generation model preset.
 
@@ -205,17 +206,21 @@ SDK test does not exercise swapchain presentation.
 
 ## Ray Reconstruction
 
-F8 > Lighting > **DLSS Ray Reconstruction** (`ray_reconstruction`, off by default) replaces Super Resolution for the
-main view while DLSS is the upscaler and RT sun shadows are on. The model removes the noise of the shadow rays while it
+F8 > Video > **DLSS Ray Reconstruction** (`appearance.ray_reconstruction`, off by default) replaces Super Resolution for
+the main view while DLSS is the upscaler and RT sun shadows are on. The model removes the noise of the shadow rays while it
 upscales, so the shadow rays run without the mask filters:
 
-- `ray_shadow.wgsl` traces `ray_reconstruction_rays` (default 2) independent random directions over the sun disc per
+- `ray_shadow.wgsl` traces `rays` (default 2) independent random directions over the sun disc per
   render pixel and frame, and stops each at its first hit. No scout pass, spatial filter or history runs.
 - The surface prepass writes a second target with the texture colour and a roughness per material class
   (`surface_material.wgsl`). No scene material carries a roughness: scenery takes 0.85, vehicle materials 0.2 and
   windows 0.1.
 - `reconstruction_guides.wgsl` turns the prepass into the guides of the model: world normals with roughness, diffuse
   albedo, and specular albedo from a split-sum fit. Sky takes the values the SDK documents for pixels without a surface.
+
+**Ray Reconstruction preset** selects the model: Auto (NVIDIA's default), D, E or F, the ones this SDK has. All three are
+transformer models, and the SDK header calls F the latest and the default. The DLSS upscaling model above it does not
+apply while Ray Reconstruction draws the frame. A new preset starts without history.
 
 Captures, mirrors and frames without RT shadows keep the filtered mask. An evaluation error disables Ray Reconstruction
 for the session and the frame goes through Super Resolution. The first frame after switching compiles the prepass again.

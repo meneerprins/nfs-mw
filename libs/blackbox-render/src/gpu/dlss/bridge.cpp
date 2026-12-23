@@ -278,6 +278,13 @@ static sl::DLSSDOptions reconstruction_options(const Frame* frame, uint32_t widt
     result.outputHeight = height;
     result.colorBuffersHDR = sl::Boolean::eTrue;
     result.normalRoughnessMode = sl::DLSSDNormalRoughnessMode::ePacked;
+    const auto model = frame->model;
+    const auto selected = model >= 4 && model <= 6 ? static_cast<sl::DLSSDPreset>(model) : sl::DLSSDPreset::eDefault;
+    result.dlaaPreset = selected;
+    result.qualityPreset = selected;
+    result.balancedPreset = selected;
+    result.performancePreset = selected;
+    result.ultraPerformancePreset = selected;
     std::memcpy(&result.worldToCameraView, frame->world_to_camera, sizeof(frame->world_to_camera));
     std::memcpy(&result.cameraViewToWorld, frame->camera_to_world, sizeof(frame->camera_to_world));
     return result;

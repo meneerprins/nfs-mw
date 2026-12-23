@@ -83,7 +83,7 @@ impl Renderer {
     /// Whether the frame being drawn goes through DLSS Ray Reconstruction, which denoises the traced shadows while
     /// it upscales. The shadow rays then keep their noise and the surface prepass writes the guides.
     pub(super) fn reconstructing(&self, frame: &FrameParams) -> bool {
-        self.experiments.ray_reconstruction
+        self.graphics.ray_reconstruction.enabled
             && self.upscale.upscaler == Upscaler::Dlss
             && self.jittered()
             && self.reconstruction_supported()

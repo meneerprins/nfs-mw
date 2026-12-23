@@ -63,7 +63,6 @@ impl RenderExperiments {
             bounce_light_strength: finite(self.bounce_light_strength, 1.0).clamp(0.0, 1.0),
             bounce_light_sun: finite(self.bounce_light_sun, 3.0).clamp(0.0, 8.0),
             bounce_light_floor: finite(self.bounce_light_floor, 0.5).clamp(0.0, 1.0),
-            ray_reconstruction_rays: self.ray_reconstruction_rays.clamp(1, 8),
             ray_shadow_filter: finite(self.ray_shadow_filter, 0.75).clamp(0.0, 2.0),
             ray_shadow_range: finite(self.ray_shadow_range, 100.0).clamp(10.0, 240.0),
             ray_shadow_length: finite(self.ray_shadow_length, 300.0).clamp(40.0, 800.0),

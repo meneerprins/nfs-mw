@@ -19,6 +19,8 @@ pub(in crate::gpu) struct DlssPass {
     guides: Option<Guides>,
     /// The last frame went through Ray Reconstruction; `None` before the first one.
     reconstructed: Option<bool>,
+    /// The Ray Reconstruction model of the last frame.
+    preset: u32,
 }
 
 impl DlssPass {
@@ -38,6 +40,7 @@ impl DlssPass {
             size: (0, 0),
             guides: None,
             reconstructed: None,
+            preset: 0,
         }
     }
 
@@ -62,15 +65,16 @@ impl DlssPass {
         if self.reconstruction_failed.load(Ordering::Acquire) {
             return false;
         }
-        if self.reconstructed == Some(false) {
+        // A new model starts without the history of the previous one.
+        if self.reconstructed == Some(false) || self.preset != ctx.reconstruction_preset {
             self.release();
         }
         let guides = self.guides.get_or_insert_with(|| Guides::new(ctx.device));
         let [normals, diffuse, specular] = guides.encode(ctx, encoder, surfaces, material, frame);
         let views = [io.input, &ctx.scene.depth_view, motion, result, normals, diffuse, specular];
-        self.reconstructed = Some(true);
-        let evaluated =
-            native::evaluate(ctx.device, ctx.queue, encoder, &views, frame, (self.mode, ctx.dlss_model), ctx.prefix);
+        (self.reconstructed, self.preset) = (Some(true), ctx.reconstruction_preset);
+        let mode = (self.mode, self.preset);
+        let evaluated = native::evaluate(ctx.device, ctx.queue, encoder, &views, frame, mode, ctx.prefix);
         if let Err(error) = evaluated {
             log::error!("DLSS Ray Reconstruction disabled: {error}");
             self.reconstruction_failed.store(true, Ordering::Release);
