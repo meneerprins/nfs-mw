@@ -305,6 +305,7 @@ fn the_status_tells_fuel_sight_and_mode_for_the_speech() {
 #[test]
 fn a_helicopter_out_of_play_is_removed_at_once_and_the_next_one_waits() {
     let mut police = chase(5);
+    police.set_ground_sight_age(-0.25);
     let mut heli = Helicopter::spawn(Vec3::new(-900.0, 40.0, 0.0), 0.0, Default::default());
     heli.age = blackbox_pursuit::respawn::NEVER_SEEN_SECS + 1.0;
     police.heli = Some(heli);
@@ -312,6 +313,75 @@ fn a_helicopter_out_of_play_is_removed_at_once_and_the_next_one_waits() {
     police.think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true);
     assert!(!police.helicopter_present(), "removed, not sent on an exit flight");
     assert_eq!(police.heli_wait, 180.0, "heat 5 waits 180 s for the next one");
+}
+
+fn distant_helicopter() -> Police {
+    let mut police = chase(5);
+    police.set_pursuit_options(crate::settings::PursuitOptions { enhanced: true, ..Default::default() });
+    police.queue_helicopter(Spawn { position: Vec3::new(-900.0, 40.0, 0.0), heading: 0.0 });
+    police.try_join(&view(0.0));
+    police.heli.as_mut().unwrap().age = blackbox_pursuit::respawn::NEVER_SEEN_SECS + 1.0;
+    police.set_ground_sight_age(0.0);
+    police
+}
+
+#[test]
+fn enhanced_air_support_can_catch_up_from_beyond_the_recycle_distance() {
+    use crate::scenes::world::{drive::STEP, space};
+    let mut police = distant_helicopter();
+    let mut player = view(60.0);
+    player.forward = space::to_render(Vec3::X.to_array());
+    player.velocity = player.forward * player.speed;
+    for tick in 0..(32 * 60) {
+        let at = Vec3::X * (tick as f32 * STEP * player.speed);
+        player.position = space::to_render(at.to_array());
+        police.set_ground_sight_age(-0.25);
+        police.update_in_world(STEP, true, &player, sensed(true), &|_, _| false);
+        let heli = police.heli.as_ref().expect("ground units keep the helicopter assigned");
+        assert!(!heli.sight.visible());
+        if heli.body.position.distance(at) < 150.0 {
+            assert!(heli.fuel < 80.0, "the retained helicopter keeps using its own fuel");
+            return;
+        }
+    }
+    panic!("air support never closed the gap");
+}
+
+#[test]
+fn the_distance_rule_resumes_on_loss_of_ground_contact_or_disabling_limits() {
+    use crate::scenes::world::drive::STEP;
+    for disable in [false, true] {
+        let mut police = distant_helicopter();
+        police.update(STEP, true, &view(0.0), sensed(true));
+        assert!(police.helicopter_present(), "zero age is current contact");
+        if disable {
+            police.set_pursuit_options(Default::default());
+        }
+        if !disable {
+            police.set_ground_sight_age(STEP);
+        }
+        assert!(police.is_perp_in_sight(), "the shared grace is still active");
+        police.update(STEP, true, &view(0.0), sensed(false));
+        assert!(!police.helicopter_present());
+        assert_eq!(police.heli_wait, 180.0);
+    }
+}
+
+#[test]
+fn ground_reports_cannot_hold_an_exiting_or_destroyed_helicopter() {
+    use crate::scenes::world::drive::STEP;
+    let mut empty = distant_helicopter();
+    empty.heli.as_mut().unwrap().fuel = 0.0;
+    empty.update(STEP, true, &view(0.0), sensed(true));
+    assert!(!empty.helicopter_present());
+    let mut ended = distant_helicopter();
+    ended.end(blackbox_pursuit::EndReason::Evaded);
+    ended.update(STEP, false, &view(0.0), sensed(true));
+    assert!(!ended.helicopter_present());
+    let mut destroyed = distant_helicopter();
+    destroyed.helicopter_destroyed();
+    assert!(!destroyed.helicopter_present());
+    assert_eq!(destroyed.heli_wait, 180.0);
 }
 
 #[test]
@@ -336,4 +406,48 @@ fn a_far_helicopter_in_the_cameras_view_stays() {
     police.think_helicopter(crate::scenes::world::drive::STEP, true, &view(10.0), sensed(true), &|_, _| true);
     let heli = police.helicopter_status().expect("still flying");
     assert_ne!(heli.mode, HeliMode::Leaving, "and not turned round to leave by distance");
+}
+
+#[test]
+fn a_ground_sighting_guides_the_helicopter_over_a_rise_with_either_fleet_limit() {
+    use crate::scenes::world::{drive::STEP, space};
+    use crate::settings::PursuitOptions;
+    use blackbox_roads::{HeliSheet, HeliTriangle};
+    use glam::Vec2;
+
+    let approach = |enhanced, expected_scale| {
+        let mut police = Police::default();
+        police.set_pursuit_options(PursuitOptions {
+            enhanced,
+            wave_percent: 300,
+            max_active_cops: 32,
+            ..Default::default()
+        });
+        police.begin(5);
+        assert_eq!(police.wave_scale(), expected_scale);
+        // The flight corridor rises across the spawn. The car is already
+        // beyond it and travelling at 270 km/h with ground units in contact.
+        police.set_heli_sheet(HeliSheet::new(vec![HeliTriangle {
+            plane: [Vec2::new(-40.0, 260.0), Vec2::new(40.0, 260.0), Vec2::new(0.0, 220.0)],
+            height: [21.0, 21.0, 45.0],
+        }]));
+        police.queue_helicopter(Spawn { position: Vec3::new(-250.0, 20.0, 0.0), heading: std::f32::consts::PI });
+        let mut player = view(75.0);
+        player.forward = space::to_render(Vec3::X.to_array());
+        player.velocity = player.forward * player.speed;
+        let mut gaps = Vec::new();
+        for tick in 0..900 {
+            let at = Vec3::X * (tick as f32 * STEP * player.speed);
+            player.position = space::to_render(at.to_array());
+            police.set_ground_sight_age(-0.25);
+            police.update_in_world(STEP, true, &player, sensed(true), &|_, _| false);
+            let heli = police.heli.as_ref().expect("the helicopter should still be approaching");
+            assert_eq!(heli.mode, Mode::Follow);
+            gaps.push(heli.body.position.distance(at));
+        }
+        assert!(gaps[899] < gaps[599], "the helicopter must be gaining after ten seconds");
+        assert!(gaps[899] < 250.0, "gap after fifteen seconds: {}", gaps[899]);
+        gaps
+    };
+    assert_eq!(approach(false, 1.0), approach(true, 3.0));
 }

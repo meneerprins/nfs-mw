@@ -197,6 +197,10 @@ impl Police {
         self.heat_model.forced = forced;
     }
 
+    pub(super) fn enhanced_police_limits(&self) -> bool {
+        self.heat_model.pursuit_options.enhanced
+    }
+
     /// How much the F8 enhancement grows the heat table's cop counts: 1 for the reference counts.
     pub fn wave_scale(&self) -> f32 {
         self.heat_model.pursuit_options.wave_scale()

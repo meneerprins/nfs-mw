@@ -152,3 +152,29 @@ A recording of the original game (one pursuit from heat 1 to 5: the helicopter's
 the request at heat 4, the placement distance and lift, the fuel times, the respawn wait, the unnormalised fly-out
 direction and the out-of-play removal of a hovering helicopter
 ([ai-helicopter-presence.md](../specs/ai-helicopter-presence.md) section 4). The recording is not part of the repository.
+
+## Highway approaches and terrain clearance
+
+The stock PC straight-line pursuit, height-sheet and driving routines were
+exercised in isolation with synthetic player and helicopter states. See
+[flight control and follow](../specs/ai-helicopter.md) sections 4 and 6.
+The lead retains the car's pitch. The helicopter chooses height from spatial
+distance and projects target velocity onto the horizontal approach direction.
+
+For a 12 m rise, 20 m/s travel along X and a destination 300 m ahead and
+12 m up, the flight controller keeps the 9 m working offset. It redirects
+the body to (12, 16, 0) m/s and requests approximately (76.03, 188.48, 0)
+m/s before the flight model applies its speed limit. A surface normal with
+horizontal component 0.6 along Z adds 1.296 m/s of lateral body velocity.
+A slope along the flight path contributes none. The probes supplied floor
+samples and disabled camera interference. Capture data and tooling stay private.
+
+The adapter keeps its existing normalization of the corrected body velocity.
+On 179 route segments driven at three fixed speeds with continuous pursuit
+contact, applying the raw vector every physics tick caused more early distance
+removals than preserving speed. This is a deliberate difference from the
+isolated PC write. The stock distance threshold and flight speed limit are unchanged.
+The user requested continued air support during ground contact under Enhanced
+police limits. That exception is specific to the remake and uses the existing
+ground observation timer. The departure log includes age, remaining fuel, mode, distance,
+speed and the most recent ground observation for diagnosing individual cases.
