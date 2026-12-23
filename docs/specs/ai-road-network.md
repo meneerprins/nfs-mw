@@ -365,9 +365,12 @@ Barriers are enabled from scenery-group switches; none is enabled in the file.
 
 - **Legal road:** the nav is on a segment where traffic is allowed (for a junction connector, the plain
   segment attached at the node it heads to).
-- **Can traffic spawn:** valid, not a decision segment, traffic allowed, not (one-way and heading against),
-  at least one traffic lane in the direction; then a random traffic lane is picked and the cursor is moved to
-  it ([ai-traffic.md](ai-traffic.md) for the call site).
+- **Can traffic spawn [verified PC]:** require a valid plain segment that allows traffic and a legal direction.
+  In the travel frame of the arrival profile, count traffic zones in the **first** `zones − middle` entries.
+  Reject zero before drawing. Resolve a random ordinal below that count from the centre on the travel side
+  with the usual fallback. The count and lookup can cover different zones on asymmetric roads. This count
+  also gates random junction candidates and rightmost entrances (§4.3). Plain continuation still follows
+  the actual lanes, including where fresh spawns are rejected.
 - **Road speech id:** the `RNrd` speech id of the current segment's road (0 when none), used for the cop
   dispatch street names.
 - **Path distance remaining:** the sum, over the path segments from the current one to the goal segment, of

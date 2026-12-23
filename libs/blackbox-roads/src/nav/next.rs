@@ -128,7 +128,7 @@ impl RoadNav {
             }
             let node_ind = leaving_from(net.segment(connector), node);
             let end = travel_profile(net, connector, node_ind, true);
-            let lanes = forward_traffic_lanes(&end).len();
+            let lanes = end.traffic_count(true);
             if lanes == 0 {
                 continue;
             }

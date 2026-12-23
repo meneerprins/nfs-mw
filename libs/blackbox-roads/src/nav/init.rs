@@ -142,13 +142,18 @@ impl RoadNav {
         self.place(net, segment, node_ind, lane, t);
     }
 
-    /// The eligible lanes in this direction, before the random traffic lane draw.
+    /// One lane per possible draw. Excess ordinals repeat the outer lane on asymmetric roads.
     pub fn spawn_lanes(net: &RoadNetwork, segment: u16, node_ind: crate::NodeInd) -> Vec<usize> {
         let seg = net.segment(segment);
         if seg.is_decision() || seg.has(flags::NO_TRAFFIC) || (seg.is_one_way() && node_ind == 0) {
             return Vec::new();
         }
-        forward_traffic_lanes(&travel_profile(net, segment, node_ind, true))
+        let end = travel_profile(net, segment, node_ind, true);
+        let count = end.traffic_count(true);
+        let mut lanes = forward_traffic_lanes(&end);
+        let fallback = lanes.last().copied().unwrap_or(usize::from(end.middle));
+        lanes.resize(count, fallback);
+        lanes
     }
 
     /// Whether a traffic car may be spawned where the cursor is: the segment is a plain road where traffic

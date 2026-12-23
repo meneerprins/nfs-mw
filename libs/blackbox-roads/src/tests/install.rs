@@ -15,6 +15,17 @@ pub(super) fn network() -> Option<RoadNetwork> {
 
 #[test]
 #[ignore = "needs a game install; set NFSMW_GAME_DIR"]
+fn real_install_construction_bend_traffic_admission() {
+    let net = network().expect("set NFSMW_GAME_DIR");
+    assert_eq!(crate::RoadNav::spawn_lanes(&net, 1836, 1), [3, 4]);
+    for segment in [6276, 6275] {
+        assert!(crate::RoadNav::spawn_lanes(&net, segment, 1).is_empty());
+        assert_eq!(crate::forward_traffic_lanes(&travel_profile(&net, segment, 1, true)), [3]);
+    }
+}
+
+#[test]
+#[ignore = "needs a game install; set NFSMW_GAME_DIR"]
 fn real_install_road_network_counts() {
     let Some(net) = network() else { return };
     assert_eq!(net.nodes.len(), 4385);

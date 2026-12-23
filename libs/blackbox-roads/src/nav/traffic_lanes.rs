@@ -54,7 +54,7 @@ pub fn rightmost_entrance(net: &RoadNetwork, node: u16, onto: u16) -> Option<u16
     }
     let road = net.segment(onto);
     let leaving = usize::from(road.nodes[0] == node);
-    if forward_traffic_lanes(&travel_profile(net, onto, leaving, false)).is_empty() {
+    if travel_profile(net, onto, leaving, false).traffic_count(true) == 0 {
         return None;
     }
     let flat = |v: glam::Vec3| Vec2::new(v.x, v.z);
@@ -72,7 +72,7 @@ pub fn rightmost_entrance(net: &RoadNetwork, node: u16, onto: u16) -> Option<u16
         let far_is_start = net.segment(from).nodes[0] == far;
         let mirrored = road.has(if far_is_start { flags::START_INVERTED } else { flags::END_INVERTED });
         let raw = &net.profiles[usize::from(net.node(far).profile)];
-        if raw.lanes_of(zone::TRAFFIC, far_is_start != mirrored).is_empty() {
+        if raw.traffic_count(far_is_start != mirrored) == 0 {
             continue;
         }
         let to_far = flat(net.node(far).position - origin);
