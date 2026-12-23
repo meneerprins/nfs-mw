@@ -16,6 +16,13 @@ the installed paint family. These are tuning choices, not measured calibration o
 the original GLOSS byte. Keep authored GLOSS unchanged in the data model.
 The renderer receives generic surface parameters with an explicit opt-in.
 
+At night, hardware reflection hits on ordinary vehicle surfaces use the car
+lighting rig. A bright painted panel or printed accessory cannot acquire a
+lamp's intensity just because its texture is light. Apply the night exposure
+and bright-source controls to the environment independently of the passive
+vehicle contribution, including where a ray fades into the probe. Preserve
+emissive lights, the daytime response and the road reflection pass.
+
 Use a GGX normal distribution, Smith masking and Schlick Fresnel for the paint
 sun highlight. Its width and peak change together; widening the distribution
 must not arbitrarily increase integrated energy. Existing authored material

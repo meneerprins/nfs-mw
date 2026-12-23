@@ -66,14 +66,14 @@ fn rt_glossy_hit(m:RtHitMaterial,tex:vec3<f32>,colour:vec4<f32>,n:vec3<f32>,v:ve
     let ambient=select(vec3(0.35),globals.surface_ambient.rgb*globals.fog_color.w,globals.surface_ambient.w>0.5);
     let sun_colour=select(vec3(0.65),globals.surface_diffuse.rgb,globals.surface_ambient.w>0.5);
     let sun=max(dot(n,-globals.light_dir.xyz),0.0)*capture_sun_visibility(position,n);
-    let base=rt_hit_lit(tex*diffuse.rgb*(ambient+sun_colour*sun)*occlusion,tex*diffuse.rgb*occlusion,position,n);
+    let base=rt_body_lit(tex*diffuse.rgb*(ambient+sun_colour*sun)*occlusion,tex*diffuse.rgb*occlusion,position,n,sun);
     if kind==10u { return base; }
     if kind==6u { return base*0.25+reflected; }
     if enhanced { return base*(1.0-max(fresnel.r,max(fresnel.g,fresnel.b)))+reflected; }
     let gain=max(m.params.y+m.params.z*pow(facing,m.params.w),0.0)*0.5*diffuse.a;
     return base+env*gain*occlusion;
 }
-struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool };
+struct RtHit { radiance: vec3<f32>, position: vec3<f32>, distance: f32, found: bool, passive_body: bool };
 fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,range:f32)->RtHit {
     let origin=world+normal*bias;
     var query:ray_query;
@@ -100,12 +100,12 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         rayQueryConfirmIntersection(&query);
     }
     let hit=rayQueryGetCommittedIntersection(&query);
-    if hit.kind==0u { return RtHit(vec3(0.0),world,0.0,false); }
+    if hit.kind==0u { return RtHit(vec3(0.0),world,0.0,false,false); }
     let position=origin+ray*hit.t;
     // An exact current-frame raster hit already contains its complete material and lighting.
     // Resolve it before texture/normal/shadow work that would be overwritten by screen reuse.
     let screen=rt_screen_radiance(position);
-    if screen.w>=1.0 { return RtHit(screen.rgb,position,hit.t,true); }
+    if screen.w>=1.0 { return RtHit(screen.rgb,position,hit.t,true,false); }
     let triangle=rt_triangles[rt_triangle_index(hit.instance_custom_data,hit.instance_index,hit.geometry_index,hit.primitive_index)];
     let bary=vec3(1.0-hit.barycentrics.x-hit.barycentrics.y,hit.barycentrics);
     let a=rt_vertices[triangle.x]; let b=rt_vertices[triangle.y]; let c=rt_vertices[triangle.z];
@@ -146,6 +146,11 @@ fn trace_environment(world:vec3<f32>,normal:vec3<f32>,ray:vec3<f32>,bias:f32,ran
         let transmission=1.0-saturate((distance-globals.fog_range.x)/max(globals.fog_range.y-globals.fog_range.x,0.001));
         radiance+=tex.rgb*tex.a*power*transmission;
     }
-    if kind>=4u { radiance=rt_glossy_hit(rt_materials[kind-4u],tex.rgb,colour,n,-ray,position)*rt_glossy_hit_scale(); }
-    return RtHit(mix(radiance,screen.rgb,screen.w),position,hit.t,true);
+    var passive=false;
+    if kind>=4u {
+        let body=rt_materials[kind-4u];
+        radiance=rt_glossy_hit(body,tex.rgb,colour,n,-ray,position);
+        passive=body.surface.w<11.5;
+    }
+    return RtHit(mix(radiance,screen.rgb,screen.w),position,hit.t,true,passive);
 }

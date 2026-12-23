@@ -238,7 +238,7 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     var probe_ray = reflected;
     if finish_on && material.lighting.x < 0.5 { probe_ray = probe_direction(in.world, reflected, probe_width); }
     set_env_scale(surface.w, finish_on);
-    let sharp_env = env_lights(env_scale * sharp_environment(in.world, n, reflected, textureSampleLevel(env_map, env_sampler, probe_ray, 0.0).rgb));
+    let sharp_env = sharp_environment(in.world, n, reflected, textureSampleLevel(env_map, env_sampler, probe_ray, 0.0).rgb);
     var env = sharp_env;
     var sun_specular = glint * spec;
     var coat_scale = 1.0;
