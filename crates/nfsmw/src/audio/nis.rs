@@ -124,6 +124,12 @@ impl Drop for NisAudio {
 thread_local! {
     /// A NIS scene was skipped since the audio plugin last looked ([`note_skip`]).
     static SKIPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DDAY_SPEECH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The opening chase schedules this line separately from its cinematic stream.
+pub fn note_dday_speech() {
+    DDAY_SPEECH.set(true);
 }
 
 /// The player skipped the NIS scene: a skip clears the speech queue (`nis-player-2.md` section 13). Call it on the
@@ -317,11 +323,22 @@ impl Audio {
 
     /// A skipped NIS scene clears the speech queue and stops the line that sounds (`nis-player-2.md` sections 12 and
     /// 13): its phone call or speech line does not outlive the scene. Runs before the frame's new voices are served.
-    pub(super) fn follow_nis_skip(&mut self) {
-        if !take_skip() {
-            return;
+    pub(super) fn follow_nis_speech(&mut self) {
+        let dday = DDAY_SPEECH.replace(false);
+        if take_skip() {
+            self.silence_speech("nis skipped");
+        } else if dday && self.speech.audible() {
+            match self.speech() {
+                Ok(speech) => {
+                    if let Some(event) = speech.dispatcher().find("D_Day") {
+                        speech.request(event.id, 0);
+                    } else {
+                        log::warn!("opening chase: no D_Day speech event");
+                    }
+                }
+                Err(error) => log::warn!("opening chase speech unavailable: {error}"),
+            }
         }
-        self.silence_speech("nis skipped");
     }
 
     /// Whether the NIS audio still plays.
@@ -366,6 +383,43 @@ mod tests {
                 assert!(pcm.duration_secs() > 0.0);
             }
         }
+    }
+
+    #[test]
+    #[ignore = "needs installed NIS audio index, sentence table and stream"]
+    fn installed_blacklist_and_end_scenes_select_their_own_audio() {
+        use nfsmw_data::sound::{NIS_SCENES, nis_countdown_take};
+        let dir = GameDir::open(std::env::var_os("NFSMW_GAME_DIR").unwrap()).unwrap();
+        let tables = tables(&dir).unwrap();
+        let file = FileSource::open(dir.resolve(STREAM).unwrap()).unwrap();
+        let mut unique = std::collections::BTreeSet::new();
+        for (row, &scene) in NIS_SCENES.iter().enumerate().skip(18) {
+            let full = nis_take(&tables.index, &tables.sentences, scene);
+            let countdown = nis_countdown_take(&tables.index, &tables.sentences, scene);
+            if scene == "IntroNisBL01" {
+                assert!(full.is_none() && countdown.is_none());
+                continue;
+            }
+            let full = full.unwrap_or_else(|| panic!("missing {scene}"));
+            let expected = match row {
+                19..=23 => (0, (row - 19) * 2),
+                24 => (0, 8),
+                25..=26 => (0, 12),
+                27..=35 => (0, (row - 19) * 2),
+                36..=63 => (1, (row - 36) % 14),
+                _ => (1, 14 + row - 64),
+            };
+            assert_eq!((full.bank, full.take), expected, "{scene}");
+            assert_eq!(countdown.map(|t| (t.bank, t.take)), (row < 36).then_some((0, full.take + 1)), "{scene}");
+            for take in [Some(full), countdown].into_iter().flatten() {
+                if !unique.insert((take.bank, take.take)) {
+                    continue;
+                }
+                let pcm = tables.index.banks()[take.bank].decode(&file, take.take).unwrap();
+                assert!(pcm.samples.iter().any(|sample| sample.abs_diff(0) > 100), "silent {scene}");
+            }
+        }
+        assert_eq!(unique.len(), 48);
     }
 
     #[test]
