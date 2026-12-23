@@ -40,6 +40,19 @@ fn the_track_sample_runs_over_the_track_length_and_stops_at_its_end() {
 }
 
 #[test]
+fn the_dutch_curve_turns_the_view_and_keeps_the_look_direction() {
+    let mut track = line_track();
+    for sign in [-1.0, 1.0] {
+        track.keys[0].dutch = [sign / 8.0; 2];
+        let sample = track_sample(&track, 0.0).unwrap();
+        let lens = crate::scenes::world::scene_space::lens_of(&anchor(Vec3::ZERO), &sample, 16.0 / 9.0).unwrap();
+        assert!(lens.forward.abs_diff_eq(Vec3::Y, 1e-5));
+        let vertical = lens.view.transform_vector3(Vec3::Z);
+        assert!(vertical.abs_diff_eq(Vec3::new(sign, 1.0, 0.0).normalize(), 1e-4), "{vertical:?}");
+    }
+}
+
+#[test]
 fn the_orbit_keeps_its_distance_and_its_height_and_looks_at_the_anchor() {
     let origin = Vec3::new(10.0, 20.0, 5.0);
     for fraction in [0.0, 0.5, 1.0] {

@@ -77,12 +77,11 @@ fn a_named_effect_asks_the_world_to_play_it_at_its_point() {
 fn the_events_the_player_only_logs_ask_the_world_for_nothing() {
     let mut screen = NisScreen::default();
     assert_eq!(dispatch(NisEvent::Rain(-1.0), &mut screen), Some(Request::Rain(-1.0)));
+    assert_eq!(dispatch(NisEvent::DDaySpeech, &mut screen), Some(Request::DDaySpeech));
     let logged = [
         NisEvent::HideCharacter { name: "Cop".into(), show: false },
         NisEvent::Freeze(true),
         NisEvent::CopLights(true),
-        NisEvent::PhotoFinish,
-        NisEvent::DDaySpeech,
         NisEvent::Inert("ENISFakeFar"),
         NisEvent::Other(7),
     ];
@@ -131,4 +130,21 @@ fn the_motion_blur_event_holds_the_blur_off_and_stop_effects_asks_the_world() {
     dispatch(NisEvent::MotionBlur(true), &mut screen);
     assert!(!screen.motion_blur_off());
     assert_eq!(dispatch(NisEvent::StopEffects, &mut screen), Some(Request::StopEffects));
+}
+
+#[test]
+fn photo_pulses_only_in_duels_and_restarts_on_each_exposure() {
+    let mut screen = NisScreen::default();
+    assert_eq!(dispatch(NisEvent::PhotoFinish, &mut screen), Some(Request::PhotoPulse));
+    for count in [0, 1, 3, 4] {
+        screen.camera_photo(count);
+        assert!(screen.photo_age().is_none());
+    }
+    screen.camera_photo(2);
+    screen.advance(0.25);
+    assert_eq!(screen.photo_age(), Some(0.25));
+    screen.camera_photo(2);
+    assert_eq!(screen.photo_age(), Some(0.0));
+    screen.end();
+    assert!(screen.photo_age().is_none());
 }

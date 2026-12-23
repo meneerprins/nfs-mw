@@ -178,6 +178,7 @@ pub struct Drive {
     grid_motion: Option<grid_motion::GridMotion>,
     /// The head lights a NIS scene sets (`ENISLights`), `None` for the player's own switch.
     nis_headlights: Option<bool>,
+    nis_braking: bool,
     /// Network prediction plus its smoothed correction; `None` draws the physics pose (`predict.rs`).
     net_pose: Option<CarPose>,
     telemetry: Telemetry,

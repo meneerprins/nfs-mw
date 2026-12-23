@@ -122,9 +122,9 @@ engine side of those two calls is not read.
   movie. The standard race intros leave the cars on their final physical slots. The five
   finale races use three such scenes, with both slots observed at the start. In particular,
   the two occupied channels in a four-car scene can be in its rear row. **[PC observed]**
-- Dedicated Blacklist introduction scenes (the `IntroNisBL` family) still use the
-  planned grid. Other rolling starts and the NIS shell retain their separate placement
-  rules. **[unconfirmed]** The fallback for a missing channel is the planned slot.
+- [Dedicated Blacklist starts](nis-handoffs.md) use the two channel ends
+  except for the opposed western duel. Keep the planned slot for a missing
+  channel. Rolling starts and the NIS shell retain their separate rules.
 
 **The planned grid** (before any intro handoff). **[PC code]** A direction navigator starts at the race
 marker facing backwards, retaining the lateral offset of the marker on its road. For each opponent with

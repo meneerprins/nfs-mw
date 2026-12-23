@@ -7,7 +7,37 @@ impl NisPlayer {
     pub fn car_motion(&self, target: Target) -> Option<(super::super::car_events::CarMotion, f32)> {
         let playing = self.play.as_ref()?;
         let slot = playing.links.as_ref()?.iter().find(|(_, linked)| *linked == target)?.0;
-        Some((playing.motion[slot], playing.run.elapsed()))
+        let mut motion = playing.motion[slot];
+        // The prologue's daylight encounters light the player's BMW alone. Police and
+        // traffic keep their own controls. An explicit channel switch always wins.
+        if slot < super::super::cars::CAR_SLOTS / 2 {
+            let daylight = ["IntroNis05", "IntroNis10", "EndingNis03"]
+                .iter()
+                .any(|scene| playing.name.eq_ignore_ascii_case(scene));
+            if daylight || self.player_stays || playing.name.eq_ignore_ascii_case("IntroNisDD") {
+                motion.lights.get_or_insert((false, !daylight || target == Target::Player));
+            }
+        }
+        Some((motion, playing.run.elapsed()))
+    }
+
+    /// The primary channel also supplies a cue when a custom starting slot has no curve.
+    pub fn player_rev(&self) -> Option<nfsmw_data::sound::NisRev> {
+        self.actor_rev(Target::Player).or_else(|| {
+            let playing = self.play.as_ref().filter(|_| self.player_stays)?;
+            playing.revs.as_ref()?.sample(0, playing.run.elapsed())
+        })
+    }
+
+    pub(in crate::scenes::world::nis) fn actor_for(&self, system: u32) -> Option<Target> {
+        let slot = super::super::car_events::slot_of(system)?;
+        self.play.as_ref()?.links.as_ref()?.iter().find(|(i, _)| *i == slot).map(|p| p.1)
+    }
+
+    pub fn actor_rev(&self, target: Target) -> Option<nfsmw_data::sound::NisRev> {
+        let playing = self.play.as_ref()?;
+        let slot = playing.links.as_ref()?.iter().find(|(_, linked)| *linked == target)?.0;
+        playing.revs.as_ref()?.sample(slot, playing.run.elapsed())
     }
 
     /// Whether a scene plays and its car channels still wait for their real cars (see [`NisPlayer::set_links`]).

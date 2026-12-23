@@ -1,4 +1,4 @@
-//! The opening's scene-owned traffic keeps its physical body when the animation releases it.
+//! Scene-owned prologue traffic keeps its physical body when the animation releases it.
 use glam::{Mat3, Quat, Vec3};
 
 use super::cars::{CarSpot, Target};

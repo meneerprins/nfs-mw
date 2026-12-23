@@ -173,6 +173,28 @@ mod tests {
     }
 
     #[test]
+    fn repeated_sky_refreshes_respect_the_shot_then_resume_the_cycle() {
+        let mut day = DayClock::new(Default::default());
+        let hour = day.cycle_hour(true, false, None);
+        assert!(hour.is_some());
+        assert_eq!(day.cycle_hour(true, true, None), hour);
+        assert_eq!(day.cycle_hour(true, true, Some(1.0)), None);
+        assert!(day.sun_phase() > 0.9);
+        day.apply_scene_lighting(CUE, true);
+        for _ in 0..3 {
+            assert_eq!(day.cycle_hour(true, true, Some(1.0)), None);
+            day.advance(0.1);
+            assert_eq!((day.sun_phase(), day.azimuth), (CUE.phase, CUE.azimuth));
+        }
+        day.end_scene_lighting();
+        assert!(day.cycle_hour(true, false, None).is_some());
+        assert_eq!(day.environment().sun_mode, SunMode::CustomClock);
+        day.configure(Environment { hour: 5.0, ..day.environment() });
+        day.apply_scene_lighting(CUE, true);
+        assert_eq!(day.cycle_hour(true, true, Some(1.0)), Some(5.0));
+    }
+
+    #[test]
     fn story_orbit_survives_weather_edits_but_yields_to_manual_time() {
         let mut day = DayClock::new(Default::default());
         day.set_story_phase(1.0);

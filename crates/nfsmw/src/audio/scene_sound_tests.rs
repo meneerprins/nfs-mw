@@ -176,7 +176,7 @@ fn a_nis_skip_is_taken_once() {
     super::super::nis::note_skip();
     super::super::nis::note_skip();
     let (mut audio, _trace, _dir) = rig("skip-once");
-    audio.follow_nis_skip();
+    audio.follow_nis_speech();
     assert!(!super::super::nis::skip_pending(), "the skip was taken");
 }
 

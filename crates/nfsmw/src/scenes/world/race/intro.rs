@@ -299,12 +299,11 @@ impl WorldScene {
         let rolling = session.origin.race.params.rolling_start;
         if !rolling {
             let story = &session.origin.race.story;
-            let scene = story
-                .quick_race_nis
-                .as_deref()
-                .or(story.intro_nis.as_deref())
-                .filter(|s| !s.is_empty())
-                .unwrap_or("GenericStart");
+            let intro = intro_plan(story, session.options.career).into_iter().find_map(|step| match step {
+                IntroStep::Nis { scene, .. } if !scene.is_empty() => Some(scene),
+                _ => None,
+            });
+            let scene = intro.as_deref().unwrap_or("GenericStart");
             self.nis.begin_countdown_audio(scene);
         }
         let opening_roll = session.plan.first().and_then(|player| player.rolling_speed);

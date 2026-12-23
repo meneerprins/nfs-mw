@@ -9,11 +9,11 @@ impl Drive {
     /// The car's lamps, with the car frame and what lights them. Copied, so the caller can hold the effect layer.
     pub fn lamp_source(&self) -> (CarLights, CarLightFlares, Mat4, LampState) {
         let dark = self.lights_dark();
-        let reverse = self.sim.as_ref().is_some_and(|s| s.telemetry().gear < 0) && !dark;
+        let reverse = self.nis_pose.is_none() && self.sim.as_ref().is_some_and(|s| s.telemetry().gear < 0) && !dark;
         let state = LampState {
             broken: self.sim.as_ref().map_or(0, |s| s.lamp_damage()),
             emergency: 0,
-            brake: self.brake_lamp,
+            brake: self.visible_brake(),
             nos_glow: self.nos_glow(),
             reverse,
             steer: self.steer_lamp,

@@ -89,7 +89,7 @@ fn play_one_shots(mut audio: NonSendMut<Audio>, mut player: Local<OneShotPlayer>
 fn play_cell_calls(mut audio: NonSendMut<Audio>) {
     let _trace = blackbox_trace::scope("Audio: cell call voices");
     // A NIS skip clears the speech queue before the frame's new voices are queued.
-    audio.follow_nis_skip();
+    audio.follow_nis_speech();
     cell_call::service(&mut audio);
 }
 

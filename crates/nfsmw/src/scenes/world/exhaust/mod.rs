@@ -483,3 +483,10 @@ impl ExhaustFlames {
 mod mod_car_tests;
 #[cfg(test)]
 mod tests;
+
+impl CarState {
+    /// Animated cars do not shift gears or use their parked engine's throttle.
+    pub(in crate::scenes::world) fn animated(pose: super::drive::CarPose, velocity: glam::Vec3, nitrous: bool) -> Self {
+        Self { to_world: pose.transform(), velocity, gear: 0, throttle: 0.0, exhaust_load: 0.0, nitrous }
+    }
+}

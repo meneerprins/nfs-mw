@@ -216,3 +216,32 @@ impl TrafficWorld {
             .map(|(index, _)| index)
     }
 }
+
+impl TrafficWorld {
+    pub(in crate::scenes::world) fn scene_engine(
+        &mut self,
+        index: usize,
+        velocity: Vec3,
+        nitrous: bool,
+        curve: Option<nfsmw_data::sound::NisRev>,
+        neutral: Option<(f32, f32)>,
+    ) {
+        if let Some(car) = self.cars.get_mut(index) {
+            car.scene_engine(velocity, nitrous, curve, neutral);
+        }
+    }
+
+    pub(in crate::scenes::world) fn scene_voices(&mut self, dt: f32, listener: CarPose, velocity: Vec3) {
+        use crate::audio::traffic::{TrafficFrame, TrafficSound};
+        let racers =
+            self.cars.iter().filter(|car| car.scene_flames().is_some()).filter_map(AiCar::racer_emitter).collect();
+        self.sounds.push(TrafficSound::Frame(TrafficFrame {
+            dt,
+            listener_position: listener.position,
+            listener_forward: listener.rotation * Vec3::X,
+            listener_velocity: velocity,
+            emitters: Vec::new(),
+            racers,
+        }));
+    }
+}

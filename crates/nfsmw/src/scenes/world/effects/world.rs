@@ -170,7 +170,7 @@ impl WorldScene {
             self.garage.backfire_preview.take(),
             self.garage_open && !self.garage.shop,
         );
-        let rendered_pose = drive.pose().transform();
+        let rendered_pose = drive.render_pose().transform();
         drive.flames.set_render_pose(rendered_pose);
         self.explosions.load(renderer, &self.dir, self.physics.database());
         self.heli_wash.load(renderer, &self.dir, self.physics.database());

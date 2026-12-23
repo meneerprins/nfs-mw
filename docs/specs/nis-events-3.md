@@ -67,7 +67,7 @@ position update). **[pc + decomp]**
 | `ENISRoadNoise` (off) | Sets the global the car road-noise sound reads. Reset at the release. **[pc]** |
 | `ENISStopEffects` | Kills every particle emitter group that is not marked persistent, then restarts the world's scenery effects. **[pc]** |
 | `ENISOverlayMessage` (package, message) | When a front-end package is up, sends the message's hash to the package. **[pc]** |
-| `ECameraPhotoFinish` | Only in a race with exactly two racers: a visual-treatment pulse, a sound pause, and the photo-finish sound state. **[pc]** Fired three times in `IntroNis04` **[live, 1 run]**; its look was not compared. |
+| `ECameraPhotoFinish` | Only in a race with exactly two racers: a visual-treatment pulse and the photo-finish sound state. The PC sound-pause entry returns immediately. **[pc]** Fired three times in `IntroNis04` **[live, 1 run]**; its look was not compared. |
 | `EDDaySpeech` | Plays the speech event `D_Day`. **[pc]** |
 | `ENISTimeOfDay`, `ENISFakeFar`, `ENISPlayEffect`, `ENISNukeSmack`, `ENISDetail` | Nothing (section 1). **[pc]** |
 
@@ -145,8 +145,8 @@ Read in the PC camera mover. **[pc]**
 - `ENISMotionBlur` 0 holds the radial blur off until the scene ends; `ENISStopEffects` ends every object effect at once.
 - The scene's police channels take the vehicles of the scene's list, made for the scene once their model has loaded;
   without a list, or when a model fails, the earlier police-car rule holds.
-- Not acted on, and logged: `ENISNitro` and `ENISNeutralRev` (no NIS car flames or revs), `ENISAeroDynamics`,
-  `ENISRoadNoise`, `ECameraPhotoFinish`, `EDDaySpeech`, the camera key bytes 6 to 9, hybrid space and the
+- See [scene handoffs](nis-handoffs.md) for nitrous, neutral revs and two-racer camera pulses.
+- Still open are ENISAeroDynamics, ENISRoadNoise, the camera key bytes 6 to 9, hybrid space and the
   overlay values 2 and 4.
 - `ENISPlayEffect` still plays its named effect, as a stand-in for the crash effects the original's detached cars make
   by colliding **[ours]**; the original does nothing with the event.

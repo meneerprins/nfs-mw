@@ -156,8 +156,10 @@ impl WorldScene {
         };
         let mut spots = self.nis.car_spots();
         self.stage_extra_intro_cars(&mut spots);
-        let opening = self.nis.playing_name().is_some_and(|name| name.eq_ignore_ascii_case("IntroNisDD"));
-        let crash_channels = opening.then(|| spots.clone());
+        let name = self.nis.playing_name().unwrap_or_default();
+        let opening = name.eq_ignore_ascii_case("IntroNisDD");
+        let simulate_traffic = opening || name.eq_ignore_ascii_case("EndingNis03");
+        let crash_channels = simulate_traffic.then(|| spots.clone());
         let mut travels = Vec::with_capacity(spots.len());
         for (target, channel) in &mut spots {
             let target = *target;
@@ -168,12 +170,12 @@ impl WorldScene {
                 .car_motion(target)
                 .map_or((true, false), |(motion, _)| (motion.attached, motion.brake_lock.0 || motion.brake_lock.1));
             let spot = match self.nis.car_memory() {
-                _ if opening && matches!(target, Target::Spawned(_)) => spot,
+                _ if simulate_traffic && matches!(target, Target::Spawned(_)) => spot,
                 Some(memory) => memory.coasts.place(target, spot, attached, braking, dt),
                 None => spot,
             };
             let last = self.nis.car_memory().and_then(|memory| memory.ground(target, spot.position));
-            let ground = self.ground_at(spot.position);
+            let ground = self.ground_at(spot.position).or_else(|| self.grid_ground(target, spot.position));
             if let (Some(height), Some(memory)) = (ground, self.nis.car_memory()) {
                 memory.set_ground(target, spot.position.with_z(height));
             }
@@ -185,6 +187,12 @@ impl WorldScene {
                 })
             {
                 *channel = placed;
+                if opening
+                    && !matches!(target, Target::Spawned(_))
+                    && let Some(memory) = self.nis.car_memory()
+                {
+                    memory.opening_crest(target, &mut channel.position, attached, dt);
+                }
                 travels.push(travel);
                 continue;
             }
@@ -203,17 +211,52 @@ impl WorldScene {
         if let Some(player) = self.players.lead_mut() {
             player.effects.age(dt);
         }
+        let mut listener_velocity = Vec3::ZERO;
         for (slot, ((target, spot), travel)) in spots.into_iter().zip(travels).enumerate() {
-            self.nis_tyre_smoke(slot, target, spot, travel, dt);
-            self.set_nis_car(target, Some(spot), dt, travel);
+            let movement = self.nis.car_memory().and_then(|m| m.velocity(target, spot, dt));
+            let velocity = movement.map_or(Vec3::ZERO, |(v, _)| v);
+            self.set_nis_car(target, Some(spot), dt, travel, spot.rotation.inverse() * velocity);
+            if let Some(movement) = movement {
+                self.nis_tyre_smoke(slot, target, spot, travel, dt, movement);
+            }
+            let motion = self.nis.car_motion(target).map(|(m, _)| m).unwrap_or_default();
+            match target {
+                Target::Player => {
+                    listener_velocity = velocity;
+                    if let Some(player) = self.players.lead_mut()
+                        && dt > 0.0
+                    {
+                        let car =
+                            super::super::exhaust::CarState::animated(player.render_pose(), velocity, motion.nitro);
+                        player.flames.step(dt, &car);
+                    }
+                }
+                Target::Traffic(index) | Target::Spawned(index) => {
+                    if let Some(traffic) = self.traffic.as_mut() {
+                        traffic.scene_engine(
+                            index,
+                            velocity,
+                            motion.nitro,
+                            self.nis.actor_rev(target),
+                            motion.rev_input(),
+                        );
+                    }
+                }
+            }
         }
         // The race simulation is frozen during a scene. Its world emitters still run on scene time.
         if dt > 0.0 {
-            let (_, props) = self.residency.world_parts();
-            self.object_fx.request(props.take_particle_commands());
-            self.object_fx.step(props, dt);
+            self.step_scene_objects(dt);
             self.ambient_fx.step(dt);
             self.finish_flares.step(dt);
+            if let Some(traffic) = self.traffic.as_mut() {
+                traffic.step_scene_flames(dt);
+                if self.nis.race_start_scene()
+                    && let Some(player) = self.players.lead()
+                {
+                    traffic.scene_voices(dt, player.render_pose(), listener_velocity);
+                }
+            }
         }
     }
 
@@ -239,7 +282,7 @@ impl WorldScene {
 
     /// Gives the car of `target` the pose `spot`, its wheels rolled with the distance the scene moved it
     /// (`car_memory.rs`), or clears its override with `None`, `dt` scene seconds after the last frame.
-    fn set_nis_car(&mut self, target: Target, spot: Option<CarSpot>, dt: f32, travel: [f32; 4]) {
+    fn set_nis_car(&mut self, target: Target, spot: Option<CarSpot>, dt: f32, travel: [f32; 4], local: Vec3) {
         let motion = self.nis.car_motion(target);
         self.apply_nis_car_state(target, motion.map(|(motion, _)| motion));
         let held = motion.map_or([false; 4], |(motion, _)| locked_wheels(motion));
@@ -247,12 +290,13 @@ impl WorldScene {
         match target {
             Target::Player => {
                 let Some(drive) = self.players.lead_mut() else { return };
-                let base = drive.pose();
+                let mut base = drive.pose();
                 let radii = drive.sim().map_or([DEFAULT_RADIUS; 4], |sim| sim.wheel_radii());
                 let pose = spot.map(|spot| {
                     let mut spin = rolled_wheels(memory.as_deref_mut(), target, spot, radii, base, held);
                     if let (Some((motion, time)), Some(sim)) = (motion, drive.sim()) {
                         let (wheelbase, width, driven) = sim.nis_geometry();
+                        motion.steer(&mut base.wheels, sim.driver_view().max_steer, local);
                         let tilt = motion.rotation(time, wheelbase, width);
                         if let Some(memory) = memory {
                             spin = memory.burnout(target, motion.burnout * dt, radii, driven).unwrap_or(spin);
@@ -270,13 +314,16 @@ impl WorldScene {
                 let Some(traffic) = self.traffic.as_mut() else { return };
                 let radii = traffic.car_wheel_radii(index).unwrap_or([DEFAULT_RADIUS; 4]);
                 let pose = spot.and_then(|spot| {
-                    let base = traffic.car_pose(index)?;
+                    let mut base = traffic.car_pose(index)?;
                     let mut spin = rolled_wheels(memory.as_deref_mut(), target, spot, radii, base, held);
                     if let (Some((motion, time)), Some((wheelbase, width, driven))) =
                         (motion, traffic.nis_geometry(index))
                     {
                         if let Some(memory) = memory {
                             spin = memory.burnout(target, motion.burnout * dt, radii, driven).unwrap_or(spin);
+                        }
+                        if let Some(sim) = traffic.nis_sim(index) {
+                            motion.steer(&mut base.wheels, sim.driver_view().max_steer, local);
                         }
                         traffic.set_nis_body_tilt(index, motion.rotation(time, wheelbase, width));
                     }
@@ -293,6 +340,22 @@ impl WorldScene {
         let spot = cars::lifted(spot, self.ground_at(spot.position), 0.0);
         let Some(drive) = self.players.lead_mut() else { return };
         drive.place_exactly(Spawn { position: spot.position, heading: heading_of(spot.rotation) }, 0.0);
+    }
+
+    /// Some world-space intros end far above or below the road. Near the grid we have an
+    /// independent height reference from the car already seated on its starting surface.
+    fn grid_ground(&self, target: Target, at: Vec3) -> Option<f32> {
+        if !self.nis.race_start_scene() {
+            return None;
+        }
+        let grid = match target {
+            Target::Player => self.players.lead()?.pose().position,
+            Target::Traffic(i) => self.traffic.as_ref()?.car_pose(i)?.position,
+            Target::Spawned(_) => return None,
+        };
+        super::road_pose::grid_ground(at, grid, |from, to| {
+            space::ground_below(self.residency.collision(), at.x, at.y, from, to)
+        })
     }
 
     /// A missed clip-height cast may start under the street. Retry at the mapped road deck.

@@ -95,5 +95,6 @@ pub fn roll(up: Vec3, forward: Vec3, roll: u16) -> Vec3 {
     if roll == 0 || forward == Vec3::ZERO {
         return up;
     }
-    glam::Quat::from_axis_angle(forward, f32::from(roll) / 65536.0 * std::f32::consts::TAU) * up
+    // ICE turns the view. The camera basis turns in the opposite direction.
+    glam::Quat::from_axis_angle(forward, -f32::from(roll as i16) / 65536.0 * std::f32::consts::TAU) * up
 }

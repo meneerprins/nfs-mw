@@ -263,6 +263,13 @@ impl AiCar {
 
     /// What the tail-pipe flames need of the car after a physics step (`cop_flames.rs`).
     pub(in crate::scenes::world::ai) fn flame_state(&self) -> crate::scenes::world::exhaust::CarState {
+        if let Some(pose) = self.nis_pose {
+            return crate::scenes::world::exhaust::CarState::animated(
+                pose,
+                self.nis_look.velocity,
+                self.nis_look.nitrous,
+            );
+        }
         let telemetry = self.sim.telemetry();
         crate::scenes::world::exhaust::CarState {
             to_world: self.pose(1.0).transform(),
@@ -352,15 +359,12 @@ impl AiCar {
     }
 }
 
-/// What a NIS scene changes in how the car looks: the body tilt of its car events and the lights it sets.
-#[derive(Debug, Clone, Copy)]
+/// Presentation state while a cutscene owns the car. Cleared together with its pose.
+#[derive(Debug, Clone, Copy, Default)]
 pub(in crate::scenes::world::ai) struct NisLook {
     pub tilt: glam::Quat,
     pub lights: Option<(bool, bool)>,
-}
-
-impl Default for NisLook {
-    fn default() -> Self {
-        Self { tilt: glam::Quat::IDENTITY, lights: None }
-    }
+    pub nitrous: bool,
+    pub velocity: Vec3,
+    pub rev: Option<(f32, f32)>,
 }

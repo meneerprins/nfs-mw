@@ -56,7 +56,10 @@ fn installed_player_lamps_follow_idle_braking_reverse_and_processed_pedals() {
     let tilt = Quat::from_rotation_y(0.2);
     drive.set_nis_pose(Some(scene_pose));
     drive.set_nis_body_tilt(tilt);
-    drive.set_nis_headlights(Some(false));
+    drive.set_nis_lamps(Some(false), false);
+    assert_eq!(drive.lamp_source().3.brake, 0.0);
+    drive.set_nis_lamps(Some(false), true);
+    assert_eq!(drive.lamp_source().3.brake, 1.0);
     let (_, _, lamp_frame, state) = drive.lamp_source();
     assert!(lamp_frame.abs_diff_eq(scene_pose.transform() * glam::Mat4::from_quat(tilt), 1e-5));
     assert!(!state.headlights);
@@ -65,6 +68,7 @@ fn installed_player_lamps_follow_idle_braking_reverse_and_processed_pedals() {
     let (_, _, lamp_frame, state) = drive.lamp_source();
     assert!(lamp_frame.abs_diff_eq(drive.pose().transform(), 1e-5));
     assert_eq!(state.headlights, drive.headlights);
+    assert_eq!(state.brake, drive.brake_lamp);
     drive.rig.release(&mut renderer);
 }
 

@@ -122,7 +122,7 @@ impl TrafficWorld {
             .cars
             .iter()
             .map(|car| {
-                let distance = car.pose(self.alpha).transform().w_axis.truncate().distance_squared(camera);
+                let distance = car.render_pose(self.alpha).position.distance_squared(camera);
                 (distance, car.key(), car)
             })
             .filter(|(distance, _, car)| *distance < 150.0 * 150.0 && car.has_local_headlights())

@@ -7,6 +7,15 @@ use blackbox_render::{EffectVertex, TexturedEffect};
 use glam::Vec3;
 
 impl AiCar {
+    /// The simulation stands still under an animated vehicle. Use the same frame as the drawn body.
+    fn lamp_frame(&self, alpha: f32) -> glam::Mat4 {
+        let frame = self.render_pose(alpha).transform();
+        if self.nis_pose.is_none() {
+            return frame;
+        }
+        frame * glam::Mat4::from_quat(self.nis_look.tilt)
+    }
+
     pub(in crate::scenes::world::ai) fn lamp_state(&self) -> LampState {
         LampState {
             broken: self.sim.lamp_damage(),
@@ -71,7 +80,7 @@ impl AiCar {
         if state.beam_level() <= 0.0 || state.dark {
             return;
         }
-        let transform = self.pose(alpha).transform();
+        let transform = self.lamp_frame(alpha);
         for lamp in self
             .rig
             .lights()
@@ -96,7 +105,7 @@ impl AiCar {
         &self,
         alpha: f32,
     ) -> Option<(&crate::scenes::world::car_lights::CarLights, glam::Mat4, LampState)> {
-        if !self.emergency_lights() {
+        if !self.shows_emergency() {
             return None;
         }
         let lamps = self.rig.lights();
@@ -104,15 +113,17 @@ impl AiCar {
             return None;
         }
         let state = LampState { time: self.lamp_time(alpha), ..self.lamp_state() };
-        Some((lamps, self.pose(alpha).transform(), state))
+        Some((lamps, self.lamp_frame(alpha), state))
     }
 
     pub fn flares(&self, alpha: f32, view: FlareView, out: &mut Vec<TexturedEffect>) {
         let state = LampState { time: self.lamp_time(alpha), ..self.lamp_state() };
-        let world = self.pose(alpha).transform();
+        let world = self.lamp_frame(alpha);
         self.rig.flares().draw(self.rig.lights(), world, state, view, out);
         // A cop's nitrous smears its brake flares along its last poses, as the player's does.
-        self.rig.flares().draw_trails(self.rig.lights(), &self.tail_trails, world, state, view, out);
+        if self.nis_pose.is_none() {
+            self.rig.flares().draw_trails(self.rig.lights(), &self.tail_trails, world, state, view, out);
+        }
         if let Some(trailer) = &self.trailer {
             trailer.flares(alpha, view, out);
         }
@@ -135,6 +146,6 @@ impl AiCar {
         out: &mut Vec<EffectVertex>,
     ) {
         let state = LampState { steer: self.controls.steer, turn_signals, time, ..self.lamp_state() };
-        self.rig.lights().signal_glows(self.render_pose(alpha).transform(), state, camera, forward, out);
+        self.rig.lights().signal_glows(self.lamp_frame(alpha), state, camera, forward, out);
     }
 }

@@ -146,6 +146,26 @@ impl DayClock {
         self.seconds = 0.0;
     }
 
+    /// During playback, an authored sun takes precedence on every refresh, including captures.
+    /// A career intro can start several frames after the cycle last replaced its race lighting.
+    fn cycle_hour(&mut self, enabled: bool, playing: bool, intro_phase: Option<f32>) -> Option<f32> {
+        if !enabled {
+            return None;
+        }
+        if playing {
+            if !self.story_orbit
+                && let Some(phase) = intro_phase
+            {
+                self.set_story_phase(phase);
+            }
+            if self.story_orbit {
+                return None;
+            }
+        }
+        self.follow_custom_clock();
+        Some(self.hour())
+    }
+
     /// The full day/night cycle runs on the custom clock; the other modes would hold a phase it ignores. It also
     /// leaves the career's daylight orbit, until the next event or scene asks for it again.
     pub(super) fn follow_custom_clock(&mut self) {
@@ -190,10 +210,17 @@ impl WorldScene {
     /// Switch the full day/night cycle on or off for this frame. Called before anything reads the sun, so shadows,
     /// lighting, sky and automatic lights all use the same evaluation.
     pub(super) fn select_cycle(&mut self, on: bool) {
-        if on {
-            self.day.follow_custom_clock();
+        let intro_phase = self
+            .race
+            .as_ref()
+            .filter(|race| race.options.career && matches!(race.stage, super::race::Stage::Intro { .. }))
+            .and_then(|race| race.origin.race.story.sun_phase);
+        let hour = self.day.cycle_hour(on, self.nis.is_playing(), intro_phase);
+        if self.day.story_orbit {
+            self.sun.set_azimuth(self.day.azimuth);
+            self.sun.set_phase(self.day.sun_phase());
         }
-        self.sun.set_cycle(on.then(|| self.day.hour()));
+        self.sun.set_cycle(hour);
     }
 }
 
