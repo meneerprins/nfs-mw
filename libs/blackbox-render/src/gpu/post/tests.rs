@@ -110,6 +110,7 @@ impl Gpu {
             scene: &scene,
             output_size: out,
             temporal,
+            guides: None,
             frame_generation,
             secondary_view: false,
             dlss_model: 0,

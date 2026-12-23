@@ -55,6 +55,7 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, chain: &mut PostChain, size: 
         scene: &scene,
         output_size: size,
         temporal: None,
+        guides: None,
         frame_generation: false,
         secondary_view: false,
         dlss_model: 0,

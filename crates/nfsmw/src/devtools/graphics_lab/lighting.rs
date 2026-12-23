@@ -26,6 +26,13 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
             super::controls::checkbox(ui, &mut lab.options.ray_sun_shadows, "Hardware RT sun shadows", defaults.ray_sun_shadows)
                 .on_hover_text("Vulkan prototype: sun shadows near the camera, cascaded shadows farther away. Reuses RT geometry. Soft mode can use a short, two-frame history. Requires an RT-enabled launch.");
         });
+        ui.add_enabled_ui(lab.stats.ray_reconstruction && lab.options.ray_sun_shadows, |ui| {
+            super::controls::checkbox(ui, &mut lab.options.ray_reconstruction, "DLSS Ray Reconstruction", defaults.ray_reconstruction)
+                .on_hover_text("Leaves the noise of the shadow rays in the image and lets DLSS remove it while it upscales, in place of the shadow filters. Needs DLSS as the upscaler and an RTX card. Costs more than normal DLSS.");
+            if lab.options.ray_reconstruction {
+                super::controls::choice(ui, "Sun rays per pixel (Ray Reconstruction)", &mut lab.options.ray_reconstruction_rays, &[1, 2, 4, 8], defaults.ray_reconstruction_rays);
+            }
+        });
         super::controls::checkbox(ui, &mut lab.options.original_shadows, "Original shadow overlays", defaults.original_shadows);
         ui.collapsing("Advanced RT sun shadows", |ui| {
             ui.add_enabled_ui(lab.options.ray_sun_shadows, |ui| {

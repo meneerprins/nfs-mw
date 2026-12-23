@@ -253,6 +253,7 @@ impl Gpu {
             scene: &scene,
             output_size: size,
             temporal: None,
+            guides: None,
             frame_generation: false,
             secondary_view: false,
             dlss_model: 0,

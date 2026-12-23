@@ -2,7 +2,7 @@
 
 The default `native-dlss` game feature integrates NVIDIA Streamline 2.14.16 with
 the BlackBox renderer on Windows with Vulkan or Direct3D 12. It supports Super Resolution, DLAA,
-Reflex and fixed-multiplier DLSS Frame Generation. Ray Reconstruction is not included.
+Reflex, fixed-multiplier DLSS Frame Generation and Ray Reconstruction.
 
 ## Build and runtime
 
@@ -29,6 +29,7 @@ the executable, or set `STREAMLINE_PLUGIN_DIR` to their absolute directory:
 - `sl.pcl.dll`
 - `sl.reflex.dll`
 - `sl.dlss_g.dll`
+- `sl.dlss_d.dll` and `nvngx_dlssd.dll` (Ray Reconstruction; without both the option stays unavailable)
 - `NvLowLatencyVk.dll`
 - `nvngx_dlss.dll`
 - `nvngx_dlssg.dll`
@@ -201,3 +202,20 @@ Run ordinary renderer tests with and without `streamline`, and the existing
 native GPU regressions. A live-window check is also required to verify
 presentation, resize/Alt+Tab and full-resolution HUD composition; a headless
 SDK test does not exercise swapchain presentation.
+
+## Ray Reconstruction
+
+F8 > Lighting > **DLSS Ray Reconstruction** (`ray_reconstruction`, off by default) replaces Super Resolution for the
+main view while DLSS is the upscaler and RT sun shadows are on. The model removes the noise of the shadow rays while it
+upscales, so the shadow rays run without the mask filters:
+
+- `ray_shadow.wgsl` traces `ray_reconstruction_rays` (default 2) independent random directions over the sun disc per
+  render pixel and frame, and stops each at its first hit. No scout pass, spatial filter or history runs.
+- The surface prepass writes a second target with the texture colour and a roughness per material class
+  (`surface_material.wgsl`). No scene material carries a roughness: scenery takes 0.85, vehicle materials 0.2 and
+  windows 0.1.
+- `reconstruction_guides.wgsl` turns the prepass into the guides of the model: world normals with roughness, diffuse
+  albedo, and specular albedo from a split-sum fit. Sky takes the values the SDK documents for pixels without a surface.
+
+Captures, mirrors and frames without RT shadows keep the filtered mask. An evaluation error disables Ray Reconstruction
+for the session and the frame goes through Super Resolution. The first frame after switching compiles the prepass again.

@@ -60,6 +60,7 @@ impl RenderExperiments {
                 _ => 100,
             },
             far_shadow_scale: finite(self.far_shadow_scale, 3.0).clamp(1.0, 5.0),
+            ray_reconstruction_rays: self.ray_reconstruction_rays.clamp(1, 8),
             ray_shadow_filter: finite(self.ray_shadow_filter, 0.75).clamp(0.0, 2.0),
             ray_shadow_range: finite(self.ray_shadow_range, 100.0).clamp(10.0, 240.0),
             ray_shadow_length: finite(self.ray_shadow_length, 300.0).clamp(40.0, 800.0),

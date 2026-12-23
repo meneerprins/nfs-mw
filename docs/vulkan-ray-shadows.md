@@ -11,7 +11,8 @@ within 100 m of the camera. Hard mode uses one central ray; soft mode averages
 RT replaces near visibility, rather than multiplying an already shadowed map.
 Only direct-light visibility changes; ambient lighting remains independent.
 Spatial reconstruction follows the actual receiver plane and projected world-space
-penumbra. Four rays are the normal quality target. Ray Reconstruction is not used.
+penumbra. Four rays are the normal quality target. With DLSS
+Ray Reconstruction on, none of this filtering runs: see [native-dlss.md](native-dlss.md#ray-reconstruction).
 
 The existing shared reflection BLAS/TLAS provides geometry, with separate instance
 masks: reflection rays see reflection instances, sun rays see shadow casters.

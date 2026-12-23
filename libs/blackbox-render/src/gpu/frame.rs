@@ -120,6 +120,7 @@ impl Renderer {
             scene,
             output_size: size,
             temporal: self.temporal.current(),
+            guides: self.surfaces.as_ref().map(|s| &s.targets).filter(|t| t.material.is_some() && targets.is_none()),
             frame_generation,
             secondary_view,
             dlss_model: self.graphics.dlss_model,

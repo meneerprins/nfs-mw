@@ -39,6 +39,8 @@ struct SunView<'a> {
     motion: Option<&'a super::temporal::EffectMotion>,
     /// Whether the frame goes to a temporal upscaler, which averages a sample pattern that changes per frame.
     upscaled: bool,
+    /// Whether DLSS Ray Reconstruction denoises the frame: the rays then keep their noise.
+    reconstructed: bool,
 }
 
 /// Bind groups keyed by the `N` texture views they bind. A few entries cover ping-pong targets and resizes.
@@ -70,6 +72,10 @@ impl<const N: usize> Groups<N> {
 
 /// Rays of a surface too small for the scout of the adaptive mode (a wire, a leaf).
 const SMALL_SURFACE_RAYS: u32 = 4;
+/// Frames before the sample patterns repeat. A multiple of every cycle, and exact as an `f32`.
+const TURNS: u32 = 1 << 16;
+/// The noise mode of the shader with independent random rays per pixel and frame, as DLSS Ray Reconstruction expects.
+const WHITE_NOISE: f32 = 2.0;
 
 pub(super) struct RayShadows {
     buffer: wgpu::Buffer,
@@ -87,7 +93,7 @@ pub(super) struct RayShadows {
     history: Option<history::History>,
     mask: wgpu::TextureView,
     size: (u32, u32),
-    /// Frames drawn, for the turn in a sample cycle.
+    /// Frames drawn, for the turn in a sample cycle and the noise of a reconstructed frame.
     turn: u32,
     /// Made on first use.
     adaptive: Option<adaptive::Adaptive>,
@@ -237,10 +243,11 @@ impl RayShadows {
         view: SunView<'_>,
         surfaces: &Targets,
     ) {
-        let SunView { options, view_proj, rays, cache, motion, upscaled } = view;
+        let SunView { options, view_proj, rays, cache, motion, upscaled, reconstructed } = view;
         let Projection::PerspectiveInfiniteReverse { near, fov_y, .. } = frame.projection else { return };
         let size = self.size;
-        let filtered = options.ray_soft_shadows && options.sun_angle > 0.0 && options.ray_shadow_filter > 0.0;
+        let filtered =
+            options.ray_soft_shadows && options.sun_angle > 0.0 && options.ray_shadow_filter > 0.0 && !reconstructed;
         let temporal = filtered && options.ray_shadow_temporal;
         let adaptive = filtered && options.ray_shadow_adaptive;
         let ray_size = match filtered && !adaptive && options.ray_shadow_resolution == 50 {
@@ -256,7 +263,7 @@ impl RayShadows {
             (false, true) => 2,
             (false, false) => 1,
         };
-        self.turn = (self.turn + 1) % 4;
+        self.turn = (self.turn + 1) % TURNS;
         let params = Params {
             inverse: view_proj.inverse().to_cols_array(),
             view_proj: view_proj.to_cols_array(),
@@ -274,16 +281,22 @@ impl RayShadows {
                     true => options.sun_angle.to_radians().tan(),
                     false => 0.0,
                 },
-                options.ray_shadow_samples as f32,
+                match reconstructed {
+                    true => options.ray_reconstruction_rays as f32,
+                    false => options.ray_shadow_samples as f32,
+                },
                 options.ray_shadow_filter,
                 0.0,
             ],
-            cycle: [
-                frames as f32,
-                (self.turn % frames) as f32,
-                u8::from(cycle) as f32,
-                options.ray_shadow_samples.min(SMALL_SURFACE_RAYS) as f32,
-            ],
+            cycle: match reconstructed {
+                true => [1.0, 0.0, WHITE_NOISE, self.turn as f32],
+                false => [
+                    frames as f32,
+                    (self.turn % frames) as f32,
+                    u8::from(cycle) as f32,
+                    options.ray_shadow_samples.min(SMALL_SURFACE_RAYS) as f32,
+                ],
+            },
         };
         queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&params));
         if filtered
@@ -448,6 +461,7 @@ impl Renderer {
                 cache: self.pipeline_cache.as_ref(),
                 motion: self.effect_motion.as_ref(),
                 upscaled: self.jittered(),
+                reconstructed: self.reconstructing(frame),
             };
             pass.visibility(&self.device, &self.queue, encoder, frame, view, &surfaces.targets);
         }
