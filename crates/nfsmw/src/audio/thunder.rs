@@ -1,17 +1,22 @@
 //! Original weather moment recordings and scheduling. Spec: `rain-pc.md`.
 use super::moment_stream::Owner;
-use super::radio::feeder::FileSource;
-use super::{Audio, AudioView, Group, pcm, stream_levels, volume};
+use super::{Audio, AudioView, Group, stream_levels, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
-use ea_audio::speech::SpeechIndex;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::{Tween, sound::PlaybackState};
-use nfsmw_data::sound::{MomentSound, moment_takes};
+use nfsmw_data::sound::MomentSound;
 use std::time::Duration;
 
-const INDEX: &str = "SOUND/STREAMS/NISAudio.idx";
-const STREAM: &str = "SOUND/STREAMS/NISAudio.big";
 const OBJECT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 6 };
+
+/// The moment of a near or a far strike.
+fn moment_key(close: bool) -> u32 {
+    blackbox_attrib::vlt_hash(match close {
+        true => "thunder_close",
+        false => "thunder_distant",
+    })
+}
+
 struct Recording {
     sound: StaticSoundData,
     definition: MomentSound,
@@ -59,6 +64,7 @@ impl Audio {
         self.thunder.voice.as_ref().is_some_and(|voice| voice.state() != PlaybackState::Stopped)
     }
 
+    /// Takes the decoded recordings once.
     pub(in crate::audio) fn prepare_thunder(&mut self) {
         if self.output.is_none() {
             return;
@@ -81,23 +87,9 @@ impl Audio {
         }
     }
     fn load_thunder(&mut self, close: bool) -> Result<(Vec<Recording>, Mixer), String> {
-        let db = self.database()?;
-        let definition = MomentSound::thunder(&db, close).ok_or("thunder moment collection missing")?;
-        let index = self.dir.read(INDEX).map_err(|e| e.to_string())?;
-        let takes = moment_takes(&index, definition)?;
-        if takes.is_empty() {
-            return Err("no stock thunder recordings match the selectors".into());
-        }
-        let parsed = SpeechIndex::parse(&index).map_err(|e| e.to_string())?;
-        let file = FileSource::open(self.dir.resolve(STREAM).ok_or("weather moment stream missing")?)
-            .map_err(|e| e.to_string())?;
-        let recordings = takes
-            .into_iter()
-            .map(|(bank, take)| {
-                let decoded = parsed.banks()[bank].decode(&file, take).map_err(|e| e.to_string())?;
-                Ok(Recording { sound: pcm::stream(&decoded), definition })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+        let moment = self.recordings.get(&self.dir, moment_key(close))?;
+        let definition = moment.definition;
+        let recordings = moment.takes.iter().map(|take| Recording { sound: take.sound.clone(), definition }).collect();
         let map = super::mixer::mix_map(&self.dir).map_err(|e| e.to_string())?;
         let mut mixer = Mixer::new(map, &[1]);
         mixer.attach(OBJECT, true);
@@ -119,6 +111,11 @@ impl Audio {
         if view.rain_intensity <= 0.25 || view.weather_streaming || self.thunder.elapsed <= self.thunder.delay {
             return;
         }
+        // The first strike waits for the worker that decodes the recordings (`preload_moments`).
+        if [false, true].into_iter().any(|close| !self.recordings.ready(moment_key(close))) {
+            return;
+        }
+        self.prepare_thunder();
         self.thunder.elapsed = 0.0;
         self.thunder.seed = self.thunder.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         self.thunder.delay = 25.0 + (self.thunder.seed % 20) as f32;
@@ -132,10 +129,7 @@ impl Audio {
         }
         let variant = (self.thunder.seed >> 8) as usize % recordings.len();
         // Thunder is a moment like any other: it waits for a higher-priority moment, and may replace a lower one.
-        let key = blackbox_attrib::vlt_hash(match selected {
-            1 => "thunder_close",
-            _ => "thunder_distant",
-        });
+        let key = moment_key(selected == 1);
         let Some((rank, _)) = self.request_moment(Owner::Thunder, key, None, &view) else { return };
         let recordings = &self.thunder.recordings[selected];
         let (Some(recording), Some(mixer)) = (recordings.get(variant), &mut self.thunder.mixer) else {

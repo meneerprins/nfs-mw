@@ -195,7 +195,10 @@ pub(super) fn drive_car(
         audio.follow_roam(host.scene.roam_feed());
     }
     let speech_dt = if paused { 0.0 } else { time.delta_secs() };
-    audio.follow_chase(&mut music, chase.as_ref(), host.scene.pursuit_ended(), speech_dt);
+    {
+        let _trace = blackbox_trace::scope("Audio: chase music and speech");
+        audio.follow_chase(&mut music, chase.as_ref(), host.scene.pursuit_ended(), speech_dt);
+    }
     let phone_call = audio.speech.loaded().and_then(|speech| speech.line()).is_some_and(|line| line.phone_call);
     host.scene.note_speech(audio.police_speech_phase(), phone_call);
     // The dispatcher's 911 report was said: the world starts the call.

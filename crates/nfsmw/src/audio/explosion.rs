@@ -1,19 +1,16 @@
 //! Authored petrol-station moment stream. Spec: `petrol-station-explosion.md`; admission and interruption belong to
 //! the shared moment stream (`scenery-effect-audio.md`).
+use super::moment_recordings::STREAM;
 use super::moment_stream::Owner;
-use super::radio::feeder::FileSource;
-use super::{Audio, AudioView, Group, pcm, shaped, stream_levels, trace::Record, volume};
+use super::{Audio, AudioView, Group, shaped, stream_levels, trace::Record, volume};
 use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
-use ea_audio::speech::SpeechIndex;
 use glam::Vec3;
 use kira::Tween;
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
-use nfsmw_data::sound::{MomentSound, moment_take};
+use nfsmw_data::sound::MomentSound;
 use std::time::Duration;
 
-const INDEX: &str = "SOUND/STREAMS/NISAudio.idx";
-const STREAM: &str = "SOUND/STREAMS/NISAudio.big";
 pub(super) const OBJECT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 6 };
 const MOMENT: u32 = blackbox_attrib::vlt_hash("expl_gas_station");
 const RANGE: f32 = 120.0;
@@ -68,7 +65,7 @@ pub(super) fn levels(mixer: &Mixer, definition: MomentSound) -> Option<(f32, f32
 }
 
 impl Audio {
-    /// Warm the actual recording once, before the first impact needs it.
+    /// Takes the decoded recording once, for the first blast.
     pub(in crate::audio) fn prepare_explosion(&mut self) {
         if self.output.is_none() || self.explosion.failed || self.explosion.recording.is_some() {
             return;
@@ -94,18 +91,13 @@ impl Audio {
     }
 
     fn load_explosion(&mut self) -> Result<(Recording, Mixer), String> {
-        let db = self.database()?;
-        let definition = MomentSound::petrol_explosion(&db).ok_or("petrol explosion moment collection missing")?;
-        let index = self.dir.read(INDEX).map_err(|e| e.to_string())?;
-        let (bank, take) = moment_take(&index, definition)?;
-        let parsed = SpeechIndex::parse(&index).map_err(|e| e.to_string())?;
-        let path = self.dir.resolve(STREAM).ok_or("NISAudio.big missing")?;
-        let file = FileSource::open(path).map_err(|e| e.to_string())?;
-        let decoded = parsed.banks()[bank].decode(&file, take).map_err(|e| e.to_string())?;
+        let moment = self.recordings.get(&self.dir, MOMENT)?;
+        let take = moment.only()?;
         let map = super::mixer::mix_map(&self.dir).map_err(|e| format!("{e:#}"))?;
         let mut mixer = Mixer::new(map, &[1]);
         mixer.attach(OBJECT, true);
-        Ok((Recording { data: pcm::stream(&decoded), definition, bank, take }, mixer))
+        let recording = Recording { data: take.sound, definition: moment.definition, bank: take.bank, take: take.take };
+        Ok((recording, mixer))
     }
 
     pub(super) fn stop_explosion(&mut self) {
