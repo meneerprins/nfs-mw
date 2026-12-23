@@ -56,6 +56,8 @@ fn save_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<()> {
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
+    // The default setting takes 2 s for a 4K frame, this one 0.05 s for a file 7% larger.
+    encoder.set_compression(png::Compression::Fast);
     encoder.write_header()?.write_image_data(rgba)?;
     Ok(())
 }
