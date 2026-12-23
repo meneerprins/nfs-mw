@@ -177,7 +177,7 @@ pub struct CameraSample {
     pub look: [f32; 3],
     pub eye_space: Space,
     pub look_space: Space,
-    /// Roll as a 16-bit angle (65536 per turn): the dutch value cut to an integer, as the engine does.
+    /// Roll as a 16-bit angle (65536 per turn): scale the interpolated turns before truncation.
     pub roll: u16,
     /// Lens in millimetres.
     pub lens: f32,
@@ -247,7 +247,7 @@ impl Track {
             look: axes(&key.look, key.cubic_look),
             eye_space: key.space_eye,
             look_space: key.space_look,
-            roll: (curve(key.dutch[0], key.dutch[1], key.cubic_eye) as i32) as u16,
+            roll: ((curve(key.dutch[0], key.dutch[1], key.cubic_eye) * 65536.0) as i32) as u16,
             lens,
             fov: fov_of_lens(lens),
             near_clip: (near >= 0.0).then_some(near),

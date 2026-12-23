@@ -79,7 +79,7 @@ keys"; the rules the cut uses:
   across neighbouring keys is not applied (no moment track has two keys).
 - The field of view is `2 * atan(15.96 / lens)`, lens in millimetres: 24 mm is 67.2 degrees, the porch's 74.5 mm is
   24.2 degrees **[decomp]**. The rewrite feeds it to the same native optics as the follow cameras.
-- Dutch is cut to a whole 16-bit angle unit before use, so the authored 0.002 and -0.003 are zero **[decomp]**.
+- Dutch is in turns, converted to a 16-bit angle after interpolation [PC, see scene handoffs](nis-handoffs.md).
 - Per track, the simulation speed is a percentage: 100 for most moments, **60 for the water tower** **[verified]**.
   The engine writes the camera's simulation time multiplier from it, clamped to 0.01 to 1 **[decomp]**.
   The consumer of that field was not located; the rewrite slows the world by it **[inferred]**, which makes the
