@@ -102,6 +102,12 @@ A Windows GNU build also needs `crates/nfsmw/src/allocator.rs`. mimalloc registe
 way only MSVC understands. Without them it never reuses the free memory of threads that ended, and the committed memory
 of the game grows by about half a gigabyte with every world load.
 
+mimalloc has no thread of its own to give freed memory back to the system: whichever thread allocates once a second has
+passed does all of it, which was nearly always the frame thread. `crates/nfsmw/src/memory_purge.rs` does it on a thread
+that draws nothing, once a second. With `MIMALLOC_PURGE_DELAY` in the environment mimalloc keeps its own way (its
+default is 1000 ms; -1 gives nothing back), for comparing the two. A trace shows the work as
+"Memory: give back freed pages".
+
 ## Memory over a session
 
 The trace's health history (one sample a second, the last ten minutes) holds the process memory counters and, on

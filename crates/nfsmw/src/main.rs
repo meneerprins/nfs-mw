@@ -24,6 +24,8 @@ mod gui;
 mod hud;
 mod i18n;
 mod input;
+#[cfg(feature = "mimalloc")]
+mod memory_purge;
 mod modding;
 mod movie;
 #[cfg(feature = "multiplayer")]
@@ -44,6 +46,8 @@ mod weather;
 use clap::Parser;
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(feature = "mimalloc")]
+    memory_purge::start();
     let cli = cli::Cli::parse();
     // A dedicated server logs as the server does (stderr and its config's log file, `net/dedicated.rs`).
     if !cli.is_dedicated() {
