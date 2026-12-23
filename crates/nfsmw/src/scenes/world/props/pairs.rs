@@ -38,7 +38,6 @@ impl PropWorld {
                     let Some(c) = first.contact(&second) else { continue };
                     let attached = [pa.attached, pb.attached];
                     let relative = pa.rigid.point_velocity(c.point) - pb.rigid.point_velocity(c.point);
-                    let closing = relative.length();
                     let ha = contact::parameters(&pa.rigid, c.normal, sa, pa.attached, sb.immobile || pb.attached);
                     let hb = contact::parameters(&pb.rigid, -c.normal, sb, pb.attached, sa.immobile || pa.attached);
                     let response = contact::resolve(&mut pa.rigid, &mut pb.rigid, c, ha, hb, Separation::NormalSpeed);
@@ -110,6 +109,7 @@ impl PropWorld {
                     .emit(&mut self.sound_contacts, response.notification_delta_v);
                     pa.moved |= !ia;
                     pb.moved |= !ib;
+                    let closing = response.reaction.closing_speed.abs();
                     self.contact_event(a, attached[0], closing);
                     self.contact_event(b, attached[1], closing);
                 }

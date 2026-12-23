@@ -3,7 +3,7 @@
 
 use super::{LaneType, NavKind, RoadNav};
 use crate::lane::{lane_line_at_offsets, lane_line_from_endpoints};
-use crate::trail::{Cookie, DEFAULT_GAP, Trail, xz};
+use crate::trail::{Body, Cookie, DEFAULT_GAP, Neighbour, Occlusion, Trail, update_occluded_position, xz};
 use crate::{Bezier, RoadNetwork, lane_line, travel_profile};
 use glam::Vec3;
 
@@ -23,6 +23,20 @@ struct Endpoint {
 impl RoadNav {
     pub fn trail(&self) -> Option<&Trail> {
         self.trail.as_ref()
+    }
+
+    /// Refresh a lane driver's view, remembering how far it got along the trail.
+    /// This does not move the cursor or choose a new road.
+    pub fn update_traffic_occlusion(
+        &mut self,
+        car: &Body,
+        neighbours: impl IntoIterator<Item = Neighbour>,
+    ) -> Option<Occlusion> {
+        let trail = self.trail.as_mut()?;
+        let result =
+            update_occluded_position(trail, car, self.position, self.forward, neighbours, true, self.half_width)?;
+        trail.current_index = result.current_index;
+        Some(result)
     }
 
     /// Starts keeping a trail (and records its first cookie at the cursor).

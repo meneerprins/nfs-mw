@@ -268,8 +268,9 @@ segment may be one that forbids traffic; `can_traffic_spawn` then rejects the at
 
 - **`can_traffic_spawn` (road side, [ai-road-network.md §6](ai-road-network.md#6-queries)):** the cursor is valid, its
   segment is not a decision (junction connector) segment, traffic is allowed on it, it is not a one-way segment
-  entered against its direction, and the lane set for the chosen direction has at least one traffic lane. A random
-  traffic lane of that direction is then picked (`random_int(num_lanes)`), the cursor is moved to that lane's
+  entered against its direction, and the arrival profile passes the asymmetric count in
+  [ai-road-network.md §6](ai-road-network.md). A random ordinal below that count selects a traffic lane
+  from the centre in that direction, and the cursor is moved to that lane's
   offset and its lane index is stored.
 - **`check_race`:** true when no race status exists, or the mode is not Racing, or the race has no finish line;
   otherwise true only when the cursor's segment carries the **InRace** flag. In a point-to-point or lap race traffic

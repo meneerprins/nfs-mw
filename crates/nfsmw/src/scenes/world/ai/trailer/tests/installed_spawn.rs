@@ -21,6 +21,7 @@ mod population;
 mod race_replay;
 mod release;
 mod road_reflection;
+mod scaffold;
 mod scenarios;
 mod slope;
 mod wreck_appearance;

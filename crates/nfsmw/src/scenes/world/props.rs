@@ -20,6 +20,7 @@ mod sounds;
 mod streaming;
 #[cfg(test)]
 mod tests;
+mod traffic;
 mod world_contacts;
 
 use body::PropBody;
@@ -371,6 +372,9 @@ impl PropWorld {
                     let first = contact::shape(vehicle.body(), geometry, i).unwrap();
                     let second = contact::shape(&p.rigid, Some(p.geometry_frame()), j).unwrap();
                     let Some(hit) = first.contact(&second) else { continue };
+                    if !p.moved && !spec.no_trigger && !contact::enters_trigger(vehicle.body(), geometry, &p.rigid) {
+                        continue;
+                    }
                     if !admit() {
                         continue;
                     }
@@ -486,7 +490,7 @@ impl PropWorld {
                     if response.impulse_delta_v[0] > 0.0 {
                         vehicle.notify_object_collision(response.impulse_delta_v[0]);
                     }
-                    self.contact_event(id, was_attached, closing);
+                    self.contact_event(id, was_attached, response.reaction.closing_speed.abs());
                 }
             }
             self.regrid(id);

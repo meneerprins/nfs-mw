@@ -170,8 +170,12 @@ impl TrafficWorld {
             START_LOOK_AHEAD,
             &mut self.rng.population,
         );
+        let period = match pick {
+            Pick::Traffic(_) => super::traffic::THINK_STEPS,
+            Pick::Patrol(_) => super::cop::THINK_STEPS,
+        };
         let start = Start {
-            stagger: (self.rng.population.next_f32() * 10.0) as u32,
+            stagger: (self.rng.population.next_f32() * period as f32) as u32,
             speed: START_SPEED_FACTOR * cruise.street.min(cruise.highway),
             cruise,
             patrol: matches!(pick, Pick::Patrol(_)),

@@ -32,6 +32,7 @@ pub(super) fn attached_pole() -> Placed {
     let dynamics = Arc::new(PropDynamics {
         sound_profile: 0,
         camera_avoidable: false,
+        ai_avoidable: false,
         mass: 200.0,
         tensor_scale: Vec3::ONE,
         body: Default::default(),

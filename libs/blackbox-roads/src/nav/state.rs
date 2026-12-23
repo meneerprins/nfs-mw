@@ -55,6 +55,7 @@ impl RoadNav {
         }
         visit(u32::from(self.trail.is_some()));
         if let Some(trail) = &self.trail {
+            visit(trail.current_index as u32);
             visit(trail.cookies().len() as u32);
             for cookie in trail.cookies() {
                 vector(cookie.centre, visit);

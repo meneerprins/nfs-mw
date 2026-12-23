@@ -78,8 +78,8 @@ pub fn update_occluded_position(
     };
 
     // Locate the car: the last cookie it has passed, and the first one far enough ahead to start the sweep.
-    let (mut current, mut look, mut n) = (0, LOOK_MIN, cookies.len());
-    for (i, c) in cookies.iter().enumerate() {
+    let (mut current, mut look, mut n) = (trail.current_index, LOOK_MIN, cookies.len());
+    for (i, c) in cookies.iter().enumerate().skip(current) {
         let dot = c.forward.dot(car2 - xz(c.centre));
         if dot >= 0.0 {
             current = i;
@@ -96,18 +96,6 @@ pub fn update_occluded_position(
     let lateral = blended.lateral(car2);
     let out_of_bounds = vehicle_half_width + (lateral - blended.right_offset).max(blended.left_offset - lateral);
 
-    // Cut holes for the other cars in a local copy of the cookies the sweep starts at.
-    let start = n.min(cookies.len() - 1).max(current);
-    let mut local: Vec<Cookie> = cookies[start..].to_vec();
-    let neighbours = super::neighbours::nearby(car, cursor, avoidables);
-    let drift = Drift {
-        offset: lateral,
-        lateral_speed: xz(car.velocity).dot(blended.right_axis()),
-        heading: xz(cursor_forward).normalize_or_zero(),
-    };
-    let blocker = punch_avoidables(&mut local, car, neighbours, traffic, vehicle_half_width, drift);
-    let sweep = sweep(&local, car2, cursor);
-
     let mut out = Occlusion {
         current: blended,
         current_index: current,
@@ -121,6 +109,21 @@ pub fn update_occluded_position(
         trail_speed: 0.0,
         closing_speed: 0.0,
     };
+    if n == cookies.len() {
+        return Some(out);
+    }
+
+    // Cut holes for the other cars in a local copy of the cookies the sweep starts at.
+    let mut local = cookies[n..].to_vec();
+    let neighbours = super::neighbours::nearby(car, cursor, avoidables);
+    let drift = Drift {
+        offset: lateral,
+        lateral_speed: xz(car.velocity).dot(blended.right_axis()),
+        heading: xz(cursor_forward).normalize_or_zero(),
+    };
+    let blocker = punch_avoidables(&mut local, car, neighbours, traffic, vehicle_half_width, drift);
+    let sweep = sweep(&local, car2, cursor);
+
     let Some((side, apex, cookie)) = sweep else { return Some(out) };
     let flags = local[cookie].flags;
     match flags & CUT != 0 {
@@ -142,8 +145,16 @@ pub fn update_occluded_position(
 /// The trail interpolated between cookie `current` and the next at the car.
 fn blend(cookies: &[Cookie], current: usize, car: Vec2) -> Cookie {
     let a = cookies[current];
-    let Some(b) = cookies.get(current + 1) else { return a };
     let dot_a = a.forward.dot(car - xz(a.centre)).max(0.0);
+    let Some(b) = cookies.get(current + 1) else {
+        let step = a.forward * dot_a;
+        return Cookie {
+            centre: a.centre + Vec3::new(step.x, 0.0, step.y),
+            left: a.left + step,
+            right: a.right + step,
+            ..a
+        };
+    };
     let dot_b = a.forward.dot(car - xz(b.centre)).abs();
     // How far the car is from `a` towards `b`.
     let t = match dot_a + dot_b > 1e-6 {
@@ -151,14 +162,14 @@ fn blend(cookies: &[Cookie], current: usize, car: Vec2) -> Cookie {
         false => 0.0,
     }
     .clamp(0.0, 1.0);
-    let mix = |x: f32, y: f32| x + (y - x) * t;
     let mut c = a;
     c.centre = a.centre.lerp(b.centre, t);
     c.left = a.left.lerp(b.left, t);
     c.right = a.right.lerp(b.right, t);
     c.forward = a.forward.lerp(b.forward, t).try_normalize().unwrap_or(a.forward);
-    c.left_offset = mix(a.left_offset, b.left_offset);
-    c.right_offset = mix(a.right_offset, b.right_offset);
+    // The scalar bounds use the opposite weight from the points (trail spec §4).
+    c.left_offset = a.left_offset + (b.left_offset - a.left_offset) * (1.0 - t);
+    c.right_offset = a.right_offset + (b.right_offset - a.right_offset) * (1.0 - t);
     c
 }
 

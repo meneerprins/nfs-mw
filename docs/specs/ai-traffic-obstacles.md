@@ -45,6 +45,14 @@ and has lane-transition support. Mid-road overtaking needs live verification.
 
 ## 2. What the car can see
 
+- **Scenery [verified PC].** A physical model with the inherited `smackable.AI_AVOIDABLE` flag registers
+  separately from camera avoidance. Include its body even when asleep. Use its physics centre, oriented
+  half extents and velocity. For a placed model the sweep radius is the horizontal length of the rotated
+  positive half-extents vector. A moving rigid body supplies its own radius. Filter hidden and sinking
+  scenery in the port. Feed these neighbours into both traffic speed decisions and steering refreshes.
+  At the construction bend the three scaffold supports register. The fallen work barrel does not.
+  Traffic approaching the middle support braked before the barrel without triggering a collapse.
+
 - **Avoidables.** Every AI car and the player is an avoidable: a region around the car, refreshed every four fixed
   ticks ([ai-traffic.md §5.1](ai-traffic.md#51-avoiding-cars-ahead)). A traffic car sets its avoidable radius to its
   own look-ahead each think (§3).

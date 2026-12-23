@@ -17,7 +17,7 @@ impl AiCar {
         }
         let sweep = self.avoidable_radius.max(2.0 * body.velocity.length());
         let occlusion = traffic::steering_occlusion(
-            &self.nav,
+            &mut self.nav,
             &body,
             sweep,
             traffic::neighbours(ctx.bodies, ctx.radii, ctx.me, ctx.player),

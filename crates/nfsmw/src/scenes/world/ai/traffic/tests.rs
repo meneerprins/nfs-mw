@@ -222,6 +222,17 @@ fn a_stopped_car_ahead_slows_the_car_down() {
 }
 
 #[test]
+fn traffic_parity_patrol_looks_ahead_by_body_speed_during_a_slide() {
+    let net = straight_net();
+    let mut car = car_at(40.0, 12.0);
+    car.body.velocity.x = 9.0;
+    let cruise = Cruise::patrol(22.0, 32.0);
+    let mut nav = lane_nav(&net, 0.1);
+    let result = think(&net, &mut nav, &car, [], false, &mut SplitMix(1), &cruise);
+    assert_eq!(result.avoidable_radius, look_ahead(15.0, THINK_PERIOD, car.radius));
+}
+
+#[test]
 fn a_patrol_cop_cruises_at_its_own_speeds_and_takes_no_acceleration_limit() {
     let net = straight_net();
     let mut nav = lane_nav(&net, 0.1);

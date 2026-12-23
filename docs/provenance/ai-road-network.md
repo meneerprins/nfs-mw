@@ -84,3 +84,12 @@ search. The two outer edges are interpolated separately. Only the part of the la
 the road is removed before measuring three-dimensional distance. Direction scoring uses the chord.
 A career grid exposed the previous loss of longitudinal distance at a road end. Tests cover a
 collinear continuation, an asymmetric edge and stacked roads.
+
+### Asymmetric traffic counts
+
+PC 1.3 traffic admission (0x778820) counts from the opposite edge of the travel profile (0x76e890),
+then resolves the ordinal from the centre (0x76e8e0). Also used by the random connector and
+rightmost entrance tests (0x774c50, 0x7749c0). Cross-checked with the CC0 road profile methods.
+Live directed probes on the construction bend rejected both forward segments ending at the
+four-zone profile with middle index three and a leading shoulder. The preceding six-zone
+profile admitted both forward lanes. A car already driving continued through the narrowing.

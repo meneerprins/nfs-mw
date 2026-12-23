@@ -165,11 +165,30 @@ fn traffic_spawn_uses_the_destination_lane_offset_at_both_ends() {
     net.nodes[1].profile = 1;
     let mut nav = RoadNav::traffic();
     nav.place(&net, 0, 1, 4, 0.25);
-    assert_eq!(RoadNav::spawn_lanes(&net, 0, 1), [3]);
+    // Both draws resolve to the one remaining traffic lane.
+    assert_eq!(RoadNav::spawn_lanes(&net, 0, 1), [3, 3]);
     assert!(nav.can_traffic_spawn(&net, &mut SplitMix(1)));
     assert_eq!(nav.lane, 3);
     assert!((nav.position.x - 3.5).abs() < 1e-4);
     assert!((nav.lane_line().start().x - 3.5).abs() < 1e-4);
     assert!((nav.lane_line().end().x - 3.5).abs() < 1e-4);
     assert_eq!(RoadNav::spawn_lanes(&net, 0, 0).len(), 2);
+}
+
+#[test]
+fn traffic_can_continue_through_a_narrowing_that_rejects_fresh_spawns() {
+    let mut net = chain_road();
+    let mut end = net.profiles[0].clone();
+    end.zones.truncate(4);
+    net.profiles.push(end);
+    net.nodes[2].profile = 1;
+    let mut nav = RoadNav::traffic();
+    nav.place(&net, 0, 1, 4, 0.9);
+    nav.advance(&net, 30.0, Vec3::ZERO, &mut SplitMix(1));
+    assert_eq!((nav.segment, nav.lane), (1, 3));
+    let mut rng = SplitMix(42);
+    assert!(!nav.can_traffic_spawn(&net, &mut rng));
+    assert_eq!(rng.0, 42);
+    net.nodes[1].profile = 1;
+    assert_eq!(RoadNav::spawn_lanes(&net, 1, 0), [1, 2, 2]);
 }
