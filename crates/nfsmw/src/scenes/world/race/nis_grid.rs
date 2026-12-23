@@ -129,6 +129,7 @@ mod tests {
             bias: 1.0,
             tried: Vec::new(),
             person: None,
+            appearance: None,
         }
     }
 

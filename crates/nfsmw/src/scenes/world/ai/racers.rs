@@ -138,9 +138,12 @@ impl TrafficWorld {
         state.held = spec.held;
         let start = Start { stagger: spec.id as u32 % 8, speed: spec.speed, cruise: Cruise::default(), patrol: false };
         let ground = WorldGround { collision, surfaces };
-        let Some(car) = AiCar::place(model, Role::Racer(Box::new(state)), nav, spec.spawn, start, &ground) else {
+        let Some(mut car) = AiCar::place(model, Role::Racer(Box::new(state)), nav, spec.spawn, start, &ground) else {
             return false;
         };
+        if let Some((name, _)) = super::super::racer_appearance::variant(&spec.model) {
+            car.name = name.to_ascii_uppercase();
+        }
         log::info!(
             "race: racer {} drives {} from ({:.0}, {:.0})",
             spec.id,

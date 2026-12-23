@@ -142,6 +142,8 @@ pub(super) struct RacerPlan {
     pub name_label: Option<String>,
     /// The `pvehicle` name of the car; `None` for the player.
     pub model: Option<String>,
+    /// A separate cached appearance for a generic AI car. Physics and race reports still use model.
+    pub appearance: Option<String>,
     pub spawn: Spawn,
     /// The other side of a generated road slot, only until the grid reaches loaded collision.
     pub road_alternate: Option<glam::Vec3>,

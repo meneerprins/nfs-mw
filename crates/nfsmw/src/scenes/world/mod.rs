@@ -99,6 +99,7 @@ mod race;
 mod race_course_run_tests;
 #[cfg(test)]
 mod race_restart_tests;
+mod racer_appearance;
 mod readiness;
 mod rear_view;
 mod reflections;
