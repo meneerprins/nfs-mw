@@ -260,6 +260,68 @@ binary. Details in the linked docs.
 | Local lamps: 1.3 ms in the per-pixel walk (0.5 of it lamp-shadow lookups), 0.62 ms light fog. | None: the cost follows the lit area; cone and faint-light exits did not pay ([local-lamp-shadows.md](local-lamp-shadows.md)). | |
 | AO 2.7 ms: estimate 1.5, denoise 0.4, composite 0.4. | None: the estimate is bound by its depth reads; a cheaper budget changes the AO ([ambient-occlusion.md](ambient-occlusion.md)). | |
 
+## Round seven: RT shadow edges, near cascades, first sounds (2026-12-22)
+
+Measured in the real game on an RTX 5070 Ti (Vulkan) at 3840x2160 with DLSS Balanced and the settings at or near their
+maximum. Races are the same autopilot race in night rain, 35 s each, two runs per case alternating with the old binary.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| RT sun shadows traced every pixel, though most are fully lit or fully shaded, and 50% resolution broke thin shadows into dashes. | A cheap scout pass finds the edges; only those take the full ray count, at full resolution. Four frames share a larger pattern for the upscaler ([vulkan-ray-shadows.md](vulkan-ray-shadows.md)). | Daytime, eight views, 8 rays: 1.5 ms (50% resolution) to 2.0 ms, against 4.7 ms for 8 rays at 100%. Pixels visibly off a 16-ray 100% image after DLSS: 0.7-1.0% to 0.06-0.13%. In the race: 1.7 to 1.2 ms. |
+| The HDR display pass was followed by a copy that changed nothing, the near cascades drew foliage whose shadow falls outside the view's part of the map, and standing cars and props got slightly new poses every frame. | The display pass writes the output itself, that foliage is left out, and standing objects keep their exact pose. | Together with the row above: 81.7 to 89.0 fps with RT sun shadows (1% low 59.9 to 65.4), 85.1 to 87.1 fps without (1% low unchanged at 61.7). |
+| The first wind, road noise, siren, horn, whoosh or opponent engine read and decoded its bank on the frame thread. | The game-wide banks of a drive and the engine banks of the other racers go to the decode worker ahead of use, which also hands over the file's bytes. | In a pursuit from free roam, 1.2 to 3.3 ms in four frames to none. Loading the police speech (3 ms, once) stays. |
+
+Seen and left: switching RT sun shadows off while driving takes one long frame (37 ms), which makes the full-size shadow
+maps; single frames of 29 ms spent waiting for the GPU appear with the old and the new binary alike.
+
+## Round eight: lamp shadow maps, once-a-second stalls (2026-12-22)
+
+The same race and settings as round seven.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| With 64 shadowed lamps, most shadow maps in reach of a car, a swaying tree or an animated texture were drawn again in full every frame. | A lamp keeps an image of what stands still, and only the parts of the map that moving casters touch are restored and drawn. Opaque casters whose texture animates no longer count as moving. | Lamp shadows 1.65 to 0.86 ms, their draws 6,300 to 1,250 a frame. With RT sun shadows 78 to 85 fps and 1% low 45 to 64; without, 83 to 89 fps and 48 to 66. |
+| Once a second the health history walked every GPU allocation on the frame thread, in normal play too. | Its worker thread makes the report, every five seconds. | 2 ms in one frame of about 85, to none. |
+| New meshes of the ray scene were submitted one by one, looked up a texture's layer for every vertex, and scored every texture of every instance. | One submission for all new meshes, the layer kept along runs of the same texture, and each mesh scored once. | Frames where the ray scene took over 0.7 ms longer than its median: 281 to 110 in a race. |
+| The lamp grid listed a lamp in the corner cells of its bounding square, which its light cannot reach. | Those cells leave it out. | Within the noise; the image is the same. |
+
+The last three rows together, two release runs per case: with RT sun shadows 85.0 fps before and after, 1% low 65.5 to
+67.4; without, 88.6 to 90.0 fps and 67.4 to 69.6. Runs of one binary differ by about 2 fps, so only the 1% low says much.
+
+Tried and dropped, all measured in the same race:
+
+- Lamp lists per 16-pixel screen tile, on top of the world grid: 0.05 ms gained in rain and 0.17 ms dry, after what
+  building the lists costs.
+- Lamps read from a storage buffer instead of a uniform one: slightly slower.
+- Skipping colour and beam reads for lamps that only add a glint: no gain.
+
+What the colour pass still spends in rain (4 ms): the lamps 1.9, cars 1.3 (their reflection ray 0.8, half of it lamps at
+the hit), pooled road reflections 0.85, the wet surface 0.55, light fog 0.25, glass 0.2, glare 0.1. The parts overlap.
+
+## Round nine: the safehouse stall and pipelines nothing draws with (2026-12-22)
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| Leaving the world for the safehouse changes the sun glare setting, which prewarms again. By then the scenery materials existed, so it built their 36 clip-plane pipelines for the garage floor's reflection, which holds only a car. | A planar capture builds the scenery and window variants only when it draws scenery or windows. | A player's trace: one frame of 28 s, the first time after an update of the game. Replayed on a cold driver cache: 4.8 s to 1 ms. |
+| The ray-traced redraw of pooled roads had pipelines for blend modes and colour formats it never draws in, and those of the cars were built one after another. | Only the main view's format and the two modes it draws in; the cars' on worker threads. | 30 pipelines fewer. Loading a world on a cold driver cache: about 25 to 20 s. |
+
+Where RT sun shadows fall through dense foliage they take 3.5 to 5 ms against 1.5 ms elsewhere, which is most of the
+difference between a dip and the average. Tried at four such places and dropped:
+
+- A grid of opacity bounds per texture, to settle most leaf hits without reading the texture: 3.98 to 4.10 ms. One read
+  more per hit costs 0.5 ms, so there is little to win, and reading the grid costs as much.
+- Leaving out the second half of a pixel's rays when the first half agrees: 0.2 to 0.4 ms gained, as pixels are shaded
+  in groups that wait for the slowest. Not worth changing the image for.
+
+Fewer rays do help there (4 instead of 8: 3.7 to 2.5 ms), at the price of noisier edges.
+
+## Round ten: ray-traced geometry of detailed cars (2026-12-23)
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| The hit data of every mesh near the camera shares one buffer of at most 128 MiB, at 64 bytes a vertex. Detailed traffic cars filled it. From then on a mesh that joined could find no room, and the frame packed and uploaded the whole arena (160 MB) again. | A vertex takes 32 bytes: position and texture coordinates as before, colour in its source bytes, the normal as two 16-bit numbers. | A player's trace: 12 such frames of 45 to 54 ms in 20 s, each followed by one of about 30 ms. The same scenes now fill at most half the buffer. |
+| The arena kept a second copy of both buffers in memory, resized as meshes joined. | A mesh's data is held until the frame's upload. A buffer that grows is copied on the GPU. | The slowest update along that trace: 11.6 to 2.9 ms, and 19.6 to 3.7 ms with a detailed car. |
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:

@@ -23,7 +23,7 @@ pub mod experiments;
 pub mod focus;
 pub mod frame;
 pub mod grading;
-pub use experiments::{ExperimentStats, LightingDebug, RenderExperiments};
+pub use experiments::{ExperimentStats, LightingDebug, MAX_LOCAL_LIGHTS, MAX_LOCAL_SHADOWS, RenderExperiments};
 pub mod handles;
 pub mod material;
 pub mod mesh;
@@ -81,7 +81,7 @@ pub use settings::{
 pub use settings::{ShadowQuality, TextureFiltering};
 pub use shadow::ShadowProjection;
 pub use sky::{SkyLayerKind, SkyMaterialDesc, SkyPanorama, SkyPanoramaState, SkyState, SunGlare, SunGlareLayer};
-pub use stats::{BackendInfo, FramePerformance, GpuMemoryReport, RenderStats, WorkloadActivity};
+pub use stats::{BackendInfo, FramePerformance, GpuMemoryReport, GpuMemoryReporter, RenderStats, WorkloadActivity};
 pub use texture::{PixelFormat, TextureDesc};
 pub use treatment::{ColourLook, ColourTreatment, ColourTreatmentOverride};
 pub use ui::{UiLayer, UiMesh, UiTextureComposition, UiTexturePatch, UiVertex};

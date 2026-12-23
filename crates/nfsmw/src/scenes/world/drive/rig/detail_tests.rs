@@ -30,7 +30,7 @@ fn installed_car_detail_switches_cached_meshes_without_uploads_or_actor_mutation
             let r = backend.resources.lock().unwrap();
             (r.meshes, r.textures)
         };
-        let pose = CarPose { position: Vec3::ZERO, rotation: Quat::IDENTITY, wheels: [WheelPose::default(); 4] };
+        let pose = CarPose { position: Vec3::ZERO, rotation: glam::Quat::IDENTITY, wheels: [Default::default(); 4] };
         let near = DetailView {
             view: LodView { position: [0.0, -5.0, 0.0], forward: [0.0, 1.0, 0.0], pixel_scale: 343.0 },
             settings: DetailSettings { car: CarGeometry::High, ..Default::default() },
@@ -125,7 +125,7 @@ fn installed_container_panels_occlude_the_background() {
     )
     .unwrap();
     let rig = CarRig::upload_traffic(&mut renderer, 1, model, CarShading::Glossy, Vec3::Z);
-    let pose = CarPose { position: Vec3::ZERO, rotation: Quat::IDENTITY, wheels: [Default::default(); 4] };
+    let pose = CarPose { position: Vec3::ZERO, rotation: glam::Quat::IDENTITY, wheels: [Default::default(); 4] };
     let mut instances = Vec::new();
     rig.instances(&pose, None, &Default::default(), &mut instances);
     let eye = Vec3::new(-8.0, 12.0, 4.0);

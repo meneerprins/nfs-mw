@@ -33,7 +33,7 @@ pub struct RenderStats {
 }
 
 /// What the backend's GPU memory allocator holds, for leak checks and the health history
-/// (`RenderBackend::memory_report`). Memory a driver or SDK allocates on its own is not in it.
+/// (`RenderBackend::memory_reporter`). Memory a driver or SDK allocates on its own is not in it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GpuMemoryReport {
     /// Bytes in live allocations.
@@ -45,6 +45,9 @@ pub struct GpuMemoryReport {
     /// The allocation labels holding the most memory, biggest first: label, bytes, count.
     pub largest: Vec<(String, u64, usize)>,
 }
+
+/// Makes a [`GpuMemoryReport`] when called, on any thread.
+pub type GpuMemoryReporter = Box<dyn FnOnce() -> Option<GpuMemoryReport> + Send>;
 
 impl GpuMemoryReport {
     /// Total the allocations `(label, bytes)` by label and keep the `keep` biggest.

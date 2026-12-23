@@ -3,6 +3,7 @@ use super::*;
 use crate::gpu::{
     cull::{FACES, Face},
     instances::INSTANCE_LAYOUT,
+    parallel,
     pipelines::{BLEND_ORDER, VERTEX_ATTRIBUTES},
     resources::DEPTH_FORMAT,
     targets::write_mask,
@@ -74,70 +75,79 @@ impl RayPass {
     ) {
         self.group = Self::group(device, &self.scene_layout, bindings, globals);
     }
+    /// Build what `format` lacks, on worker threads: a cold driver cache spends up to a second on each.
     fn prepare(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
-        for mode in BLEND_ORDER {
-            for face in FACES {
-                let key = (format, mode as u8, face);
-                if self.pipelines.contains_key(&key) {
-                    continue;
-                }
-                let (entry, blend, write) = match mode {
-                    BlendMode::Opaque => ("fs_opaque", None, true),
-                    BlendMode::AlphaTest => ("fs_alpha_test", None, true),
-                    BlendMode::AlphaBlend | BlendMode::AlphaOverlay => {
-                        ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false)
-                    }
-                    BlendMode::Subtractive => ("fs_blend", Some(crate::gpu::pipelines::SUBTRACTIVE), false),
-                    BlendMode::Additive => (
-                        "fs_blend",
-                        Some(wgpu::BlendState {
-                            color: wgpu::BlendComponent {
-                                src_factor: wgpu::BlendFactor::SrcAlpha,
-                                dst_factor: wgpu::BlendFactor::One,
-                                operation: wgpu::BlendOperation::Add,
-                            },
-                            alpha: wgpu::BlendComponent::OVER,
-                        }),
-                        false,
-                    ),
-                };
-                let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("car RT material"),
-                    layout: Some(&self.layout),
-                    vertex: wgpu::VertexState {
-                        module: &self.shader,
-                        entry_point: Some("vs_main"),
-                        compilation_options: Default::default(),
-                        buffers: &[
-                            Some(wgpu::VertexBufferLayout {
-                                array_stride: std::mem::size_of::<Vertex>() as u64,
-                                step_mode: wgpu::VertexStepMode::Vertex,
-                                attributes: &VERTEX_ATTRIBUTES,
-                            }),
-                            Some(INSTANCE_LAYOUT),
-                        ],
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &self.shader,
-                        entry_point: Some(entry),
-                        compilation_options: Default::default(),
-                        targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
-                    }),
-                    primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
-                    depth_stencil: Some(wgpu::DepthStencilState {
-                        format: DEPTH_FORMAT,
-                        depth_write_enabled: Some(write),
-                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                        stencil: Default::default(),
-                        bias: Default::default(),
-                    }),
-                    multisample: Default::default(),
-                    multiview_mask: None,
-                    cache: None,
-                });
-                self.pipelines.insert(key, pipeline);
-            }
+        let missing: Vec<(BlendMode, Face)> = BLEND_ORDER
+            .into_iter()
+            .flat_map(|mode| FACES.map(|face| (mode, face)))
+            .filter(|&(mode, face)| !self.pipelines.contains_key(&(format, mode as u8, face)))
+            .collect();
+        let built = parallel::build(&missing, |&(mode, face)| self.make(device, format, mode, face));
+        for ((mode, face), pipeline) in missing.into_iter().zip(built) {
+            self.pipelines.insert((format, mode as u8, face), pipeline);
         }
+    }
+    fn make(
+        &self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        mode: BlendMode,
+        face: Face,
+    ) -> wgpu::RenderPipeline {
+        let (entry, blend, write) = match mode {
+            BlendMode::Opaque => ("fs_opaque", None, true),
+            BlendMode::AlphaTest => ("fs_alpha_test", None, true),
+            BlendMode::AlphaBlend | BlendMode::AlphaOverlay => {
+                ("fs_blend", Some(wgpu::BlendState::ALPHA_BLENDING), false)
+            }
+            BlendMode::Subtractive => ("fs_blend", Some(crate::gpu::pipelines::SUBTRACTIVE), false),
+            BlendMode::Additive => (
+                "fs_blend",
+                Some(wgpu::BlendState {
+                    color: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::SrcAlpha,
+                        dst_factor: wgpu::BlendFactor::One,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                    alpha: wgpu::BlendComponent::OVER,
+                }),
+                false,
+            ),
+        };
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("car RT material"),
+            layout: Some(&self.layout),
+            vertex: wgpu::VertexState {
+                module: &self.shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[
+                    Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &VERTEX_ATTRIBUTES,
+                    }),
+                    Some(INSTANCE_LAYOUT),
+                ],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: write_mask(format) })],
+            }),
+            primitive: wgpu::PrimitiveState { cull_mode: face.cull_mode(), ..Default::default() },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(write),
+                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        })
     }
     pub fn get(&self, format: wgpu::TextureFormat, mode: BlendMode, face: Face) -> Option<&wgpu::RenderPipeline> {
         self.pipelines.get(&(format, mode as u8, face))

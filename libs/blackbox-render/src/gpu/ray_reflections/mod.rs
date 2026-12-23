@@ -12,6 +12,7 @@ mod staging;
 mod surfaces;
 #[cfg(test)]
 mod tests;
+mod vertex;
 
 use super::Renderer;
 use blackbox_gfx::{Instance, MeshDesc, Shading};
@@ -251,6 +252,7 @@ impl Scene {
             let layers_before = self.atlas.len() + self.detail.len();
             self.deferred.clear();
             let mut all_fit = true;
+            let mut builds = mesh::Builds::default();
             for id in new {
                 let resampled = (self.atlas.len() + self.detail.len()).saturating_sub(layers_before);
                 if !self.refresh.contains(&id) && !budget.admit(resampled) {
@@ -263,8 +265,9 @@ impl Scene {
                     break;
                 }
                 let _build = blackbox_trace::scope("Vulkan RT: build BLAS");
-                self.meshes.get_mut(&id).expect("selected mesh").build(device, queue);
+                self.meshes.get_mut(&id).expect("selected mesh").build(device, &mut builds);
             }
+            builds.submit(device, queue);
             self.refresh.clear();
             if !all_fit {
                 // Fragmentation can exhaust the high-water mark even when live data fits.
@@ -299,9 +302,11 @@ impl Scene {
         let mut count = 0;
         let mut complete = true;
         let mut winding = Vec::with_capacity(unique.len().min(bindings::MAX_INSTANCES));
+        let mut builds = mesh::Builds::default();
         for id in self.arena.ids() {
-            self.meshes.get_mut(id).unwrap().build(device, queue);
+            self.meshes.get_mut(id).unwrap().build(device, &mut builds);
         }
+        builds.submit(device, queue);
         for &placements::Placement { instance: i, mask } in &unique {
             let Some(offset) = self.arena.offset(i.mesh.raw()) else {
                 // Any mesh missing from the TLAS, including one still waiting its turn (`staging.rs`), keeps the

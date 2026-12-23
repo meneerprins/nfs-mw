@@ -189,6 +189,8 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     required_features |= adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
     let mut limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
     limits.max_sampled_textures_per_shader_stage = adapter.limits().max_sampled_textures_per_shader_stage.min(17);
+    // The shadow uniform buffer holds the local lights (55 KiB); every desktop driver binds at least 64 KiB.
+    limits.max_uniform_buffer_binding_size = adapter.limits().max_uniform_buffer_binding_size.min(65_536);
     let rays = info.backend == wgpu::Backend::Vulkan
         && ["BLACKBOX_RT_REFLECTIONS", "BLACKBOX_RT_SHADOWS"]
             .iter()

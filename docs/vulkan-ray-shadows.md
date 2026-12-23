@@ -7,7 +7,7 @@ cascaded shadows. The reconstructed Original PC projection stays independent.
 
 The main view traces deterministic sun visibility per visible depth/normal receiver
 within 100 m of the camera. Hard mode uses one central ray; soft mode averages
-4, 8 or 16 spatially decorrelated, stratified samples across the angular sun disc. The outer 20% blends back to cascaded shadows.
+2, 4, 8 or 16 spatially decorrelated, stratified samples across the angular sun disc. The outer 20% blends back to cascaded shadows.
 RT replaces near visibility, rather than multiplying an already shadowed map.
 Only direct-light visibility changes; ambient lighting remains independent.
 Spatial reconstruction follows the actual receiver plane and projected world-space
@@ -37,8 +37,11 @@ assuming unobstructed sunlight. Freed meshes invalidate shared RT storage.
 Advanced controls:
 
 - Soft RT sunlight: optional finite-sun integration. Sun radius is shared with PCSS.
-- RT mask resolution: 50% or 100%, default 50%. Hard shadows stay full resolution.
-- Sun rays per pixel: 4, 8 or 16, default 4. Hard mode always uses one ray.
+- Full detail at shadow edges (`ray_shadow_adaptive`): on by default, soft filtered mode only. See below.
+- Vary rays every frame (`ray_shadow_cycle`): on by default, only acts with a temporal upscaler. See below.
+- RT mask resolution: 50% or 100%, default 50%. Hard shadows stay full resolution. Unused while full detail at
+  shadow edges is on.
+- Sun rays per pixel: 2, 4, 8 or 16, default 4. Hard mode always uses one ray.
 - Two-frame stabilization: optional, motion-reprojected blend of the current and
   previous **unblended** spatial estimates. The result never feeds back into history.
 - RT spatial smoothing: 0–2, default 0.75. Zero disables the additional filter pass.
@@ -93,6 +96,31 @@ Finite-light sampling reference: Khronos Vulkan ray-query shadow tutorial:
 https://docs.vulkan.org/tutorial/latest/Building_a_Simple_Engine/Lighting_Materials/07_shadows.html
 Read as documentation only; no tutorial implementation code was copied.
 
+## Rays at the shadow edges only
+
+Most of a frame is fully lit or fully shaded, and rays there all give the same answer. A scout pass traces two rays
+per pixel at half resolution. The full-resolution pass then looks at the 3x3 scout cells around each pixel that lie on
+its own surface. Where at least three of them agree on full light or full shade the pixel takes that answer without
+a ray; elsewhere it traces the full ray count. A surface with too few cells of its own (a wire, a leaf) traces up to
+four rays. These rays stop at the first occluder, so the distance that sizes the filter is that of any occluder, not
+the nearest.
+
+`edge_rays_match_full_resolution_rays` holds the result to less than one of eight rays of a full-resolution trace.
+
+## Rays that vary over four frames
+
+The rays of a pixel are one lattice, evenly spread in angle and area over the sun disc. With a temporal upscaler
+running, four frames share a lattice of four times the rays and each traces its own quarter; the filter kernel turns
+along. The upscaler averages the frames, as it does for its own jitter. Without one the pattern stays fixed, so
+nothing flickers. Two-frame stabilization at two rays shares a lattice over two frames in the same way.
+
+## Receiver normals at outlines
+
+Rays start off the surface along its geometric normal. That normal came from screen derivatives of the position,
+which at an outline mix the wall with whatever is behind it; rays then started inside the wall and cut dark, jagged
+bites out of lit edges. It now comes from depth, per axis from the neighbour whose depth is closest, and falls back to
+the shading normal where neither neighbour is on the surface. `a_wall_is_lit_up_to_its_own_edge` covers it.
+
 ## Lower-cost mask and cascaded reconstruction
 
 Soft RT can trace at 50% linear resolution (one quarter of the pixels). Depth,
@@ -100,8 +128,8 @@ normals and receiver planes guide the full-resolution gather. Unmatched small
 surfaces retain cascades rather than borrowing an unrelated foreground shadow.
 100% remains the reference option. Disabling smoothing keeps full-resolution rays.
 Reduced resolution can lose fine edges; it is a quality/cost choice, not a free gain.
-Ray directions use a fine world-space seed and no alternating frame phase. The
-spatial kernel also follows world position, avoiding a screen-locked rotation.
+Outside the four-frame cycle, ray directions use a fine world-space seed and the
+spatial kernel follows world position, avoiding a screen-locked rotation.
 
 Cascades blend visibility values through their overlap instead of dithering map
 selection. Bilinear, opacity-weighted blocker moments reduce discrete PCSS search

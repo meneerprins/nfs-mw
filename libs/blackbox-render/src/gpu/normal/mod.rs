@@ -177,21 +177,25 @@ impl Normal {
     pub(super) fn use_clip(&mut self, clip: bool) {
         self.clip = clip;
     }
+    #[cfg(test)]
+    pub(super) fn has_clip_variants(&self) -> bool {
+        self.pipelines.keys().any(|&(_, clip)| clip)
+    }
 
     pub(super) fn prepare(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        (format, culled): (wgpu::TextureFormat, bool),
+        (format, culled, redrawn): (wgpu::TextureFormat, bool, bool),
         frame: &FrameParams,
         cache: Option<&wgpu::PipelineCache>,
         water: (blackbox_gfx::SurfaceWater, blackbox_gfx::RenderExperiments),
     ) {
         let (store, shader, layout, clip) = (self.store, &self.shader, &self.layout, self.clip);
-        pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, |mode, face| {
+        pipeline::fill_faces(self.pipelines.entry((format, clip)).or_default(), culled, &BLEND_ORDER, |mode, face| {
             pipeline::create(device, shader, layout, format, (mode, face), true, store, clip, cache)
         });
-        if let Some(ray) = &mut self.ray {
+        if redrawn && let Some(ray) = &mut self.ray {
             ray.prepare(device, format, culled, store, cache);
         }
         let specular = frame
@@ -327,7 +331,12 @@ impl Normal {
 }
 
 impl Renderer {
-    pub(super) fn prepare_normal(&mut self, frame: &FrameParams, format: wgpu::TextureFormat, culled: bool) {
+    /// `redrawn`: the view's pooled roads are drawn again with ray-traced reflections, which only the main view does.
+    pub(super) fn prepare_normal(
+        &mut self,
+        frame: &FrameParams,
+        (format, culled, redrawn): (wgpu::TextureFormat, bool, bool),
+    ) {
         if self.experiments.enhanced_wet_surfaces {
             self.ensure_glossy();
         }
@@ -356,7 +365,7 @@ impl Renderer {
         normal.prepare(
             &self.device,
             &self.queue,
-            (format, culled),
+            (format, culled, redrawn),
             frame,
             self.pipeline_cache.as_ref(),
             (self.surface_water, self.experiments),

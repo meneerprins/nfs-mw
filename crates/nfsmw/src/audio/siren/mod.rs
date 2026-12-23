@@ -16,7 +16,7 @@ use super::AudioView;
 use super::Group;
 use super::aems::{DelayedSampler, EffectModule};
 
-const BANK: &str = "IG_GLOBAL/SIREN_MB.abk";
+pub(super) const BANK: &str = "IG_GLOBAL/SIREN_MB.abk";
 const CLASS: &str = "SIREN";
 
 /// Where each slot's siren is and how it moves, when its voice is on.

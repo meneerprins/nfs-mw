@@ -35,6 +35,8 @@ fn stored_spawner_quaternion_places_root_without_normalizing_its_offset() {
         for alpha in [0.0, 0.5, 1.0] {
             assert!(body.transform(alpha).abs_diff_eq(p.transform, 1e-5), "the initial mesh must not move");
         }
+        let resting = body.transform(0.0);
+        assert!((0..100).all(|step| body.transform(step as f32 * 0.01) == resting), "a resting body keeps its bits");
         body.rigid.position += Vec3::splat(10.0);
         body.restore(spec);
         assert!(body.rigid.position.distance(at + offset) < 1e-5, "restoration retains the authored centre");

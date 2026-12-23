@@ -91,6 +91,7 @@ impl Audio {
     }
 
     fn load_speech(&mut self) -> Result<Speech, String> {
+        let _trace = blackbox_trace::scope("Audio: load speech");
         let db = self.database()?;
         let events = nfsmw_data::speech::events(&db);
         if events.is_empty() {

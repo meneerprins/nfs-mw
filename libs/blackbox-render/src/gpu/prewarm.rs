@@ -58,7 +58,7 @@ impl Renderer {
         let frame = self.warm_params();
         let formats = self.scene_formats();
         self.warm_formats(&formats, &frame);
-        self.warm_clip_variants(&frame);
+        self.warm_clip_variants();
         self.warm_frame(&frame);
         self.warm_captures(&frame);
         // Captures leave their own format selected; the next scene pass selects its format again, but keep the
@@ -194,17 +194,19 @@ impl Renderer {
 
     /// The clip-plane variants a planar-reflection capture draws with (see [`Self::select_clip_variant`]). A planar
     /// capture needs projected captures, reflections on and the HDR scene format, so the variants are built, in that
-    /// format only, just when all three hold; every other renderer never compiles them.
-    fn warm_clip_variants(&mut self, frame: &FrameParams) {
+    /// format only, just when all three hold; every other renderer never compiles them. The game's captures hold a car
+    /// over a floor, so the scenery and window families are left to a capture that draws them: they cost a cold driver
+    /// cache half a minute.
+    fn warm_clip_variants(&mut self) {
         let planar = self.caps.projected_reflections
             && self.graphics.reflections != ReflectionQuality::Off
             && self.hdr_format == super::targets::HDR_FORMAT;
         if !planar {
             return;
         }
-        self.select_clip_variant(true);
-        self.warm_formats(&[super::targets::HDR_FORMAT], frame);
-        self.select_clip_variant(false);
+        self.pipelines.use_clip(true);
+        self.pipelines.use_format(&self.device, super::targets::HDR_FORMAT, self.glossy.is_some());
+        self.pipelines.use_clip(false);
     }
 
     /// What a scene pass into each of `formats` builds on its first use, without drawing. The scene pipelines and
@@ -214,6 +216,7 @@ impl Renderer {
         let (device, queue) = (&self.device, &self.queue);
         let cache = self.pipeline_cache.as_ref();
         let glossy = self.glossy.is_some();
+        let scene_format = self.targets.color_format();
         // The culling variants are warmed once a single-sided draw exists; the key in `Warmed` brings the next
         // prewarm back to build them.
         let culled = self.pipelines.culled();
@@ -227,7 +230,14 @@ impl Renderer {
             if let Some(normal) = normal {
                 scope.spawn(|| {
                     formats.iter().for_each(|&format| {
-                        normal.prepare(device, queue, (format, culled), frame, cache, Default::default())
+                        normal.prepare(
+                            device,
+                            queue,
+                            (format, culled, format == scene_format),
+                            frame,
+                            cache,
+                            Default::default(),
+                        )
                     })
                 });
             }

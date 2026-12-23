@@ -35,7 +35,13 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
                     .on_hover_text("Samples the sun disc: contact edges stay tight, elevated blockers cast broader edges. Surface-aware upsampling and optional two-frame stabilization. Lower mask resolution reduces ray cost.");
                 if lab.options.ray_soft_shadows {
                     super::controls::slider(ui, &mut lab.options.sun_angle, 0.0..=2.0, "Sun radius °", defaults.sun_angle);
-                    super::controls::choice(ui, "RT mask resolution %", &mut lab.options.ray_shadow_resolution, &[50, 100], defaults.ray_shadow_resolution);
+                    super::controls::checkbox(ui, &mut lab.options.ray_shadow_adaptive, "Full detail at shadow edges", defaults.ray_shadow_adaptive)
+                        .on_hover_text("Finds the shadow edges at half resolution, then traces only those at full resolution with all rays per pixel. Replaces the mask resolution setting.");
+                    super::controls::checkbox(ui, &mut lab.options.ray_shadow_cycle, "Vary rays every frame", defaults.ray_shadow_cycle)
+                        .on_hover_text("Four frames share one larger ray pattern, which DLSS or FSR 3 averages. Smoother edges for the same rays; without a temporal upscaler it does nothing.");
+                    ui.add_enabled_ui(!lab.options.ray_shadow_adaptive, |ui| {
+                        super::controls::choice(ui, "RT mask resolution %", &mut lab.options.ray_shadow_resolution, &[50, 100], defaults.ray_shadow_resolution);
+                    });
                     ui.small("50% traces one quarter of the pixels and reconstructs full-resolution visibility using depth and normals. Fine unmatched surfaces retain cascades. 100% is the quality reference.");
                     super::controls::choice(ui, "Sun rays per pixel", &mut lab.options.ray_shadow_samples, &[2, 4, 8, 16], defaults.ray_shadow_samples);
                     super::controls::slider(ui, &mut lab.options.ray_shadow_filter, 0.0..=2.0, "RT spatial smoothing", defaults.ray_shadow_filter);
@@ -218,7 +224,7 @@ fn local_lights(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
         super::controls::checkbox(ui, &mut lab.options.local_traffic_headlights, "Traffic headlight beams", defaults.local_traffic_headlights)
             .on_hover_text("Nearby traffic uses its lamp markers and damage state. Beams share the light and shadow budgets.");
         super::controls::choice(ui, "Traffic cars with beams", &mut lab.options.local_traffic_limit, &[0, 2, 4, 6, 8], defaults.local_traffic_limit);
-        super::controls::slider(ui, &mut lab.options.local_light_distance, 80.0..=600.0, "Local light visibility distance (m)", defaults.local_light_distance)
+        super::controls::slider(ui, &mut lab.options.local_light_distance, 80.0..=1000.0, "Local light visibility distance (m)", defaults.local_light_distance)
             .on_hover_text("Maximum camera distance for loaded tunnel and street fixtures. Higher values can increase lighting and shadow cost.");
         super::controls::slider(ui, &mut lab.options.local_light_strength, 0.0..=5.0, "Tunnel light strength", defaults.local_light_strength);
         super::controls::slider(ui, &mut lab.options.local_street_strength, 0.0..=5.0, "Street light strength", defaults.local_street_strength);
@@ -240,11 +246,11 @@ fn local_lights(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
         super::controls::slider(ui, &mut lab.options.local_player_beam_lift, -1.0..=1.5, "Player headlight lift (°)", defaults.local_player_beam_lift)
             .on_hover_text("Positive angles raise the beam and its upper edge. The lights follow vehicle pitch.");
         super::controls::slider(ui, &mut lab.options.local_traffic_headlight_strength, 0.0..=5.0, "Traffic headlight strength", defaults.local_traffic_headlight_strength);
-        super::controls::choice(ui, "Active light limit", &mut lab.options.local_light_limit, &[8, 16, 32, 64, 128], defaults.local_light_limit);
-        super::controls::choice(ui, "Shadowed lights", &mut lab.options.local_shadow_count, &[0, 2, 4, 8, 16], defaults.local_shadow_count);
+        super::controls::choice(ui, "Active light limit", &mut lab.options.local_light_limit, &[8, 16, 32, 64, 128, 192, 256], defaults.local_light_limit);
+        super::controls::choice(ui, "Shadowed lights", &mut lab.options.local_shadow_count, &[0, 2, 4, 8, 16, 24, 32, 48, 64], defaults.local_shadow_count);
         super::controls::choice(ui, "Local shadow resolution", &mut lab.options.local_shadow_resolution, &[512, 1024, 2048], defaults.local_shadow_resolution);
         super::controls::slider(ui, &mut lab.options.local_shadow_filter, 0.0..=3.0, "Local shadow softness", defaults.local_shadow_filter);
-        super::controls::slider(ui, &mut lab.options.local_shadow_distance, 20.0..=240.0, "Local shadow distance (m)", defaults.local_shadow_distance);
+        super::controls::slider(ui, &mut lab.options.local_shadow_distance, 20.0..=400.0, "Local shadow distance (m)", defaults.local_shadow_distance);
         super::controls::slider(ui, &mut lab.options.local_specular_strength, 0.0..=1.0, "Local highlight strength", defaults.local_specular_strength)
             .on_hover_text("Adds local specular highlights on reflective surfaces. Set to zero to skip their extra shading.");
         let mib = lab.options.local_shadow_count * lab.options.local_shadow_resolution.pow(2) * 4 / (1024 * 1024);

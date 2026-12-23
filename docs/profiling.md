@@ -105,8 +105,9 @@ of the game grows by about half a gigabyte with every world load.
 ## Memory over a session
 
 The trace's health history (one sample a second, the last ten minutes) holds the process memory counters and, on
-Vulkan, what the renderer's GPU allocator holds, with its largest labels. `NFSMW_HEALTH_LOG=<file>` writes every sample
-to a JSON-lines file as well, for long unattended runs. Compare the same place in the game before and after several
+Vulkan, what the renderer's GPU allocator holds, with its largest labels. The allocator's part is renewed every five
+seconds, on the history's own thread: the walk over every allocation takes about 2 ms.
+`NFSMW_HEALTH_LOG=<file>` writes every sample to a JSON-lines file as well, for long unattended runs. Compare the same place in the game before and after several
 world loads: commit peaks for a moment while a world uploads.
 
 The buffer grows on demand up to four million events, enough for longer high-FPS

@@ -116,9 +116,13 @@ impl Shadows {
             prelit_cutout: make("fs_prelit_cutout"),
             buffers,
             groups,
+            cutout_instances: (0..super::slice::CULLED)
+                .map(|_| crate::gpu::instances::InstanceBuffer::new(device))
+                .collect(),
             instances: (0..layers).map(|_| crate::gpu::instances::InstanceBuffer::new(device)).collect(),
             bounds: Vec::new(),
             selected: Vec::new(),
+            cutouts: Vec::new(),
             scratch: Default::default(),
             caster_slots: Vec::new(),
             store,

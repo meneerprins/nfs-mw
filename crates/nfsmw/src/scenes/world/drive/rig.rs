@@ -5,10 +5,10 @@ use std::collections::{HashMap, HashSet};
 
 use blackbox_gfx::{Instance, MeshHandle, RenderBackend, Shading};
 use blackbox_scene::upload_solid;
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Vec3};
 use nfsmw_data::car::mods::driver_poses as poses;
 use nfsmw_data::car::mods::hinged::{self, Hinge, Pose};
-use nfsmw_data::car::{CarModel, TextureSwaps, WheelPose};
+use nfsmw_data::car::{CarModel, TextureSwaps};
 
 use crate::scenes::car::materials::{CarMaterials, set_lighting};
 use crate::scenes::world::car_lights::CarLights;
@@ -23,42 +23,13 @@ mod detail_tests;
 pub use dash::DashState;
 mod glass;
 pub use glass::SurfaceDamage;
+mod pose;
+pub use pose::CarPose;
 #[cfg(test)]
 mod surface_tests;
 mod upload;
 use crate::settings::CarShading;
 use upload::{upload_parts, upload_solids};
-
-/// Where the car is and how its wheels sit, in the world.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CarPose {
-    /// The car model's origin in the world (render space: x forward, y left, z up).
-    pub position: Vec3,
-    /// The car model's frame in the world.
-    pub rotation: Quat,
-    /// The wheels in the model's order: front left, front right, rear right, rear left.
-    pub wheels: [WheelPose; 4],
-}
-
-impl CarPose {
-    /// Between two physics steps, `t` of the way from `self` to `next`.
-    pub fn lerp(&self, next: &CarPose, t: f32) -> CarPose {
-        let mix = |a: f32, b: f32| a + (b - a) * t;
-        CarPose {
-            position: self.position.lerp(next.position, t),
-            rotation: self.rotation.slerp(next.rotation, t),
-            wheels: std::array::from_fn(|i| {
-                let (a, b) = (self.wheels[i], next.wheels[i]);
-                let spin = super::sim::roll_between(a.spin, b.spin, t);
-                WheelPose { steer: mix(a.steer, b.steer), spin, travel: mix(a.travel, b.travel) }
-            }),
-        }
-    }
-
-    pub fn transform(&self) -> Mat4 {
-        Mat4::from_rotation_translation(self.rotation, self.position)
-    }
-}
 
 /// One uploaded part: which placement of the model it is.
 struct Part {
@@ -463,29 +434,6 @@ mod tests {
     use blackbox_hash::bstring_hash;
 
     use super::*;
-
-    fn pose(x: f32, yaw: f32) -> CarPose {
-        CarPose {
-            position: Vec3::new(x, 0.0, 0.0),
-            rotation: Quat::from_rotation_z(yaw),
-            wheels: [WheelPose { steer: x, spin: x * 0.02, travel: 0.0 }; 4],
-        }
-    }
-
-    #[test]
-    fn interpolates_position_rotation_and_wheels() {
-        let mid = pose(0.0, 0.0).lerp(&pose(10.0, 1.0), 0.5);
-        assert!((mid.position.x - 5.0).abs() < 1e-5);
-        assert!((mid.rotation.to_euler(glam::EulerRot::ZYX).0 - 0.5).abs() < 1e-5);
-        assert!((mid.wheels[2].steer - 5.0).abs() < 1e-5 && (mid.wheels[3].spin - 0.1).abs() < 1e-5);
-    }
-
-    #[test]
-    fn transform_moves_the_model() {
-        let p = pose(3.0, std::f32::consts::FRAC_PI_2);
-        let moved = p.transform().transform_point3(Vec3::X);
-        assert!((moved - Vec3::new(3.0, 1.0, 0.0)).length() < 1e-5);
-    }
 
     #[test]
     fn cracking_a_window_changes_only_its_placeholder() {

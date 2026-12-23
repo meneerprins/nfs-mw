@@ -276,6 +276,9 @@ extern "C" int bb_sl_evaluate(void* command, const Image* images, const Frame* f
     if (result != sl::Result::eOk) return static_cast<int>(result);
     const sl::BaseStructure* inputs[] = {&viewport};
     result = p_slEvaluateFeature(sl::kFeatureDLSS, *current_frame, inputs, 1, command);
+    // Streamline puts this warning over the success of an evaluation it did record, while video memory is full.
+    // Taken for a failure, one such moment would switch DLSS off for the rest of the session.
+    if (result == sl::Result::eWarnOutOfVRAM) result = sl::Result::eOk;
     if (result == sl::Result::eOk) ++evaluations;
     return static_cast<int>(result);
 }

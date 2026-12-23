@@ -8,7 +8,7 @@ use blackbox_mixmap::{InputKey, Mixer, ObjectRef};
 use super::aems::{DelayedSampler, EffectModule};
 use super::{Audio, Group};
 
-const BANK: &str = "IG_GLOBAL/FX_Misc_MB.abk";
+pub(super) const BANK: &str = "IG_GLOBAL/FX_Misc_MB.abk";
 const OBJECT: ObjectRef = ObjectRef { state: 0, instance: 0, object: 4 };
 const TICK: f64 = 1.0 / 60.0;
 const MAX_TICKS: usize = 240;

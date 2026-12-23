@@ -4,22 +4,23 @@ use super::super::{
     cull::{FACES, Face},
     draw_list::instance_view::instance_layout,
     parallel,
-    pipelines::{BLEND_ORDER, VERTEX_ATTRIBUTES},
+    pipelines::VERTEX_ATTRIBUTES,
     resources::DEPTH_FORMAT,
     targets::write_mask,
 };
 use blackbox_gfx::BlendMode;
 
-/// One pipeline per blend mode in `BLEND_ORDER`, for each face setting built so far, in [`FACES`] order: the
-/// two-sided set first, the culling sets once a single-sided draw exists.
-pub(in crate::gpu) type FaceSets = Vec<[wgpu::RenderPipeline; BLEND_ORDER.len()]>;
+/// One pipeline per blend mode in `BLEND_ORDER` (or its first few), for each face setting built so far, in [`FACES`]
+/// order: the two-sided set first, the culling sets once a single-sided draw exists.
+pub(in crate::gpu) type FaceSets = Vec<Vec<wgpu::RenderPipeline>>;
 
-/// Add the face settings `sets` lacks: the two-sided set, and with `culled` the culling sets. `make` builds the
-/// pipeline of one blend mode and face setting; the missing ones are built on worker threads (see
-/// [`parallel`]), as a cold driver cache spends up to half a second on each.
+/// Add the face settings `sets` lacks, for the blend modes `modes`: the two-sided set, and with `culled` the culling
+/// sets. `make` builds the pipeline of one blend mode and face setting; the missing ones are built on worker threads
+/// (see [`parallel`]), as a cold driver cache spends up to half a second on each.
 pub(in crate::gpu) fn fill_faces(
     sets: &mut FaceSets,
     culled: bool,
+    modes: &[BlendMode],
     make: impl Fn(BlendMode, Face) -> wgpu::RenderPipeline + Sync,
 ) {
     let wanted = match culled {
@@ -30,13 +31,11 @@ pub(in crate::gpu) fn fill_faces(
     if missing.is_empty() {
         return;
     }
-    let keys: Vec<(Face, BlendMode)> = missing.iter().flat_map(|&face| BLEND_ORDER.map(|mode| (face, mode))).collect();
+    let keys: Vec<(Face, BlendMode)> =
+        missing.iter().flat_map(|&face| modes.iter().map(move |&mode| (face, mode))).collect();
     let mut built = parallel::build(&keys, |&(face, mode)| make(mode, face)).into_iter();
     for _ in missing {
-        let set: Vec<wgpu::RenderPipeline> = built.by_ref().take(BLEND_ORDER.len()).collect();
-        let set =
-            set.try_into().unwrap_or_else(|_: Vec<wgpu::RenderPipeline>| unreachable!("one pipeline per blend mode"));
-        sets.push(set);
+        sets.push(built.by_ref().take(modes.len()).collect());
     }
 }
 

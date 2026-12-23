@@ -163,7 +163,11 @@ the cascade volume still culls each mesh. Streaming residency remains the limit.
 Cascade extents use minimum enclosing spheres and snapped light-space centres.
 Cascade 0 renders every frame, cascade 1 every second frame and the others every fourth (staggered); a skipped
 cascade keeps the matrix it was rendered with, and a camera cut, a resize, a turn of the sun or a drift of ten
-texels refreshes it at once. Far cascades snap to coarser steps so cached shadows can reuse them. The receiver
+texels refreshes it at once. No frame has more than one cascade due besides the nearest, and a far cascade takes a
+small sun step on its own turn. The nearest two leave out alpha-tested casters (foliage, fences) whose shadow falls
+beside their slice of the view; reflection captures and ray hits read those from the third cascade
+(`shadows/slice.rs`), and a quick turn of the camera refreshes the second at once. Cutout alpha takes one tap at
+the mip level an anisotropic lookup would pick. Far cascades snap to coarser steps so cached shadows can reuse them. The receiver
 returns at once when its blocker search finds nothing, filters with a Vogel disk rotated by interleaved
 gradient noise, and dithers between two cascades in their overlap instead of blending both.
 Sixteen texels of additional boundary coverage protect snapping, PCF and PCSS
