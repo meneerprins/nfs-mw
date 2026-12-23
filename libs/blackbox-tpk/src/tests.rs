@@ -4,7 +4,7 @@ use crate::info::InfoRecord;
 use crate::reader::read_compressed_texture;
 use crate::{
     AlphaUsage, PixelFormat, TexturePack, layout, read_texture_packs, read_texture_packs_filtered,
-    read_texture_packs_ranged,
+    read_texture_packs_ranged, visit_textures_ranged,
 };
 
 const V5: &layout::PackLayout = layout::LAYOUTS[0];
@@ -269,6 +269,9 @@ fn assert_ranged_matches(file: &[u8], keep: impl Fn(u32) -> bool + Copy) -> usiz
     let ranged = read_texture_packs_ranged(&mut src, keep).unwrap();
     assert_eq!(ranged, expected(file, keep));
     assert_eq!(ranged, read_texture_packs_filtered(file, keep).unwrap());
+    let mut visited = Vec::new();
+    visit_textures_ranged(&mut std::io::Cursor::new(file), keep, |texture| visited.push(texture)).unwrap();
+    assert_eq!(visited, ranged.iter().flat_map(|pack| pack.textures.clone()).collect::<Vec<_>>());
     src.read
 }
 

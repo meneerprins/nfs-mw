@@ -49,9 +49,11 @@ Ripples shift the highlight with the reflected scene. A softer streak remains
 at the margins. No extra light appears without a visible local source.
 Dry shading is unchanged.
 
-Enhanced skylight treats tree cards as clusters of leaves. Some skylight
+Enhanced skylight treats tree cards, hedges and shrubs as clusters of leaves. Some skylight
 reaches gaps in the canopy and some direct light passes through backlit
-leaves. Clouds and shadow visibility still attenuate the direct term. The
+leaves. Clouds and shadow visibility still attenuate the direct term. Leaves in
+the shade of their own plant keep up to 60% of that passed-on light; the shade of
+anything else takes it all. The
 world skylight slider controls this response. The extra fill and transmission
 fade to a quarter strength at full night. Nearby lamps and headlamps still
 illuminate leaves independently. With car skylight enabled,

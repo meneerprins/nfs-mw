@@ -45,6 +45,7 @@ mod interactive;
 pub mod menu;
 mod menu_ambience;
 mod mixer;
+mod moment_recordings;
 mod moment_stream;
 pub mod nis;
 pub mod oneshot;
@@ -123,6 +124,9 @@ pub struct Audio {
     thunder: thunder::Slot,
     /// The one moment stream the moment recordings share.
     moments: moment_stream::Stream,
+    /// The decoded recordings of the moments, and whether a drive's were asked for (`preload_moments`).
+    recordings: moment_recordings::Recordings,
+    moments_preloaded: bool,
     nis: nis::NisAudio,
     stream_levels: stream_levels::Slot,
     dir: GameDir,
@@ -244,6 +248,8 @@ impl Audio {
             explosion: explosion::Slot::default(),
             thunder: thunder::Slot::default(),
             moments: moment_stream::Stream::default(),
+            recordings: moment_recordings::Recordings::default(),
+            moments_preloaded: false,
             nis: nis::NisAudio::default(),
             stream_levels: stream_levels::Slot::default(),
             dir,

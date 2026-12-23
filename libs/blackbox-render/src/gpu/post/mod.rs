@@ -76,12 +76,17 @@ pub(super) struct PassContext<'a> {
     pub output_size: (u32, u32),
     /// The jitter and matrices of the frame when a temporal upscaler works on it, else `None`.
     pub temporal: Option<&'a TemporalFrame>,
+    /// The surfaces of the frame when DLSS Ray Reconstruction denoises it, else `None`.
+    #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
+    pub guides: Option<&'a super::surface::targets::Targets>,
     /// Whether this output is being submitted to frame generation.
     pub frame_generation: bool,
     /// A secondary view such as the rear-view mirror, not a capture of the main view.
     pub secondary_view: bool,
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
     pub dlss_model: u32,
+    #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]
+    pub reconstruction_preset: u32,
     /// The command buffers queued ahead of the encoder the chain records into. A pass that submits that encoder
     /// itself sends them first.
     #[allow(dead_code, reason = "used by the optional Windows Streamline pass")]

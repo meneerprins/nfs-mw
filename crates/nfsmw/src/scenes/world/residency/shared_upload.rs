@@ -210,6 +210,7 @@ impl Residency {
             self.shared_upload = Some(SharedUpload::new(pending, globals, self.texture_discard.unwrap_or(0)));
         }
         let Some(mut upload) = self.shared_upload.take() else { return };
+        self.note_progress();
         let budget = self.upload_budget();
         if !upload.advance(renderer, budget, &self.catalog, &self.override_groups) {
             self.shared_upload = Some(upload);

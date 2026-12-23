@@ -26,6 +26,15 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
             super::controls::checkbox(ui, &mut lab.options.ray_sun_shadows, "Hardware RT sun shadows", defaults.ray_sun_shadows)
                 .on_hover_text("Vulkan prototype: sun shadows near the camera, cascaded shadows farther away. Reuses RT geometry. Soft mode can use a short, two-frame history. Requires an RT-enabled launch.");
         });
+        ui.add_enabled_ui(lab.ray_reflections_available, |ui| {
+            super::controls::checkbox(ui, &mut lab.options.bounce_light, "RT bounce light", defaults.bounce_light)
+                .on_hover_text("Traces the light that surfaces send to each other: darker under bridges and between buildings, tinted beside sunlit walls, and at night lit by lamps, signs and headlights on the surfaces around. Requires an RT-enabled launch.");
+            if lab.options.bounce_light {
+                super::controls::slider(ui, &mut lab.options.bounce_light_strength, 0.0..=1.0, "Bounce light strength", defaults.bounce_light_strength);
+                super::controls::slider(ui, &mut lab.options.bounce_light_sun, 0.0..=8.0, "Bounced sun and lamp light", defaults.bounce_light_sun);
+                super::controls::slider(ui, &mut lab.options.bounce_light_floor, 0.0..=1.0, "Darkest closed-in shade", defaults.bounce_light_floor);
+            }
+        });
         super::controls::checkbox(ui, &mut lab.options.original_shadows, "Original shadow overlays", defaults.original_shadows);
         ui.collapsing("Advanced RT sun shadows", |ui| {
             ui.add_enabled_ui(lab.options.ray_sun_shadows, |ui| {

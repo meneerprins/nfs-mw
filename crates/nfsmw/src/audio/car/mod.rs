@@ -169,9 +169,7 @@ impl Audio {
             self.preload_car_sounds(&state.car, state.upgrades);
         }
         if state.is_some() {
-            self.prepare_breaker_moments();
-            self.prepare_explosion();
-            self.prepare_thunder();
+            self.preload_moments();
         }
         self.update_speedbreaker(state.is_some_and(|state| state.view.speedbreaker), dt);
         self.update_thunder(state.map(|state| state.view), dt);

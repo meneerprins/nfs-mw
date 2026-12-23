@@ -32,8 +32,9 @@ pub(super) const PASSES: [&str; PAIRS] = [
     // The lamp maps and the cascade history, inside `local_shadows`.
     "lamp_shadows",
     "cascade_history",
+    "bounce_light",
 ];
-const PAIRS: usize = 18;
+const PAIRS: usize = 19;
 /// Pairs after [`PAIRS`] for the post chain's passes, one each in chain order (`Timing::post_pass`).
 const POST_PAIRS: usize = 12;
 const QUERIES: usize = (PAIRS + POST_PAIRS) * 2;
@@ -54,6 +55,7 @@ pub(super) mod pair {
     pub const CASCADE: usize = 12;
     pub const LAMP_SHADOWS: usize = 16;
     pub const CASCADE_HISTORY: usize = 17;
+    pub const BOUNCE: usize = 18;
 }
 
 pub(super) const FEATURES: wgpu::Features =

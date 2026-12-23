@@ -51,4 +51,4 @@ pub mod visual_treatment;
 pub mod world;
 
 pub use files::{memo, shared_unwrapped};
-pub use files::{read_unwrapped, read_wanted_textures};
+pub use files::{read_unwrapped, read_wanted_textures, visit_wanted_textures};

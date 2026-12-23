@@ -37,6 +37,7 @@ impl Residency {
                 break;
             }
             spent += bytes;
+            self.note_progress();
             self.upload_tile(renderer, data, refreshing);
         }
     }

@@ -189,7 +189,6 @@ pub struct WorldScene {
     pursuit_trace: pursuit_trace::PursuitTrace,
     detail: detail::DetailState,
     garage: crate::garage::Model,
-    garage_parts: Option<nfsmw_data::car::customization::Inventory>,
     garage_open: bool,
     /// A tools overlay (F5, F8) is open; with the preference on, the world pauses as the testing pause does.
     overlay_open: bool,

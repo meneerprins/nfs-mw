@@ -124,6 +124,7 @@ impl Residency {
         for streamer in 0..self.mod_streamers.len() {
             let events: Vec<StreamerEvent> = std::iter::from_fn(|| self.mod_streamers[streamer].poll()).collect();
             for event in events {
+                self.note_progress();
                 match event {
                     StreamerEvent::Collision { .. } => {}
                     StreamerEvent::Loaded(mut data) => {

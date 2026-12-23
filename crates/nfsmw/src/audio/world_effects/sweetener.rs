@@ -1,33 +1,22 @@
 //! The world's moment voice: impact sweeteners (a booth breaking apart, a car crash), sequence moments and the
 //! breaker moments the marker queue releases. Admission belongs to the shared moment stream. Spec:
 //! `scenery-effect-audio.md` ("Stream sweeteners", "Shared moment stream").
+use super::super::moment_recordings::STREAM;
 use super::super::moment_stream::Owner;
-use super::super::radio::feeder::FileSource;
-use super::super::{Audio, AudioView, Group, explosion, pcm, trace::Record, volume};
+use super::super::{Audio, AudioView, Group, explosion, trace::Record, volume};
 use blackbox_mixmap::{InputKey, Mixer};
-use ea_audio::speech::SpeechIndex;
 use glam::Vec3;
 use kira::Tween;
 use kira::sound::PlaybackState;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
-use nfsmw_data::sound::{MomentSound, moment_takes};
-use std::collections::HashMap;
+use kira::sound::static_sound::StaticSoundHandle;
+use nfsmw_data::sound::MomentSound;
 use std::time::Duration;
 
-const INDEX: &str = "SOUND/STREAMS/NISAudio.idx";
-const STREAM: &str = "SOUND/STREAMS/NISAudio.big";
 /// A request this near the world origin, in metres, names no place: the moment follows the player's car.
 const NO_PLACE: f32 = 1.0;
 
-struct Moment {
-    definition: MomentSound,
-    takes: Vec<StaticSoundData>,
-}
-
 #[derive(Default)]
 pub(in crate::audio) struct Voice {
-    /// Decoded moments by collection key; `None` remembers one that cannot play.
-    moments: HashMap<u32, Option<Moment>>,
     mixer: Option<Mixer>,
     voice: Option<StaticSoundHandle>,
     current: Option<(u32, MomentSound)>,
@@ -44,40 +33,6 @@ impl Voice {
 
     pub fn is_playing(&self) -> bool {
         self.voice.as_ref().is_some_and(|voice| voice.state() != PlaybackState::Stopped)
-    }
-
-    /// Decodes moment `key` ahead of its release.
-    pub fn prepare(&mut self, audio: &mut Audio, key: u32) {
-        self.moment(audio, key);
-    }
-
-    fn moment(&mut self, audio: &mut Audio, key: u32) -> Option<&Moment> {
-        self.moments
-            .entry(key)
-            .or_insert_with(|| {
-                Self::load(audio, key).inspect_err(|error| log::warn!("moment {key:08X} unavailable: {error}")).ok()
-            })
-            .as_ref()
-    }
-
-    fn load(audio: &mut Audio, key: u32) -> Result<Moment, String> {
-        let db = audio.database()?;
-        let definition = MomentSound::by_key(&db, key).ok_or_else(|| format!("moment {key:08X} missing"))?;
-        let index = audio.dir.read(INDEX).map_err(|e| e.to_string())?;
-        let found = moment_takes(&index, definition)?;
-        if found.is_empty() {
-            return Err(format!("moment {key:08X} selects no recording"));
-        }
-        let parsed = SpeechIndex::parse(&index).map_err(|e| e.to_string())?;
-        let file =
-            FileSource::open(audio.dir.resolve(STREAM).ok_or("NISAudio.big missing")?).map_err(|e| e.to_string())?;
-        let takes = found
-            .into_iter()
-            .map(|(bank, take)| {
-                parsed.banks()[bank].decode(&file, take).map(|d| pcm::stream(&d)).map_err(|e| e.to_string())
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        Ok(Moment { definition, takes })
     }
 
     fn mixer(&mut self, audio: &Audio) -> Option<&mut Mixer> {
@@ -100,8 +55,14 @@ impl Voice {
         let place = Some(at.unwrap_or(point)).filter(|place| place.length() >= NO_PLACE);
         let point = place.unwrap_or(view.car_position);
         let plays = self.plays;
-        let Some(moment) = self.moment(audio, key) else { return };
-        let (definition, data) = (moment.definition, moment.takes[plays % moment.takes.len()].clone());
+        let moment = match audio.recordings.get(&audio.dir, key) {
+            Ok(moment) => moment,
+            Err(error) => {
+                log::warn!("moment {key:08X} unavailable: {error}");
+                return;
+            }
+        };
+        let (definition, data) = (moment.definition, moment.takes[plays % moment.takes.len()].sound.clone());
         let Some(mixer) = self.mixer(audio) else { return };
         explosion::publish(mixer, point, view);
         set_movie(mixer, audio.movie_active);

@@ -162,3 +162,31 @@ fn installed_cached_vinyl_rebuilds_equal_the_uncached_ones() {
         selection.parts[Category::Spoiler as usize] = None;
     }
 }
+
+/// The look through the artwork, a picture at a time on several threads, offers what reading all of it at once offers.
+#[test]
+#[ignore = "requires an installed game (NFSMW_GAME_DIR, optional NFSMW_TEST_OVERLAY and NFSMW_TEST_CAR)"]
+fn installed_offered_vinyls_are_the_ones_with_matching_artwork() {
+    let Some((dir, car)) = installed() else { return };
+    let tables = CarTables::load(&dir).unwrap();
+    let car_type = tables.car_type_for_folder(&car).unwrap().clone();
+    let parts: Vec<_> = tables.parts.parts().iter().filter(|part| part.part_id == 79).collect();
+    let hashes = |part: &blackbox_carparts::Part| {
+        let (artwork, mask) = names(&tables, &car_type, part);
+        (bstring_hash(&artwork), bstring_hash(&mask))
+    };
+    let wanted = parts.iter().flat_map(|part| <[u32; 2]>::from(hashes(part))).collect();
+    let all = super::textures(&dir, &car, &wanted).unwrap();
+    let start = Instant::now();
+    let offered = super::available(&dir, &car, &tables, &car_type).unwrap();
+    println!("{} vinyls of {car} in {:.1} ms", offered.len(), ms(start));
+    for part in parts {
+        let (artwork, mask) = hashes(part);
+        let pair = all.get(&artwork).zip(all.get(&mask));
+        let usable = pair.is_some_and(|(a, b)| {
+            (a.width, a.height) == (b.width, b.height) && super::compose::decodable(a) && super::compose::decodable(b)
+        });
+        let colours = tables.parts.attribute(part, "NUMREMAPCOLOURS").unwrap_or(0) <= 3;
+        assert_eq!(offered.contains(&part.name_hash), usable && colours, "{}", tables.parts.name(part));
+    }
+}

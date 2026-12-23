@@ -148,6 +148,14 @@ pub struct RenderExperiments {
     pub ray_shadow_adaptive: bool,
     /// Trace another part of the sample pattern each frame, for a temporal upscaler to average.
     pub ray_shadow_cycle: bool,
+    /// Trace the light surfaces send to each other in place of an even ambient light (Vulkan ray tracing).
+    pub bounce_light: bool,
+    /// How much of the traced light replaces the even one, 0 to 1.
+    pub bounce_light_strength: f32,
+    /// Gain on the sun and lamp light that surfaces pass on.
+    pub bounce_light_sun: f32,
+    /// The darkest a closed-in surface gets, as a share of its even ambient light.
+    pub bounce_light_floor: f32,
     pub ray_shadow_filter: f32,
     pub ray_shadow_range: f32,
     pub ray_shadow_length: f32,
@@ -290,6 +298,10 @@ impl Default for RenderExperiments {
             ray_shadow_temporal: false,
             ray_shadow_adaptive: true,
             ray_shadow_cycle: true,
+            bounce_light: false,
+            bounce_light_strength: 1.0,
+            bounce_light_sun: 3.0,
+            bounce_light_floor: 0.5,
             ray_shadow_filter: 0.75,
             ray_shadow_range: 100.0,
             ray_shadow_length: 300.0,
@@ -412,6 +424,8 @@ impl Default for RenderExperiments {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ExperimentStats {
     pub supported: bool,
+    /// DLSS Ray Reconstruction is installed and runs on this adapter.
+    pub ray_reconstruction: bool,
     /// CPU command preparation only, not GPU elapsed time.
     pub shadow_cpu_ms: f32,
     pub shadow_draws: u32,

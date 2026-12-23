@@ -1,5 +1,5 @@
 //! Authored leaf normals describe lighting, not the cutout card's contact plane.
-use crate::gpu::test_support;
+use crate::{Renderer, gpu::test_support};
 use blackbox_gfx::{
     AoQuality, AoSettings, BlendMode, FrameParams, GraphicsSettings, Instance, LightingDebug, PixelFormat, Projection,
     RenderBackend, RenderExperiments, Shading, SurfaceLight, TextureDesc,
@@ -25,10 +25,13 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
         [128; 4],
     );
     let mut card = card.finish();
-    for vertex in &mut card.vertices {
-        vertex.normal = frame.light_dir.to_array();
-    }
-    let leaves = [Instance::new(card.upload(&mut r, "backlit foliage"), Mat4::IDENTITY)];
+    let mut leaves = |normal: Vec3| {
+        for vertex in &mut card.vertices {
+            vertex.normal = normal.to_array();
+        }
+        [Instance::new(card.upload(&mut r, "foliage"), Mat4::IDENTITY)]
+    };
+    let (backlit, sunlit) = (leaves(frame.light_dir), leaves(-frame.light_dir));
     frame.surface_light = Some(SurfaceLight {
         ambient: [0.0; 3],
         ambient_alpha: 1.0,
@@ -39,7 +42,7 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
         reflective_specular_scale: 1.0,
         shadow_strength: 1.0,
     });
-    let mut draw = |world_skylight, world_skylight_strength, night| {
+    let mut draw = |leaves: &[Instance], world_skylight, world_skylight_strength, night| {
         r.set_night_blend(Some(night));
         r.set_render_experiments(RenderExperiments {
             original_world_materials: true,
@@ -47,18 +50,103 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
             world_skylight_strength,
             ..Default::default()
         });
-        r.capture(240, 160, &frame, &leaves).unwrap()
+        r.capture(240, 160, &frame, leaves).unwrap()
     };
-    let legacy = draw(false, 0.65, 0.0);
-    assert_eq!(legacy, draw(true, 0.0, 0.0));
-    let enhanced = draw(true, 0.65, 0.0);
+    let legacy = draw(&backlit, false, 0.65, 0.0);
+    assert_eq!(legacy, draw(&backlit, true, 0.0, 0.0));
+    let enhanced = draw(&backlit, true, 0.65, 0.0);
     assert!(super::tests::dark_pixels(&enhanced, &legacy) > 500, "thin leaves should transmit backlight");
-    // At full night the extra transmission fades beyond the scene's red multiplier (0.30).
     let center = 4 * (80 * 240 + 120);
-    let night = draw(true, 0.65, 1.0)[center];
+    // A crown must not go dark where the camera passes from its sunlit half to the other.
+    let sunlit = f32::from(draw(&sunlit, true, 0.65, 0.0)[center]);
+    let share = f32::from(enhanced[center]) / sunlit;
+    assert!((0.45..0.95).contains(&share), "the far side of a crown shows {share} of its sunlit side");
+    // At full night the extra transmission fades beyond the scene's red multiplier (0.30).
+    let night = draw(&backlit, true, 0.65, 1.0)[center];
     let day = enhanced[center];
     assert!(night > 0 && night < day / 6, "backlit foliage day {day}, night {night}");
-    assert!(draw(true, 0.65, 0.0) == enhanced);
+    assert!(draw(&backlit, true, 0.65, 0.0) == enhanced);
+}
+
+/// A level 30 m card at the origin whose normals face `normal`.
+fn card(r: &mut Renderer, shading: Shading, normal: Vec3) -> Instance {
+    let mut card = MeshBuilder::new();
+    card.state(None, BlendMode::Opaque, shading);
+    let corners = [(-15.0, -15.0), (15.0, -15.0), (15.0, 15.0), (-15.0, 15.0)];
+    card.flat_quad(corners.map(|(x, y)| Vec3::new(x, y, 0.0)), [128; 4]);
+    let mut card = card.finish();
+    for vertex in &mut card.vertices {
+        vertex.normal = normal.to_array();
+    }
+    Instance::new(card.upload(r, "plant"), Mat4::IDENTITY)
+}
+
+fn daylight() -> SurfaceLight {
+    SurfaceLight {
+        ambient: [0.1; 3],
+        ambient_alpha: 1.0,
+        diffuse: [0.5; 3],
+        specular: [0.0; 3],
+        specular_power: 1.0,
+        reflection_scale: 0.0,
+        reflective_specular_scale: 1.0,
+        shadow_strength: 1.0,
+    }
+}
+
+const CENTRE: usize = 4 * (80 * 240 + 120);
+
+#[test]
+#[ignore = "requires a real GPU"]
+fn hedges_match_ordinary_scenery_until_the_enhanced_skylight_lights_their_leaves() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless((240, 160)).expect("foliage GPU");
+    let (mut frame, _, _) = super::tests::scene(&mut r);
+    frame.surface_light = Some(daylight());
+    let [wall, hedge] = [Shading::World, Shading::WorldFoliage].map(|shading| [card(&mut r, shading, frame.light_dir)]);
+    let mut draw = |instances: &[Instance], world_skylight| {
+        r.set_render_experiments(RenderExperiments {
+            original_world_materials: true,
+            world_skylight,
+            world_skylight_strength: 0.65,
+            ..Default::default()
+        });
+        r.capture(240, 160, &frame, instances).unwrap()
+    };
+    assert!(draw(&wall, false) == draw(&hedge, false), "without the enhancement a hedge is ordinary scenery");
+    let (wall, hedge) = (draw(&wall, true)[CENTRE], draw(&hedge, true)[CENTRE]);
+    assert!(u32::from(hedge) > 2 * u32::from(wall), "the shaded side of a hedge {hedge}, of a wall {wall}");
+}
+
+#[test]
+#[ignore = "requires a real GPU"]
+fn a_plant_shades_its_own_leaves_less_than_other_things_do() {
+    let _serial = test_support::serial();
+    let mut r = test_support::headless((240, 160)).expect("foliage GPU");
+    let (mut frame, _, _) = super::tests::scene(&mut r);
+    frame.surface_light = Some(daylight());
+    r.set_render_experiments(RenderExperiments {
+        original_world_materials: true,
+        world_skylight: true,
+        world_skylight_strength: 0.65,
+        sun_shadows: true,
+        shadow_resolution: 1024,
+        ..Default::default()
+    });
+    for (shading, inside) in [(Shading::Tree, 6.0), (Shading::WorldFoliage, 2.0)] {
+        let leaves = [card(&mut r, shading, frame.light_dir)];
+        let mut below = |distance: Option<f32>| {
+            let blocker = distance.map(|distance| {
+                let mut blocker = leaves[0];
+                blocker.transform = Mat4::from_translation(-frame.light_dir * distance);
+                blocker
+            });
+            r.set_shadow_casters(Some(blocker.as_slice()));
+            r.capture(240, 160, &frame, &leaves).unwrap()[CENTRE]
+        };
+        let (open, own, other) = (below(None), below(Some(inside)), below(Some(25.0)));
+        assert!(own > other + 10 && open > own + 10, "{shading:?}: open {open}, own shade {own}, other shade {other}");
+    }
 }
 
 #[test]

@@ -11,7 +11,7 @@ use super::compressed::{entry_fields, inflate_texture, outside_error};
 use super::parse_header;
 use crate::info::InfoRecord;
 use crate::layout::PackLayout;
-use crate::{Error, Result, TexturePack};
+use crate::{Error, Result, Texture, TexturePack};
 
 const HEADER: u64 = HEADER_LEN as u64;
 
@@ -22,9 +22,29 @@ const HEADER: u64 = HEADER_LEN as u64;
 ///
 /// A chunk that overruns its parent ends the walk of that level quietly, as the in-memory walk does.
 pub fn read_texture_packs_ranged<R: Read + Seek>(src: &mut R, keep: impl Fn(u32) -> bool) -> Result<Vec<TexturePack>> {
+    read_wanted(src, &mut Wanted { keep: &keep, take: &mut |pack, texture| pack.textures.push(texture) })
+}
+
+/// Hands each texture that [`read_texture_packs_ranged`] would return to `visit` as soon as it is read, in the same
+/// order, so that a look through a big file holds one texture at a time.
+pub fn visit_textures_ranged<R: Read + Seek>(
+    src: &mut R,
+    keep: impl Fn(u32) -> bool,
+    mut visit: impl FnMut(Texture),
+) -> Result<()> {
+    read_wanted(src, &mut Wanted { keep: &keep, take: &mut |_, texture| visit(texture) }).map(drop)
+}
+
+/// The textures a read is after, and what becomes of each.
+struct Wanted<'a> {
+    keep: &'a dyn Fn(u32) -> bool,
+    take: &'a mut dyn FnMut(&mut TexturePack, Texture),
+}
+
+fn read_wanted<R: Read + Seek>(src: &mut R, wanted: &mut Wanted<'_>) -> Result<Vec<TexturePack>> {
     let len = src.seek(SeekFrom::End(0))?;
     let mut packs = Vec::new();
-    walk(src, 0, len, len, &keep, &mut packs)?;
+    walk(src, 0, len, len, wanted, &mut packs)?;
     Ok(packs)
 }
 
@@ -51,7 +71,7 @@ fn walk<R: Read + Seek>(
     mut at: u64,
     end: u64,
     file_len: u64,
-    keep: &impl Fn(u32) -> bool,
+    wanted: &mut Wanted<'_>,
     out: &mut Vec<TexturePack>,
 ) -> Result<()> {
     while at + HEADER <= end {
@@ -71,9 +91,9 @@ fn walk<R: Read + Seek>(
             return Ok(());
         }
         if id == ids::TEXTURE_PACK {
-            read_pack(src, at, payload + size, file_len, keep, out)?;
+            read_pack(src, at, payload + size, file_len, wanted, out)?;
         } else if id & CONTAINER_BIT != 0 {
-            walk(src, payload, payload + size, file_len, keep, out)?;
+            walk(src, payload, payload + size, file_len, wanted, out)?;
         }
         at = payload + size;
     }
@@ -91,7 +111,7 @@ fn read_pack<R: Read + Seek>(
     at: u64,
     end: u64,
     file_len: u64,
-    keep: &impl Fn(u32) -> bool,
+    wanted: &mut Wanted<'_>,
     out: &mut Vec<TexturePack>,
 ) -> Result<()> {
     let offset = at as usize;
@@ -122,8 +142,8 @@ fn read_pack<R: Read + Seek>(
     let header = child(&info, ids::TEXTURE_PACK_INFO_HEADER).ok_or_else(|| err("no TexturePackInfoHeader"))?;
     let (mut pack, layout) = parse_header(offset, header.payload)?;
     match child(&info, ids::TEXTURE_PACK_INFO_ENTRIES) {
-        Some(entries) => read_compressed(src, entries.payload, layout, file_len, keep, &mut pack)?,
-        None => read_plain(src, offset, &info, array, layout, keep, &mut pack)?,
+        Some(entries) => read_compressed(src, entries.payload, layout, file_len, wanted, &mut pack)?,
+        None => read_plain(src, offset, &info, array, layout, wanted, &mut pack)?,
     }
     out.push(pack);
     Ok(())
@@ -153,7 +173,7 @@ fn read_plain<R: Read + Seek>(
     info: &[u8],
     array: Option<(u64, u64)>,
     layout: &'static PackLayout,
-    keep: &impl Fn(u32) -> bool,
+    wanted: &mut Wanted<'_>,
     out: &mut TexturePack,
 ) -> Result<()> {
     let err = |detail: &str| Error::Pack { offset, detail: detail.to_owned() };
@@ -166,7 +186,7 @@ fn read_plain<R: Read + Seek>(
 
     for (raw, plat) in infos.payload.chunks_exact(layout.info.len).zip(plats.payload.chunks_exact(layout.plat_len)) {
         let rec = InfoRecord { raw, layout };
-        if !keep(rec.name_hash()) {
+        if !(wanted.keep)(rec.name_hash()) {
             continue;
         }
         let image = (rec.image_placement() as u64, rec.image_size() as u64);
@@ -182,7 +202,7 @@ fn read_plain<R: Read + Seek>(
             0 => Vec::new(),
             n => read_range(src, base + palette.0, n)?,
         };
-        out.textures.push(rec.build(plat, pixels, colours));
+        (wanted.take)(out, rec.build(plat, pixels, colours));
     }
     Ok(())
 }
@@ -193,12 +213,12 @@ fn read_compressed<R: Read + Seek>(
     entries: &[u8],
     layout: &'static PackLayout,
     file_len: u64,
-    keep: &impl Fn(u32) -> bool,
+    wanted: &mut Wanted<'_>,
     out: &mut TexturePack,
 ) -> Result<()> {
     for e in entries.chunks_exact(layout.entry_len) {
         let (hash, offset, csize, usize_) = entry_fields(e);
-        if !keep(hash) {
+        if !(wanted.keep)(hash) {
             continue;
         }
         if offset as u64 + csize as u64 > file_len {
@@ -207,7 +227,7 @@ fn read_compressed<R: Read + Seek>(
         }
         let blob = read_range(src, offset as u64, csize as u64)?;
         match inflate_texture(hash, &blob, usize_, layout) {
-            Ok(t) => out.textures.push(t),
+            Ok(t) => (wanted.take)(out, t),
             Err(why) => out.failed.push((hash, why.to_string())),
         }
     }

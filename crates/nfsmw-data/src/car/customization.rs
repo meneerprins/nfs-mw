@@ -13,6 +13,7 @@ use super::{CarTables, LAYOUT, Placement, Slots, WheelSetup, slot, stock_parts};
 
 mod names;
 mod palettes;
+mod shared;
 pub use palettes::ColorChoice;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,7 +199,10 @@ pub struct Inventory {
 
 impl Inventory {
     pub fn load(dir: &GameDir) -> Result<Self> {
-        let tables = CarTables::load(dir)?;
+        Self::read(dir, CarTables::load(dir)?)
+    }
+
+    fn read(dir: &GameDir, tables: CarTables) -> Result<Self> {
         let mut shared = HashMap::new();
         for folder in dir.subdirectories("CARS").into_iter().filter(|f| super::is_shared_part_folder(f)) {
             if let Ok(pack) = super::read_solids(dir, &folder) {
@@ -207,12 +211,6 @@ impl Inventory {
         }
         let decal_textures = super::decals::available_textures(dir, &tables)?;
         Ok(Self { tables, shared, decal_textures })
-    }
-
-    /// Whether the car tables this inventory was read with have the car in `folder`. A mod car published after the inventory
-    /// was loaded is not in it, and the inventory is read again.
-    pub fn knows(&self, folder: &str) -> bool {
-        self.tables.car_type_for_folder(folder).is_some()
     }
 
     pub fn catalog(&self, dir: &GameDir, folder: &str) -> Result<Catalog> {
@@ -242,7 +240,7 @@ impl Inventory {
 impl Catalog {
     /// Read geometry once per selected car; don't offer missing solids or attachment markers.
     pub fn load(dir: &GameDir, folder: &str) -> Result<Self> {
-        Inventory::load(dir)?.catalog(dir, folder)
+        Inventory::shared(dir)?.catalog(dir, folder)
     }
 
     fn from_geometry(

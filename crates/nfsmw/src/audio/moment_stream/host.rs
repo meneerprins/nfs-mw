@@ -147,9 +147,7 @@ impl Audio {
             ..Default::default()
         });
         // Decode ahead, as the original preloads the queued stream, so the release is immediate.
-        let mut voice = std::mem::take(&mut self.world_effects.sweetener);
-        voice.prepare(self, key);
-        self.world_effects.sweetener = voice;
+        self.recordings.preload(&self.dir, move |_| vec![key]);
     }
 
     pub(super) fn load_moment_markers(&mut self) {

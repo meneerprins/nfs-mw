@@ -123,7 +123,7 @@ the volume; the composite adds it to the scene without applying a second layer o
 The quality options use 64, 96 or 128 depth slices, reducing flicker around small distant lamps when
 the camera moves.
 The covered track zones reduce weather-driven density inside tunnels, with soft portal transitions.
-Selected local shadow maps also shadow the fog. Unshadowed lights can still leak through geometry.
+Every lamp with a shadow map (up to 64) also casts its shadow in the fog. Unshadowed lights can still leak through geometry.
 Reprojected history is rejected on camera cuts, large camera movements and abrupt lighting changes; moving
 lights are not guaranteed to be completely trail-free. Light selection crossfades at its budget boundary.
 F8 controls strength, grid quality, light count and visibility distance up to 600 metres; zero strength

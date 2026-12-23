@@ -120,9 +120,11 @@ impl Renderer {
             scene,
             output_size: size,
             temporal: self.temporal.current(),
+            guides: self.surfaces.as_ref().map(|s| &s.targets).filter(|t| t.material.is_some() && targets.is_none()),
             frame_generation,
             secondary_view,
             dlss_model: self.graphics.dlss_model,
+            reconstruction_preset: self.graphics.ray_reconstruction.preset,
             // Cube faces and closed parts of the frame may hold the frame's prefix, including the TLAS build.
             // Native DLSS submits this encoder itself, so it sends that prefix ahead of it.
             prefix: Some(&self.queued_captures.commands),
@@ -164,6 +166,7 @@ impl Renderer {
         if (self.experiments.ray_road_reflections && self.road_reflections_active(frame, false))
             || self.ray_cars_active(frame)
             || self.ray_shadows_active(frame)
+            || self.bounce_light_active(frame)
         {
             let _trace = blackbox_trace::scope("Renderer CPU: ray scene");
             self.prepare_ray_reflections(encoder, instances, frame);
@@ -216,6 +219,9 @@ impl Renderer {
             self.encode_ambient(encoder, frame);
             self.time(encoder, pair::AMBIENT, false);
         }
+        self.time(encoder, pair::BOUNCE, true);
+        self.encode_bounce_light(encoder, frame, targets.is_some());
+        self.time(encoder, pair::BOUNCE, false);
         // The colour pass holds most of the frame's draws. Workers finish what comes before it and its first half, up to
         // where the material reflections break it (`encode_scene_mode`); the frame thread finishes the rest itself.
         self.split_frame(encoder);

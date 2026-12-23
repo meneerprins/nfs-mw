@@ -191,14 +191,14 @@ fn shade(in: VsOut, receive_ao: bool) -> Shaded {
     }
     visibility *= cloud_visibility(in.world);
     var ao = 1.0;
-    if receive_ao && main_view { ao = ambient_visibility(in.clip.xy); }
+    if receive_ao && main_view { ao = ambient_visibility(in.clip.xy); ao = take_bounce_light(in.clip.xy, ao); }
     var indirect = rig.ambient.xyz;
     for (var k = 1; k < 3; k++) {
         indirect += saturate(dot(n, rig.to_light[k].xyz) + 0.1) * rig.color[k].xyz;
     }
     if shadow_data.environment.x > 0.5 { indirect = rig.ambient.xyz + environment_light(n); }
     if material.lighting.y > 0.0 { indirect = max(indirect, hemisphere_floor(n)); }
-    indirect *= in.environment_open;
+    indirect *= in.environment_open*bounced;
     let direct = saturate(dot(n, rig.to_light[0].xyz) + 0.1) * rig.color[0].xyz * visibility;
     let light = direct + indirect * ao;
 

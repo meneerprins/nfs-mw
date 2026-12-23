@@ -6,9 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use anyhow::{Context, Result};
 use game_install::GameDir;
 use nfsmw_data::car::{
-    CarModel, CarTables, LoadOptions, Paint, customization,
-    physics::{PerformanceCatalog, PhysicsData},
-    slot, stock_parts,
+    CarModel, CarTables, LoadOptions, Paint, customization, physics::PerformanceCatalog, slot, stock_parts,
 };
 
 use crate::frontend::look::Look;
@@ -25,12 +23,11 @@ fn catalog(dir: &GameDir, folder: &str) -> Result<Arc<Model>> {
     }
     let tables = CarTables::load(dir)?;
     let car = tables.car_type_for_folder(folder).context("Selected car type is not installed")?;
-    let physics = PhysicsData::load(dir)?;
     let performance = match nfsmw_data::car::mods::stats(folder) {
         Some(stats) => nfsmw_data::car::mods::components::catalog::performance(folder, stats),
         None => {
             let record = nfsmw_data::car::mods::handling_record(&car.type_name);
-            PerformanceCatalog::read(physics.database(), record)?
+            PerformanceCatalog::read(&tables.attributes, record)?
         }
     };
     let entry = Car {
@@ -39,7 +36,7 @@ fn catalog(dir: &GameDir, folder: &str) -> Result<Arc<Model>> {
         paintable: car.skinnable,
         original_color: stock_parts(&tables, car)[slot::BASE_PAINT].map(|part| Paint::of(&tables, &part).rgb),
         performance,
-        parts: Some(customization::Inventory::load(dir)?.catalog(dir, folder)?.into()),
+        parts: Some(customization::Inventory::shared(dir)?.catalog(dir, folder)?.into()),
         ..Car::default()
     };
     let model = Arc::new(Model { cars: vec![entry], ..Model::default() });

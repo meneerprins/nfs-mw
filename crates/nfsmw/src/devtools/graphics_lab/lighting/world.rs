@@ -6,7 +6,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings
     ui.strong("World lighting");
     super::super::controls::checkbox(ui, &mut lab.options.world_skylight,
         "Directional sky and ground light", defaults.world_skylight)
-        .on_hover_text("Replaces part of ambient light with broad sky colour and ground bounce. Keeps baked shading and AO. No ray tracing or frame history.");
+        .on_hover_text("Replaces part of ambient light with broad sky colour and ground bounce. Keeps baked shading and AO. Also lets light into tree crowns, hedges and shrubs, which are much darker without it. No ray tracing or frame history.");
     ui.add_enabled_ui(
         lab.options.shadow_projection.is_none() && lab.options.world_skylight && lab.options.world_skylight_strength > 0.0
             && lab.caps.is_none_or(|caps| caps.ambient_occlusion)

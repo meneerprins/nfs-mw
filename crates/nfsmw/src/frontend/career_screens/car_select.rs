@@ -433,6 +433,20 @@ impl ScreenLogic for CareerCarSelectLogic {
         self.read(|career| Look::SafeHouse(CarLook::of_handle(career, handle)))
     }
 
+    fn nearby_looks(&self) -> Vec<Look> {
+        let handles = self.read(|career| {
+            let rows = self.list(career);
+            let steps = [true, false].map(|forward| wrap_step(self.cursor, rows.len(), forward));
+            let owned = steps.into_iter().filter(|&at| at != self.cursor).filter_map(|at| rows.get(at));
+            let looks = owned.filter_map(|row| match row.key {
+                Key::Owned(handle) => Some(Look::SafeHouse(CarLook::of_handle(career, handle))),
+                Key::Lot(_) => None,
+            });
+            looks.collect()
+        });
+        handles.unwrap_or_default()
+    }
+
     fn pose(&self) -> Option<&'static str> {
         Some("career_car_select")
     }

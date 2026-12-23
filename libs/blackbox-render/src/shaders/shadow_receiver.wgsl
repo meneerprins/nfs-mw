@@ -26,6 +26,21 @@ struct ShadowData {
 @group(SHADOW_GROUP) @binding(5) var ambient_map: texture_2d<f32>;
 @group(SHADOW_GROUP) @binding(6) var detail_shadow_map: texture_depth_2d_array;
 @group(SHADOW_GROUP) @binding(7) var cloud_shadow_map: texture_2d<f32>;
+// The light the surroundings send to each pixel of the main view, as a factor on the authored ambient light
+// (`gpu/bounce/mod.rs`). A single empty pixel while the feature is off.
+@group(SHADOW_GROUP) @binding(9) var bounce_map: texture_2d<f32>;
+var<private> bounced: vec3<f32> = vec3<f32>(1.0);
+// What remains of ambient occlusion on top of bounce light. The rays already found the large occluders, so the full
+// amount would darken corners twice; they miss only detail smaller than their pixels.
+const AO_BESIDE_BOUNCE = 0.4;
+// Take the pixel's bounce light into `world_environment` and `bounced`, and return the ambient occlusion to use with it.
+// Only for the main view.
+fn take_bounce_light(pixel: vec2<f32>, ao: f32) -> f32 {
+    let factor = textureLoad(bounce_map, min(vec2<u32>(pixel), textureDimensions(bounce_map) - 1u), 0);
+    if factor.a <= 0.5 { return ao; }
+    bounced = factor.rgb;
+    return mix(1.0, ao, AO_BESIDE_BOUNCE);
+}
 
 // The reference plane is z=0. Project elevated receivers along the same sun ray.
 fn cloud_visibility(world: vec3<f32>) -> f32 {
@@ -50,14 +65,14 @@ fn cloud_visibility(world: vec3<f32>) -> f32 {
 // Low-frequency sky colour and direction, normalized to the authored ambient energy.
 // Keep baked occlusion and AO; this global field does not know local sky visibility.
 fn world_environment(normal: vec3<f32>) -> vec3<f32> {
-    if shadow_data.world.w <= 0.0 { return vec3(1.0); }
+    if shadow_data.world.w <= 0.0 { return bounced; }
     let n = normal / max(length(normal), 1e-6);
     let basis = array<f32,9>(0.282095,0.488603*n.y,0.488603*n.z,0.488603*n.x,
         1.092548*n.x*n.y,1.092548*n.y*n.z,0.315392*(3.0*n.z*n.z-1.0),
         1.092548*n.x*n.z,0.546274*(n.x*n.x-n.y*n.y));
     var irradiance = vec3(0.0);
     for (var i=0u; i<9u; i++) { irradiance += shadow_data.world_light[i].xyz*basis[i]; }
-    return mix(vec3(1.0),clamp(irradiance,vec3(0.45),vec3(1.65)),shadow_data.world.w);
+    return bounced*mix(vec3(1.0),clamp(irradiance,vec3(0.45),vec3(1.65)),shadow_data.world.w);
 }
 
 fn shadow_size(cascade: u32) -> f32 {

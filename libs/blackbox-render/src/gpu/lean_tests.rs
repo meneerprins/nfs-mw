@@ -31,7 +31,10 @@ fn gpu(backend: wgpu::Backends) -> (wgpu::Device, wgpu::Queue) {
         apply_limit_buckets: false,
     }))
     .expect("test GPU adapter");
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap()
+    let required_limits =
+        wgpu::Limits { max_sampled_textures_per_shader_stage: super::init::SAMPLED_TEXTURES, ..Default::default() };
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits, ..Default::default() }))
+        .unwrap()
 }
 
 /// Run `chain` once over a fresh scene image of `size` into an output of the same size.
@@ -55,9 +58,11 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, chain: &mut PostChain, size: 
         scene: &scene,
         output_size: size,
         temporal: None,
+        guides: None,
         frame_generation: false,
         secondary_view: false,
         dlss_model: 0,
+        reconstruction_preset: 0,
         prefix: None,
     };
     chain.encode(&ctx, &mut encoder, (&view, wgpu::TextureFormat::Rgba8Unorm));

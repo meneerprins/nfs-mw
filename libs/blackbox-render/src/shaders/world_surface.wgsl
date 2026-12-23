@@ -37,6 +37,18 @@ fn world_vertex(world: vec3<f32>, normal: vec3<f32>, color: vec3<f32>) -> WorldT
     out.diffuse = clamp(direct, vec3<f32>(0.0), vec3<f32>(1.0));
     return out;
 }
+// The sunlight on the far side of a crown, as a share of that on its sunlit side.
+const LEAF_SPREAD = 0.8;
+// The share of that light that still arrives through the leaves of the same plant.
+const LEAF_THROUGH = 0.6;
+// The sunlight that a leaf passes on, given how much of the sun reaches it directly. The cards of a crown stand for loose
+// leaves but shadow each other like boards. So look again from beyond the plant: only other things block the light there.
+fn leaf_sunlight(world: vec3<f32>, visibility: f32) -> f32 {
+    if visibility > 0.99 || globals.fog_range.w > 0.5 { return visibility; }
+    let depth = select(4.0, 15.0, WORLD_KIND == 2u);
+    let sun = shadow_data.sun.xyz;
+    return max(visibility, LEAF_THROUGH * capture_sun_visibility(world + sun * depth, sun));
+}
 fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     if WORLD_KIND >= 3u {
         let alpha = texel.a * in.color.a * select(1.0, 2.0, WORLD_KIND == 3u);
@@ -52,14 +64,14 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         return vec4<f32>(lighting_debug_colour(in.world, receiver, in.clip.xy), 1.0);
     }
     var ao = 1.0;
-    if receive_ao && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); }
+    if receive_ao && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); ao = take_bounce_light(in.clip.xy, ao); }
     var visibility = 1.0;
     if WORLD_KIND != 2u || shadow_data.projected.x < 0.5 {
         visibility = scene_visibility(in.world, receiver, in.clip.xy, in.receives_shadow);
     }
     var ambient = in.world_ambient;
-    var direct = in.world_diffuse;
-    if WORLD_KIND == 2u && shadow_data.world.w > 0.0 && globals.surface_ambient.w > 0.5 {
+    var direct = in.world_diffuse * visibility;
+    if LEAVES && shadow_data.world.w > 0.0 && globals.surface_ambient.w > 0.5 {
         // A leaf card represents a cluster of leaves. Its authored normal can
         // face away from both the camera and sun. Retain the painted variation
         // while allowing skylight through gaps in that cluster.
@@ -70,15 +82,13 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         let fill = max(0.78*sky-ambient,vec3(0.0));
         ambient += amount*(0.62*fill+0.18*ambient);
         ao = mix(ao,1.0,0.55*amount);
-        // Thin leaves pass some backlight. Transmitted sunlight must still
-        // respect cloud cover and geometry shadows. Fade it on distant cards.
-        let ndl = clamp(dot(in.normal,-globals.light_dir.xyz),-1.0,1.0);
-        let wrap = (1.0-max(ndl,0.0))*(0.13+0.25*max(-ndl,0.0));
-        let distance = length(globals.camera_pos.xyz-in.world);
-        let fade = 1.0-smoothstep(80.0,360.0,distance);
-        direct += globals.surface_diffuse.xyz*(amount*wrap*fade);
+        // The authored normals point away from the middle of the crown, so its far half would get no sun and a tree would
+        // go dark as the camera passes it. Real leaves face every way and pass sunlight on. That light still respects
+        // cloud cover and geometry shadows.
+        let facing = clamp(dot(in.normal,-globals.light_dir.xyz),0.0,1.0);
+        direct += globals.surface_diffuse.xyz*(amount*LEAF_SPREAD*(1.0-facing)*leaf_sunlight(in.world,visibility));
     }
-    var light = ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + direct * visibility * cloud_visibility(in.world);
+    var light = ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + direct * cloud_visibility(in.world);
     light *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
     let alpha = select(texel.a * in.color.a, texel.a, WORLD_KIND == 2u);
     var local = vec3(0.0);

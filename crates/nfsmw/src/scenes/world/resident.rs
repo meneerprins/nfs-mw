@@ -271,6 +271,7 @@ impl SectionResources {
                     }
                 }
             }
+            super::materials::plants::route(solid, &mut normal_materials);
             if let Some((_, glass_group)) = &split {
                 normal_materials[*glass_group] = Some(Shading::WorldEmissive);
             }

@@ -76,7 +76,9 @@ frame: the clock runs down; a queued moment is dropped when no player is within
 is cleared; a positioned moment is stopped when every player is more than 120 m
 away. Then, for every breaker marker whose moment is not current and that has a
 player within 20 m on both ground axes, an admitted queue request makes that
-moment current and queued (silent, decoded ahead), stopping what played. The
+moment current and queued (silent, decoded ahead), stopping what played. [ours] The
+moments of a drive (the starting stings, the petrol station, thunder and the crash
+sweeteners) are decoded on a worker when the drive starts. The
 breaker's end stops the starting sting only while the sting is current.
 
 A request whose position is within one metre of the world origin names no place:

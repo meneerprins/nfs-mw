@@ -33,29 +33,22 @@ pub(super) enum Build {
     /// Nothing left to do: built, failed, or never started.
     #[default]
     Idle,
-    /// The worker is reading.
-    Reading(JoinHandle<Staged>),
+    /// The car of the look is not up yet: it is parked, read, or waits for its turn to be (`backdrop_cars.rs`).
+    Reading,
     /// The room is up; the car is read and waits for its upload.
     Car(Box<CarModel>, LoadOptions),
 }
 
 impl Build {
-    /// Starts reading the backdrop of `look` on a worker thread. A thread that cannot start leaves the flat backdrop.
-    pub fn start(dir: GameDir, look: Look) -> Self {
-        let spawned = std::thread::Builder::new().name("menu-backdrop".to_owned()).spawn(move || read(&dir, &look));
-        match spawned {
-            Ok(worker) => Self::Reading(worker),
-            Err(e) => {
-                log::warn!("the menu backdrop is not built: {e}");
-                Self::Idle
-            }
-        }
-    }
-
     /// Whether anything is still to be read or uploaded.
     pub fn pending(&self) -> bool {
         !matches!(self, Self::Idle)
     }
+}
+
+/// Starts reading the backdrop of `look` on a worker thread.
+pub(super) fn spawn(dir: GameDir, look: Look) -> std::io::Result<JoinHandle<Staged>> {
+    std::thread::Builder::new().name("menu-backdrop".to_owned()).spawn(move || read(&dir, &look))
 }
 
 /// Reads the car of `look` and the room of its stage.

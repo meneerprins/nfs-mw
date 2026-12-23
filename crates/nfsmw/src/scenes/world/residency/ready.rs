@@ -54,6 +54,15 @@ impl Residency {
         self.visual_revision
     }
 
+    /// A number that changes for as long as loading moves: a section arrived, or went to the GPU.
+    pub fn progress(&self) -> u64 {
+        self.progress
+    }
+
+    pub(super) fn note_progress(&mut self) {
+        self.progress = self.progress.wrapping_add(1);
+    }
+
     /// Whether the shared sets and every tile the current zone needs are resident.
     pub fn complete(&self) -> bool {
         self.shared_ready

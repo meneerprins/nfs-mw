@@ -144,6 +144,8 @@ pub struct Residency {
     override_groups: std::collections::HashMap<u16, u16>,
     /// Changes when the scenery available to a view changes, including while the clock is paused.
     visual_revision: u64,
+    /// Changes with every section that arrives and every step that takes one to the GPU (`progress`).
+    progress: u64,
     /// The first residency index of a mod's map pack: the install's sections come before it.
     mod_base: usize,
     /// The mods' map packs, by `index - mod_base`, and one streamer each for their files.
@@ -245,6 +247,7 @@ impl Residency {
             catalog,
             override_groups: Default::default(),
             visual_revision: 0,
+            progress: 0,
             mod_base,
             mod_packs,
             mod_streamers,
@@ -349,6 +352,7 @@ impl Residency {
 
     fn receive(&mut self) {
         while let Some(event) = self.streamer.poll() {
+            self.note_progress();
             self.handle(event);
         }
         self.receive_mod();

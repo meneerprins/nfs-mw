@@ -188,7 +188,8 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     // The FSR 3 upscaler stores its 16-bit intermediates in 16-bit formats where the adapter allows it.
     required_features |= adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
     let mut limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
-    limits.max_sampled_textures_per_shader_stage = adapter.limits().max_sampled_textures_per_shader_stage.min(17);
+    limits.max_sampled_textures_per_shader_stage =
+        adapter.limits().max_sampled_textures_per_shader_stage.min(SAMPLED_TEXTURES);
     // The shadow uniform buffer holds the local lights (55 KiB); every desktop driver binds at least 64 KiB.
     limits.max_uniform_buffer_binding_size = adapter.limits().max_uniform_buffer_binding_size.min(65_536);
     let rays = info.backend == wgpu::Backend::Vulkan
@@ -203,7 +204,7 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         limits = limits.using_minimum_supported_acceleration_structure_values();
         limits.max_texture_array_layers = adapter.limits().max_texture_array_layers.min(2048);
         limits.max_bind_groups = 4;
-        // The wet-road RT pass binds its scene's two textures beside the 16 of the normal material and receiver groups.
+        // The wet-road RT pass binds its scene's two textures beside the 17 of the normal material and receiver groups.
         limits.max_sampled_textures_per_shader_stage = RAY_SAMPLED_TEXTURES;
         log::info!("Vulkan hardware reflection ray queries enabled");
     }
@@ -237,8 +238,10 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
     .map_err(|e| RenderError::Device(e.to_string()))
 }
 
+/// Sampled textures per stage that the materials with their receiver groups need: more than wgpu's default of 16.
+pub(super) const SAMPLED_TEXTURES: u32 = 18;
 /// Sampled textures per stage the hardware ray paths need (the wet-road RT pass: `normal/ray_pass.rs`).
-const RAY_SAMPLED_TEXTURES: u32 = 18;
+const RAY_SAMPLED_TEXTURES: u32 = 19;
 
 /// The compute limits FSR 3 runs within: wgpu's defaults for storage bindings and a 256-thread workgroup (the
 /// luma pyramid's reduction). The AO pass needs less of the same.
@@ -368,6 +371,7 @@ fn assemble(
         effect_motion: None,
         contact: None,
         ray_shadows: None,
+        bounce: None,
         cascade_resolve: None,
         lamp_glare: Default::default(),
         sun_glare: None,

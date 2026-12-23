@@ -105,7 +105,7 @@ impl LightFog {
         self.shelters.clear();
         self.shelters.extend(shelters.iter().take(MAX_SHELTERS).cloned());
         self.source_lights.clear();
-        self.source_lights.extend(lights.iter().take(16).copied());
+        self.source_lights.extend(lights.iter().take(blackbox_gfx::MAX_LOCAL_SHADOWS).copied());
         self.distance = distance.clamp(80.0, 600.0);
         self.quality = quality.clamp(1, 3);
         let now = std::time::Instant::now();

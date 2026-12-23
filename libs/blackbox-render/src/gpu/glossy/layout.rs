@@ -108,6 +108,7 @@ impl Layouts {
                     count: None,
                 },
                 sampled(7, wgpu::TextureSampleType::Float { filterable: false }),
+                sampled(9, wgpu::TextureSampleType::Float { filterable: false }),
                 wgpu::BindGroupLayoutEntry {
                     binding: 6,
                     visibility: wgpu::ShaderStages::FRAGMENT,

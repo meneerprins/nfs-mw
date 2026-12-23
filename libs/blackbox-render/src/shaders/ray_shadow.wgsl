@@ -1,6 +1,7 @@
 enable wgpu_ray_query;
 // Central or finite-disc sun visibility. Samples are world-anchored; the opt-in frame cycle varies them.
-// `cycle`: frames that share one sample set, this frame's turn, screen-space sample noise (1), rays of a small surface.
+// `cycle`: frames that share one sample set, this frame's turn, screen-space sample noise (1) or white noise per pixel
+// and frame (2), rays of a small surface or the frame number of the white noise.
 // `colour`: RGBA8. `normal`: octahedral. `surface`: 1 + normal map layer (0: none), shadow mode in the top four bits.
 struct RtVertex { position: vec3<f32>, colour: u32, uv: vec2<f32>, normal: u32, surface: u32 };
 @group(0) @binding(1) var rt_scene: acceleration_structure;
@@ -140,7 +141,10 @@ fn sun_rays(r:Receiver,cell:vec2<f32>,count:u32,flags:u32)->vec4<f32> {
     let lattice=bitcast<vec3<u32>>(vec3<i32>(floor(r.world*32.0)));
     let seed=vec2(lattice.x^(lattice.z*2246822519u),lattice.y^(lattice.z*3266489917u));
     var shift=vec2(sun_random(seed,0u),sun_random(seed,1u));
-    if params.cycle.z>0.5 { shift=vec2(gradient_noise(cell),gradient_noise(cell+vec2(47.0,17.0))); }
+    if params.cycle.z>1.5 {
+        let frame=u32(params.cycle.w)*2u;
+        shift=vec2(sun_random(vec2<u32>(cell),frame),sun_random(vec2<u32>(cell),frame+1u));
+    } else if params.cycle.z>0.5 { shift=vec2(gradient_noise(cell),gradient_noise(cell+vec2(47.0,17.0))); }
     var visible=0.0; var separation=0.0; var hits=0.0;
     for(var i=0u;i<count;i++) {
         // Neighbouring steps of the golden ratio spread best, so a frame takes a run of radii at even angles.

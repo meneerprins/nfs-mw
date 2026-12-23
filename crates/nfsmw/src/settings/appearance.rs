@@ -8,6 +8,7 @@ pub struct Optics {
     pub sun_glare: f32,
 }
 mod persistence;
+pub mod reconstruction;
 pub mod registry;
 pub(crate) mod shadows;
 #[cfg(test)]
@@ -129,6 +130,7 @@ pub struct Appearance {
     pub optics: Optics,
     pub vignette: f32,
     pub dlss_model: DlssModel,
+    pub ray_reconstruction: reconstruction::RayReconstruction,
 }
 impl Default for Appearance {
     fn default() -> Self {
@@ -141,6 +143,7 @@ impl Default for Appearance {
             optics: Optics::default(),
             vignette: 0.0,
             dlss_model: DlssModel::Auto,
+            ray_reconstruction: Default::default(),
             lighting: RenderExperiments {
                 original_world_materials: true,
                 street_optics: true,

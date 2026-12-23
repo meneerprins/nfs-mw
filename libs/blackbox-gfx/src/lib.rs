@@ -78,7 +78,7 @@ pub use settings::{
     clamp_upscale_sharpness, fsr1_active, rcas_stops, scaled_size, suggested_temporal_texture_lod_bias,
     suggested_texture_lod_bias,
 };
-pub use settings::{ShadowQuality, TextureFiltering};
+pub use settings::{RayReconstruction, ShadowQuality, TextureFiltering};
 pub use shadow::ShadowProjection;
 pub use sky::{SkyLayerKind, SkyMaterialDesc, SkyPanorama, SkyPanoramaState, SkyState, SunGlare, SunGlareLayer};
 pub use stats::{BackendInfo, FramePerformance, GpuMemoryReport, GpuMemoryReporter, RenderStats, WorkloadActivity};

@@ -110,9 +110,11 @@ impl Gpu {
             scene: &scene,
             output_size: out,
             temporal,
+            guides: None,
             frame_generation,
             secondary_view: false,
             dlss_model: 0,
+            reconstruction_preset: 0,
             prefix: None,
         };
         chain.encode(&ctx, &mut encoder, (&view, OUTPUT_FORMAT));
