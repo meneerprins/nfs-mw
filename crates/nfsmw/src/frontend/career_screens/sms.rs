@@ -263,6 +263,8 @@ pub struct InboxLogic {
     entries: Vec<ListEntry>,
     /// A message opened from the list stands over it: the list is out and draws no hints.
     reading: bool,
+    /// The message's exit has already started the inbox fade.
+    returning: bool,
     moved: bool,
     /// The message the inbox opens once its package reports it is up (`INIT_COMPLETE`): the delivery while driving.
     open_on_init: Option<u32>,
@@ -277,6 +279,7 @@ impl InboxLogic {
             first: 0,
             entries: Vec::new(),
             reading: false,
+            returning: false,
             moved: false,
             open_on_init: None,
         }
@@ -427,7 +430,14 @@ impl ScreenLogic for InboxLogic {
     fn resume(&mut self, cx: &mut Cx) {
         self.refresh(cx);
         if self.reading {
-            self.list_in(cx);
+            // A normal exit broadcasts LIST_IN at the beginning of its 500 ms fade.
+            // Replaying it here sends a fully visible list back to zero. A direct
+            // pop (for instance after Delete) still needs both messages.
+            if std::mem::take(&mut self.returning) {
+                self.reading = false;
+            } else {
+                self.list_in(cx);
+            }
             // READ switched the buttons off.
             cx.rt.post_to_package(cx.package, INPUT_ENABLE);
         }
@@ -447,6 +457,7 @@ impl ScreenLogic for InboxLogic {
         }
         match message {
             PAD_BACK => leave(cx, self.args),
+            LIST_IN if self.reading => self.returning = true,
             ROW => self.open_focused(cx),
             DELETE => self.delete_focused(cx),
             PAD_LEFT | PAD_RIGHT => {

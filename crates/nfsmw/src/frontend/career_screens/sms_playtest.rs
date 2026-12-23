@@ -180,7 +180,15 @@ fn accept_opens_the_highlighted_message_and_back_brings_the_list_back() {
     assert_eq!(super::opened(), Some(15), "Down then Accept opens the second row (the older message)");
     h.run(pad::BACK, 1);
     assert_eq!(h.screens.top(), Some(screen::SMS_MESSAGE), "Back starts the exit script");
-    h.run(0, 60);
+    let mut previous = 0;
+    for _ in 0..60 {
+        h.run(0, 1);
+        let trees = h.screens.trees();
+        let list = trees.iter().flat_map(|tree| &tree.nodes).find(|n| n.guid == LIST).unwrap();
+        let alpha = if list.visible { list.world_colour[3] } else { 0 };
+        assert!(alpha >= previous, "mail list flashed back from {previous} to {alpha}");
+        previous = alpha;
+    }
     assert!(
         h.screens.top().is_some_and(|top| top.eq_ignore_ascii_case(screen::SMS_MAILBOXES)),
         "{:?}",
