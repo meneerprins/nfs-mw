@@ -154,7 +154,7 @@ listed after runtime validation.
 
 ## Reproducible environment comparison controls [remake controls]
 
-The F8 Weather panel distinguishes a requested condition from its current
+World > Weather (F5) distinguishes a requested condition from its current
 simulation state. It exposes the current sun phase/direction, cloud amount,
 authored cloud target, rain intensity and cloud-map availability. These readbacks
 are diagnostic state; they are not measurements of a simultaneously running

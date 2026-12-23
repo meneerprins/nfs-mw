@@ -28,10 +28,10 @@ and complete Xbox 360 simulation equivalence have not been established.
 | Density scale | 100% | 100% |
 
 The Video menu offers Reference, Extended and Custom beside detail options. Custom retains
-the current values and directs the player to F8 Traffic. Editing an advanced
+the current values and directs the player to World > Traffic (F5). Editing an advanced
 range value selects Custom. Density and actor budget stay independent of the
-range preset and are only exposed in F8. F8 provides reset, live previews, named presets and A/B
-comparison; Save profile persists startup settings. Old files without traffic
+range preset and are only exposed in the World panel, which saves them as they change. F8 provides named presets and A/B
+comparison. Old files without traffic
 tuning keep existing explicit traffic counts and gain Reference range defaults.
 
 The active budget is a ceiling, not guaranteed density: the player, chasing

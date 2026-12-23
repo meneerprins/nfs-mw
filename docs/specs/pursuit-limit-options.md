@@ -1,7 +1,7 @@
 # Optional police limits
 
 These are remake enhancements. Reference pursuit behavior remains the default.
-The F8 Traffic panel groups them under **Police limits (enhancement)**.
+World > Police (F5) has them under **Numbers**.
 
 - `enhanced` defaults to off and enables the overrides below. While a pursuit
   is running, a current ground sighting also keeps the helicopter assigned

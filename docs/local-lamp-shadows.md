@@ -153,7 +153,7 @@ At night, opaque unlit world surfaces and architectural glass are dimmed and can
 Blended unlit artwork remains unchanged, but opaque emissive artwork cannot be identified reliably
 and may also be dimmed. No material albedo is reconstructed.
 
-Night is an experimental F8 Weather switch. It reduces and cools existing world lighting,
+Night is an experimental F8 Sky switch. It reduces and cools existing world lighting,
 darkens the enhanced sky (independently adjustable in F8) and suppresses sun glare while reusing the current sun direction. It enables
 the local light options and turns on player headlights; the prior player switch is restored when
 night is disabled. It does not provide a visible moon, stars, full city lights or remove baked daylight.
@@ -163,7 +163,7 @@ Settings round-trip checks cover the persisted local-light controls. Fixed-view 
 
 ## Full day/night cycle
 
-F8 > Weather > Full day/night cycle enables an artistic 24-hour clock-driven cycle. Sun and
+F8 > Sky > Day and night enables an artistic 24-hour clock-driven cycle. Sun and
 moon directions follow separate paths, and a night blend transitions world, car, fog and sky response.
 A simple moon disk and direction-stable stars appear through the enhanced sky; cloud transmittance
 occludes them. The sun and moon are artistic, not an astronomical simulation. Cached reflections
