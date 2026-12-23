@@ -144,7 +144,7 @@ dest   = P + (Vd.x, 0, Vd.z) * 0.45
 AvoidCamera(dest)                       # section 4.1
 CheckHeliSheet(...)                     # section 4.2  (may raise dest.y, produce smoothing_vel, set body velocity)
 move   = dest - work ; len = |move| ; yd = move.y ; move.y = 0
-closing = dot(V - (Vd.x, 0, Vd.z), unit(move))
+closing = dot(current body velocity - (Vd.x, 0, Vd.z), unit(move))
 MaxDeceleration = false
 if closing > 3:
     avail = min(80, speed * 0.2 + 30) ; used = min(closing * 2, avail)
@@ -187,22 +187,22 @@ world `(x, z)` (sheet coordinates `(z, -x)`, section 5) and a flag whether any t
 ```
 FilterHeliAltitude(dest): if sheet covers dest.xz: dest.y = max(dest.y, elev) , else leave
 third = elev(ahead.xz) with normal n3:  if covered and third > ahead.y:
-        ahead.y = third ; dir = unit(ahead - pos) ; n2 = (-n3.y, 0, n3.x) * (0.4 * |n2 x dir|)
-        smoothing_vel = dir + n2                    # steer around a rising roof rather than into it
+        ahead.y = third ; dir = unit(ahead - pos) ; lateral = (-n3.y, 0, n3.x)
+        smoothing_vel = dir + lateral * (0.4 * abs(lateral.x * dir.z - lateral.z * dir.x))
 second = elev(work.xz) with normal n: if covered and second > work.y:
-        work.y = second ; scale work-pos vector so |work - pos| equals |dest - pos| when it is longer than 0.2 m
-        dest.y = max(dest.y, work.y) ; dir = unit(work - pos)
-        n2 = (-n.y, 0, n.x) * (0.3 * |n2 x dir|) ; dir += n2
-        body velocity = dir * current speed          # hard-steers the velocity up and around the surface
-return whether the secondary coordinate was covered
+        raised = (work.x, second, work.z) ; dir = unit(raised - pos)
+        if distance(raised, pos) > 0.2: raised = pos + dir * distance(dest, pos)
+        dest.y = max(dest.y, raised.y)
+        lateral = (-n.y, 0, n.x)
+        body velocity = (dir + lateral * (0.3 * abs(lateral.x * dir.z - lateral.z * dir.x))) * current speed
 ```
 
-**Axes of `n2`.** `n2 = (-n.y, 0, n.x)` takes `n` in sheet axes, so in world axes it is `(n.x, 0, n.z)`: no push over a
-level roof. Applied to a world normal it pushed sideways by 0.3 of the speed each step (the helicopter stalled, was dropped).
-
-**[ours]** The lead-point rule's `dir + n2` is made a unit vector again before it is scaled by the speed. Unscaled, the
-push lengthens the vector, and applied every physics step it raised the speed by its share each step (130 m/s over a roof
-in a play trace, against the 100 m/s top speed).
+**[PC binary]** Both pushes use only the horizontal cross product. Climbing vertically
+produces no sideways movement. The direction to the raised point is projected over
+the distance to the destination even when the destination is farther away. Only
+the destination height and body velocity change. The steering error is measured
+from the original work point. **[ours]** Keep the corrected direction at the
+current speed so repeated slope pushes cannot stall or accelerate the body.
 
 If no sheet triangle covers the point (outside the drivable sections) nothing is changed. A debug flag `bIgnoreHeliSheet`
 (always false in shipped play, because `NeverIgnoreHeliSheet` is true) would also disable it. [decomp]
@@ -260,9 +260,9 @@ back to straight line. The helicopter's own line being blocked does not change i
 ```
 lead = min(45, 30 + 0.4 * player_speed) ; if SkidHitEnabled and cooldown over: lead *= 0.75
 seek = player_pos + player_forward * lead
-seek.y = player.y + (skid_timer > 0 ? 2 : (dist_to_player > 55 or skid_timer > -5) ? 12 : 6)     # height above the player
+seek.y += skid_timer > 0 ? 2 : (3D distance to player > 55 or skid_timer > -5) ? 12 : 6
 d = horizontal distance to seek
-along = dot(unit(seek - heli), player_velocity) ; if along < 0: along *= 0.5
+along = dot(unit(horizontal(seek - heli)), player_velocity) ; if along < 0: along *= 0.5
 close = d > 15 ? (d > 300 ? 50 : 30) : (d > 3 ? 20 : d)
 drive_speed = close + along ; dest_velocity = player_velocity ; look_at = seek (or the player if d < 5 and player_speed < 15)
 ```

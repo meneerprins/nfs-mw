@@ -4,7 +4,8 @@ use super::{GraphicsLab, Host};
 
 pub(super) fn options(ui: &mut egui::Ui, options: &mut crate::settings::PursuitOptions) {
     ui.collapsing("Police limits (enhancement)", |ui| {
-        ui.checkbox(&mut options.enhanced, "Enhanced police limits");
+        ui.checkbox(&mut options.enhanced, "Enhanced police limits")
+            .on_hover_text("Also keeps the helicopter in pursuit at long range while ground units still see you.");
         ui.add_enabled_ui(options.enhanced, |ui| {
             ui.add(
                 egui::Slider::new(&mut options.wave_percent, 100..=crate::settings::pursuit_options::MAX_WAVE_PERCENT)

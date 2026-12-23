@@ -263,11 +263,16 @@ impl Police {
             false => &flat,
         };
         let target = Target { hidden: sensed.hidden_from_heli, in_tunnel: sensed.in_tunnel };
+        // A ground report can arrive between pursuit decisions. The shared
+        // seven-second sight grace alone cannot extend the flight.
+        let ground_contact = pursuing
+            && self.enhanced_police_limits()
+            && self.observation.ground_sight_age.is_some_and(|age| age <= 0.0);
         let mut gone = false;
         if self.heli_ticks == 0 {
             self.heli_ticks = THINK_STEPS;
             let search = SearchInput {
-                perp_in_sight: self.is_perp_in_sight(),
+                perp_in_sight: ground_contact || self.is_perp_in_sight(),
                 last_known: self.heli_plan.last_known.unwrap_or(body.position),
                 unit_random: sensed.unit_random,
             };
@@ -281,10 +286,19 @@ impl Police {
             self.heli_plan.quadrant = false;
             return;
         }
-        // The cop manager's out-of-play rule: out of the camera's view and far from the point ahead of the player, it is
-        // removed at once, without an exit flight, and counts as leaving the pursuit.
-        if heli.out_of_play(&body) {
-            log::info!("pursuit: the helicopter is out of play and leaves the pursuit");
+        // Keep the recycle latch current even when ground contact prevents removal.
+        let keep_assigned = ground_contact && !matches!(heli.mode, Mode::Exit(_));
+        if heli.out_of_play(&body) && !keep_assigned {
+            log::info!(
+                "pursuit: helicopter out of play at {:.1}s, mode {:?}, fuel {:.1}s, gap {:.0}m, speed {:.1}m/s, player {:.1}m/s, ground sight age {:?}",
+                heli.age,
+                heli.mode,
+                heli.fuel,
+                heli.body.position.distance(body.position),
+                heli.body.velocity.length(),
+                body.velocity.length(),
+                self.observation.ground_sight_age,
+            );
             self.heli_wait = self.heli_respawn_seconds(self.level().unwrap_or(1));
             self.heli_plan.quadrant = false;
             return;
