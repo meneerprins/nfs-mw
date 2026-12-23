@@ -20,6 +20,7 @@ mod sounds;
 mod streaming;
 #[cfg(test)]
 mod tests;
+mod traffic;
 mod world_contacts;
 
 use body::PropBody;

@@ -93,6 +93,11 @@ impl TrafficWorld {
         let mut radii = std::mem::take(&mut self.radii);
         radii.clear();
         radii.extend(self.cars.iter().map(AiCar::avoid_radius));
+        let vehicle_count = bodies.len();
+        let uses_traffic = |car: &AiCar| matches!(car.role, super::car::Role::Traffic) || car.is_searching();
+        if self.cars.iter().any(uses_traffic) {
+            props.append_traffic_obstacles(&mut bodies, &mut radii);
+        }
         self.watch_ground(focus.body.map(|b| b.position), collision);
         let target = self.pursuit_target(focus.body);
         // Normal driving establishes the vehicle's road history before any chase.
@@ -169,7 +174,10 @@ impl TrafficWorld {
                 net: &self.network,
                 index: &self.index,
                 rng: &mut self.rng.nav,
-                bodies: &bodies,
+                bodies: match uses_traffic(car) {
+                    true => &bodies,
+                    false => &bodies[..vehicle_count],
+                },
                 radii: &radii,
                 me,
                 player: match car.is_cop() && !car.is_searching() {
