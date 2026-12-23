@@ -11,7 +11,7 @@ use crate::{Error, Result, TexturePack, layout};
 
 #[cfg(test)]
 pub(crate) use compressed::read_compressed_texture;
-pub use ranged::read_texture_packs_ranged;
+pub use ranged::{read_texture_packs_ranged, visit_textures_ranged};
 
 fn cstr(b: &[u8]) -> String {
     let len = b.iter().position(|&c| c == 0).unwrap_or(b.len());

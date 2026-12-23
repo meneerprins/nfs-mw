@@ -1,5 +1,6 @@
 //! Fixed-UV bitmap vinyls. No placement, scale or rotation editor is involved.
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
@@ -15,18 +16,23 @@ mod compose;
 pub(super) use compose::compose;
 
 pub(super) const LAYER: &str = "__GARAGE_VINYL";
+/// Threads that look through a car's vinyl artwork together.
+const MAX_READERS: usize = 6;
 
 fn names(t: &CarTables, car: &CarTypeInfo, part: &Part) -> (String, String) {
     let name = format!("{}_{}", car.base_model_name, t.parts.name(part));
     (name.clone(), format!("{name}_MASK"))
 }
 
+/// The files of a car that hold vinyl artwork; the first one with a texture gives it.
+const FILES: [&str; 2] = ["VINYLS.BIN", "PREVINYL.BIN"];
+
 /// The vinyl artwork of `folder`, from the car's own `VINYLS.BIN` and `PREVINYL.BIN`. The artwork is drawn over the
 /// paint texture, so it is authored in the layout of the car's own paint surfaces. Only the wanted textures are read
 /// from the files (a replaced `VINYLS.BIN` can hold hundreds of megabytes of 4K artwork).
 pub(super) fn textures(dir: &GameDir, folder: &str, wanted: &HashSet<u32>) -> Result<HashMap<u32, Texture>> {
     let mut found = HashMap::new();
-    for file in ["VINYLS.BIN", "PREVINYL.BIN"] {
+    for file in FILES {
         let path = format!("CARS/{folder}/{file}");
         if !dir.exists(&path) {
             continue;
@@ -50,25 +56,50 @@ pub(super) fn available(dir: &GameDir, folder: &str, t: &CarTables, car: &CarTyp
         .iter()
         .filter(|p| p.part_id == 79 && t.parts.attribute(p, "NUMREMAPCOLOURS").unwrap_or(0) <= 3)
         .collect();
-    let wanted = parts
-        .iter()
-        .flat_map(|p| {
-            let (a, b) = names(t, car, p);
-            [bstring_hash(&a), bstring_hash(&b)]
-        })
-        .collect();
-    let found = textures(dir, folder, &wanted)?;
-    Ok(parts
-        .into_iter()
-        .filter(|p| {
-            let (a, b) = names(t, car, p);
-            let pair = found.get(&bstring_hash(&a)).zip(found.get(&bstring_hash(&b)));
-            pair.is_some_and(|(a, b)| {
-                a.width == b.width && a.height == b.height && compose::decodable(a) && compose::decodable(b)
-            })
-        })
-        .map(|p| p.name_hash)
-        .collect())
+    let readers = std::thread::available_parallelism().map_or(1, NonZeroUsize::get).min(MAX_READERS);
+    let share = parts.len().div_ceil(readers).max(1);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> =
+            parts.chunks(share).map(|parts| scope.spawn(move || offered(dir, folder, t, car, parts))).collect();
+        let mut hashes = HashSet::new();
+        for worker in workers {
+            hashes.extend(worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))?);
+        }
+        Ok(hashes)
+    })
+}
+
+/// The ones of `parts` whose artwork is installed and usable. A picture has to be decompressed to see what it is, and
+/// all of a car's artwork can be more than a gigabyte: each is dropped once seen, and [`available`] shares the parts
+/// out to threads.
+fn offered(dir: &GameDir, folder: &str, t: &CarTables, car: &CarTypeInfo, parts: &[&Part]) -> Result<Vec<u32>> {
+    let hashes = |part: &Part| {
+        let (artwork, mask) = names(t, car, part);
+        [bstring_hash(&artwork), bstring_hash(&mask)]
+    };
+    let wanted: HashSet<u32> = parts.iter().flat_map(|part| hashes(part)).collect();
+    // The size of each picture, `None` for one that cannot be drawn.
+    let mut sizes: HashMap<u32, Option<(u32, u32)>> = HashMap::new();
+    for file in FILES {
+        let path = format!("CARS/{folder}/{file}");
+        if !dir.exists(&path) {
+            continue;
+        }
+        crate::visit_wanted_textures(
+            dir,
+            &path,
+            |hash| wanted.contains(&hash),
+            |texture| {
+                let size = compose::decodable(&texture).then_some((texture.width, texture.height));
+                sizes.entry(texture.name_hash).or_insert(size);
+            },
+        )?;
+    }
+    let usable = |part: &&&Part| {
+        let [artwork, mask] = hashes(part).map(|hash| sizes.get(&hash).copied().flatten());
+        artwork.is_some() && artwork == mask
+    };
+    Ok(parts.iter().filter(usable).map(|part| part.name_hash).collect())
 }
 
 /// Where a car's vinyl artwork comes from: the install, the car folder, and the garage session's cache if there is one.
