@@ -24,7 +24,7 @@
 - Home centers the remake chase and releases a camera bookmark. F5 offers alternate keys.
 - F4 hides the complete composed UI. F5 restores it. An alternate key is selectable. The shot line can stay.
 - Pause stops simulation while freecam and the remake chase orbit remain usable.
-- By default the game also pauses while the F5, F6 or F8 overlay is open, so a screenshot or a toggle is not
+- By default the game also pauses while any developer panel is open, so a screenshot or a toggle is not
   interrupted; *Pause under panels* on the Camera page turns it off. Multiplayer never
   pauses for it.
 - A camera bookmark saves position, orientation and FOV in world or car-relative space.

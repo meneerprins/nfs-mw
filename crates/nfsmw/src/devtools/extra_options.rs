@@ -120,10 +120,10 @@ pub(super) fn toggle(
         heat_keys(&mut keys, &mut host, driving && !overlay.typing);
     }
     overlay.sync(&mut capture, &mut focus);
-    host.scene.set_overlay_open(overlay.open || lab.open);
+    let other = console.open || garage.open || garage.menu || dev.is_some_and(|dev| dev.any());
+    host.scene.set_overlay_open(overlay.open || lab.open || other);
     // The free camera keeps the keyboard and the mouse under F5 and F8 while egui does not want them (`input/camera_pass.rs`).
     if let Some(mut passthrough) = passthrough {
-        let other = console.open || garage.open || garage.menu || dev.is_some_and(|dev| dev.any());
         *passthrough = crate::input::CameraPassthrough::for_panels(
             overlay.open || lab.open,
             other,

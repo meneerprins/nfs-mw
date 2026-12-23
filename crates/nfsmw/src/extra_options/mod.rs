@@ -16,7 +16,7 @@ pub struct CameraPreferences {
     pub preserve_framing: bool,
     pub center_key: String,
     pub hide_ui_key: String,
-    /// The game pauses while the F5, F6 or F8 overlay is open (single player only), so a screenshot or a toggle is not
+    /// The game pauses while a developer panel is open (single player only), so a screenshot or a toggle is not
     /// interrupted by the chase.
     pub pause_overlays: bool,
 }

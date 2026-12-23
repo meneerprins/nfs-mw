@@ -19,7 +19,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut State, settings: &mut Settings
     let camera = &mut state.camera;
     let default = CameraPreferences::default();
     key_row(ui, "Key to hide it", &mut camera.hide_ui_key, &["F4", "F3", "F2"], &default.hide_ui_key);
-    let help = "The game stands still while the World, Cars or Graphics panel is open.";
+    let help = "The game stands still while one of these panels is open.";
     kit::toggle(ui, "Pause under panels", &mut camera.pause_overlays, default.pause_overlays, help);
     if before != state.camera {
         let saved = crate::extra_options::storage::save(state);
