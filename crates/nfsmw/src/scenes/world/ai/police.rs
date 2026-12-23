@@ -131,8 +131,8 @@ pub struct Police {
     heli_camera: Option<blackbox_pursuit::helicopter::camera::Camera>,
     /// Seconds until the next helicopter may join.
     heli_wait: f32,
-    /// Seconds of think time not yet spent on the helicopter.
-    heli_clock: f32,
+    /// Ticks until the next helicopter decision.
+    heli_ticks: u32,
     /// The helicopter's spawn plan: the search-mode roll and the spawn the cop manager queued (`heli.rs`).
     heli_plan: heli::Plan,
     seen: bool,
@@ -208,7 +208,7 @@ impl Default for Police {
             busted_hold: false,
             heli_camera: None,
             heli_wait: 0.0,
-            heli_clock: 0.0,
+            heli_ticks: 0,
             heli_plan: Default::default(),
             seen: false,
             speed_fx: SpeedFx::new(SpeedTuning::default()),
@@ -281,7 +281,7 @@ impl Police {
         self.bust.reset();
         self.heli_wait = FIRST_JOIN;
         self.heli_plan = Default::default();
-        self.heli_clock = 0.0;
+        self.heli_ticks = 0;
         self.seen = true;
         self.cooldown = Cooldown::default();
         self.end_reason = EndReason::None;
@@ -377,7 +377,7 @@ impl Police {
     /// Returns `true` when the player has got away this frame: the chase should end. Without a world (the tests).
     #[cfg(test)]
     pub fn update(&mut self, dt: f32, pursuing: bool, player: &PlayerView, sensed: Sensed) -> bool {
-        self.update_in_world(dt, pursuing, player, sensed, &|_, _| true)
+        fixture_steps(dt).any(|step| self.update_in_world(step, pursuing, player, sensed, &|_, _| true))
     }
 
     /// As [`Police::update`], with the world: `clear(from, to)` is true when the line between two physics points is not
@@ -395,16 +395,18 @@ impl Police {
         }
         self.speed_fx.update(player.speed, player.nitrous, dt);
         self.reset_blink = (self.reset_blink - dt).max(0.0);
-        self.heli_wait = (self.heli_wait - dt).max(0.0);
+        let flying = self.heli.is_some();
         self.think_helicopter(dt, pursuing, player, sensed, clear);
         sensed.seen |= self.helicopter_sees();
         let mut evaded = false;
         if pursuing && self.heat.is_some() {
             self.record_infractions(player, sensed);
-            self.observation.collect(dt, player);
-            while self.observation.take_decision() {
-                let dt = observation::DECISION_PERIOD;
-                self.observation.observe(player);
+            if let Some(dt) = self.observation.collect(dt, player) {
+                // A removal just armed a fresh delay for the next pursuit decision.
+                if !flying || self.heli.is_some() {
+                    self.heli_wait = (self.heli_wait - dt).max(0.0);
+                }
+                self.observation.observe(player, dt);
                 if self.cooldown.status() == blackbox_pursuit::CooldownStatus::InitialChase
                     && let Some(heat) = self.heat.as_mut()
                 {
@@ -427,9 +429,6 @@ impl Police {
                     self.infractions.record(Infraction::ResistingArrest, &self.settings.fines);
                 }
                 self.note_heli_cooldown();
-                if evaded {
-                    break;
-                }
             }
             if let (true, Some(heat)) = (evaded, self.heat) {
                 self.carried_heat = heat.value() * self.settings.evade_heat_adjust;
@@ -440,6 +439,13 @@ impl Police {
         }
         evaded
     }
+}
+
+/// Some fixtures pass a batch of physics steps with a constant player pose.
+#[cfg(test)]
+fn fixture_steps(dt: f32) -> impl Iterator<Item = f32> {
+    let count = (dt / crate::scenes::world::drive::STEP).round().max(1.0) as usize;
+    std::iter::repeat_n(dt / count as f32, count)
 }
 
 #[cfg(test)]
