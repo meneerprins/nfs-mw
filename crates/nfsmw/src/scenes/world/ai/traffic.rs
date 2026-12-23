@@ -2,9 +2,7 @@
 //! Spec: `docs/specs/ai-traffic.md` (§3).
 
 use blackbox_driver::ramp;
-use blackbox_roads::{
-    Body, Neighbour, Occlusion, RandomSource, RoadNav, RoadNetwork, trail_curvature, update_occluded_position, zone,
-};
+use blackbox_roads::{Body, Neighbour, Occlusion, RandomSource, RoadNav, RoadNetwork, trail_curvature, zone};
 use glam::Vec3;
 
 use super::stop::StopLine;
@@ -62,14 +60,13 @@ fn sweeps_meet(body: &Body, mine: f32, other: &Neighbour) -> bool {
 
 /// Refresh steering along an existing trail without advancing its cursor or choosing another road. `sweep` is the car's own.
 pub(super) fn steering_occlusion(
-    nav: &RoadNav,
+    nav: &mut RoadNav,
     body: &Body,
     sweep: f32,
     others: impl IntoIterator<Item: Into<Neighbour>>,
 ) -> Option<Occlusion> {
     let near = others.into_iter().map(Into::into).filter(|other| sweeps_meet(body, sweep, other));
-    nav.trail()
-        .and_then(|trail| update_occluded_position(trail, body, nav.position, nav.forward, near, true, nav.half_width))
+    nav.update_traffic_occlusion(body, near)
 }
 
 /// How a car cruises: its speed on streets and on roads with four or more traffic lanes, and how hard it
@@ -86,13 +83,6 @@ pub struct Cruise {
 }
 
 impl Cruise {
-    fn current_speed(&self, car: &CarState) -> f32 {
-        match self.limit_acceleration {
-            true => car.body.velocity.length(),
-            false => car.forward_speed,
-        }
-    }
-
     pub fn traffic(street: f32, highway: f32) -> Self {
         Self { street, highway, lateral_g: TRAFFIC_LATERAL_G, limit_acceleration: true, scripted_target: None }
     }
@@ -212,7 +202,7 @@ pub fn think_with_delta(
     rng: &mut impl RandomSource,
     cruise: &Cruise,
 ) -> Think {
-    let speed = cruise.current_speed(car).abs();
+    let speed = car.body.velocity.length();
     let look = decision_radius(speed, dt, car.radius, was_blocked);
     let ahead = cursor_ahead(nav, car.body.position);
     if !nav.dead_end && ahead < look {
@@ -245,7 +235,7 @@ fn compute_speed(
         return 0.0;
     }
     let posted = posted_speed(net, nav, cruise);
-    let current = cruise.current_speed(car);
+    let current = car.body.velocity.length();
     let mut desired = posted;
     if cruise.scripted_target.is_none()
         && let (Some(o), Some(trail)) = (occlusion, nav.trail())

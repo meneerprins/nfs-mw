@@ -241,10 +241,10 @@ impl AiCar {
             tail_trails: Default::default(),
             sim,
             trailer,
-            driver: match role {
-                Role::Traffic => Driver::new(ControllerKind::Simple, false),
-                Role::Cop(_) => Driver::police(),
-                Role::Racer(_) => Driver::new(ControllerKind::Pid, false),
+            driver: match (&role, start.patrol) {
+                (Role::Traffic, true) | (Role::Cop(_), _) => Driver::police(),
+                (Role::Traffic, false) => Driver::new(ControllerKind::Simple, false),
+                (Role::Racer(_), _) => Driver::new(ControllerKind::Pid, false),
             },
             role,
             target: nav.position,
@@ -347,18 +347,21 @@ impl AiCar {
         }
     }
 
+    /// A patrol follows a traffic lane on the police clock, including its first decision.
+    fn think_steps(&self) -> u32 {
+        match self.role {
+            Role::Traffic if self.patrol => cop::THINK_STEPS,
+            Role::Traffic => traffic::THINK_STEPS,
+            Role::Cop(_) => cop::THINK_STEPS,
+            Role::Racer(_) => racer::RACER_THINK_STEPS,
+        }
+    }
+
     /// The think of the car's role: traffic follows its lane, a cop chases the player.
     fn think<R: RandomSource>(&mut self, ctx: &mut Ctx<'_, R>, collision: &blackbox_collision::CollisionWorld) {
         self.think_delta = match self.has_thought {
             true => self.think_elapsed,
-            false => {
-                (match self.role {
-                    Role::Traffic => traffic::THINK_STEPS,
-                    Role::Cop(_) => cop::THINK_STEPS,
-                    Role::Racer(_) => racer::RACER_THINK_STEPS,
-                }) as f32
-                    * self.step_delta
-            }
+            false => self.think_steps() as f32 * self.step_delta,
         };
         self.think_elapsed = 0.0;
         self.has_thought = true;

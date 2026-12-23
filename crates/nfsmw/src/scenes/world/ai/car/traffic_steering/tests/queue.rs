@@ -20,19 +20,22 @@ struct QueueRig {
 }
 
 impl QueueRig {
-    fn new() -> Self {
-        let (car, net, collision, surfaces) = fixture_with_tires(false, 10.0, TireIntegration::Reference);
+    fn new(patrol: bool) -> Self {
+        let (car, net, collision, surfaces) = fixture_with_tires(patrol, 10.0, TireIntegration::Reference);
         let index = SegmentIndex::build(&net);
         Self { car, net, index, collision, surfaces, props: PropWorld::default(), rng: SplitMix(42) }
     }
 
     fn tick(&mut self, player: Option<Body>) {
-        let bodies = [(self.car.body(), false)];
+        self.tick_with_traffic(player, &[(self.car.body(), false)]);
+    }
+
+    fn tick_with_traffic(&mut self, player: Option<Body>, bodies: &[(Body, bool)]) {
         let mut ctx = Ctx {
             net: &self.net,
             index: &self.index,
             rng: &mut self.rng,
-            bodies: &bodies,
+            bodies,
             radii: &[],
             me: 0,
             player,
@@ -83,7 +86,7 @@ fn planar_separation(me: &Body, player: &Body) -> f32 {
 }
 
 fn queue_case(distance: f32, lateral_offset: f32) {
-    let mut rig = QueueRig::new();
+    let mut rig = QueueRig::new(false);
     let mut player = rig.car.body();
     player.position += Vec3::new(lateral_offset, 0.0, distance);
     player.velocity = Vec3::ZERO;
@@ -136,5 +139,41 @@ fn queue_case(distance: f32, lateral_offset: f32) {
 fn traffic_parity_reference_queue_holds_and_stays_when_player_leaves() {
     for (distance, lateral) in [(14.0, 0.0), (14.0, 0.5), (30.0, 0.0), (30.0, 0.5)] {
         queue_case(distance, lateral);
+    }
+}
+
+#[test]
+fn traffic_parity_patrol_uses_police_feedback_and_decision_clock() {
+    use blackbox_driver::ControllerKind;
+
+    for (patrol, kind, period) in [(true, ControllerKind::Pid, 8), (false, ControllerKind::Simple, 10)] {
+        let mut rig = QueueRig::new(patrol);
+        assert_eq!(rig.car.driver.kind(), kind, "patrol={patrol}");
+        rig.car.has_thought = false;
+        rig.car.steps = 0;
+        for tick in 0..=2 * period {
+            rig.tick(None);
+            assert_eq!(rig.car.think_elapsed == 0.0, tick % period == 0, "patrol={patrol}, tick={tick}");
+            assert!((rig.car.think_delta - period as f32 * STEP).abs() < 1e-5);
+        }
+    }
+}
+
+#[test]
+fn traffic_parity_stops_for_a_broadside_police_car_in_the_lane() {
+    for offset in [-1.5, 0.0, 1.5] {
+        let mut rig = QueueRig::new(false);
+        let mut cop = rig.car.body();
+        cop.position += Vec3::new(offset, 0.0, 28.0);
+        cop.forward = glam::Vec2::X;
+        cop.velocity = Vec3::ZERO;
+        let mut braked = false;
+        for tick in 0..SETTLED_STEPS {
+            let cars = [(rig.car.body(), false), (cop, true)];
+            rig.tick_with_traffic(None, &cars);
+            braked |= rig.car.blocked && rig.car.controls.brake > 0.5;
+            assert!(planar_separation(&rig.car.body(), &cop) > 0.0, "offset={offset} tick={tick}: {}", rig.state());
+        }
+        assert!(braked && rig.car.body().velocity.length() < 0.25, "offset={offset}: {}", rig.state());
     }
 }

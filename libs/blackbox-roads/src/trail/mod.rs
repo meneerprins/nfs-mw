@@ -103,6 +103,8 @@ impl Cookie {
 #[derive(Debug, Clone, Default)]
 pub struct Trail {
     cookies: Vec<Cookie>,
+    /// Last section reached by the driver, relative to the oldest retained section.
+    pub(crate) current_index: usize,
 }
 
 impl Trail {
@@ -120,6 +122,7 @@ impl Trail {
 
     pub fn clear(&mut self) {
         self.cookies.clear();
+        self.current_index = 0;
     }
 
     /// Records a cookie when the cursor is at least `gap` metres from the newest one. A cursor that
@@ -132,20 +135,21 @@ impl Trail {
                 return;
             }
             if step.try_normalize().is_some_and(|d| d.dot(newest.forward) < -0.99) {
-                self.cookies.clear();
+                self.clear();
             } else {
                 cookie.length = distance;
             }
         }
         if self.cookies.len() == CAPACITY {
             self.cookies.remove(0);
+            self.current_index = self.current_index.saturating_sub(1);
         }
         self.cookies.push(cookie);
     }
 
     /// Replaces the trail by a single cookie at the cursor.
     pub fn reset(&mut self, cookie: Cookie) {
-        self.cookies.clear();
+        self.clear();
         self.cookies.push(cookie);
     }
 }

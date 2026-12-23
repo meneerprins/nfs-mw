@@ -7,7 +7,6 @@ use blackbox_roads::RandomSource;
 use nfsmw_data::car::physics::SurfaceTable;
 
 use super::super::trailer::Brakes;
-use super::super::{cop, racer, traffic};
 use super::{AiCar, Ctx, IDLE_SPEED, RECOVERY_SPEED, ROADBLOCK_GOAL, Role, SHOCK_TIME, shift};
 use crate::scenes::world::drive::{DriveInput, Integration, StepStart, WorldGround};
 use crate::scenes::world::props::PropWorld;
@@ -52,11 +51,7 @@ impl AiCar {
             if self.roadblock && !self.is_wrecked() { Some(ROADBLOCK_GOAL) } else { self.goal_drive().collision_goal };
         // Distant cars are drawn with their front wheels straight (`drive/sim/wheel_visuals.rs`).
         self.sim.set_steer_visible(self.damage_distance <= crate::scenes::world::drive::STEER_DRAW_DISTANCE);
-        let think_steps = match self.role {
-            Role::Traffic => traffic::THINK_STEPS,
-            Role::Cop(_) => cop::THINK_STEPS,
-            Role::Racer(_) => racer::RACER_THINK_STEPS,
-        };
+        let think_steps = self.think_steps();
         let human = self.human_pedals();
         let (cheat, steering_drag) = match &self.role {
             Role::Racer(racer) => (racer.cheat(), racer.steering_drag()),

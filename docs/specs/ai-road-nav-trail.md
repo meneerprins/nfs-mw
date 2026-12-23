@@ -88,14 +88,21 @@ Runs after every cursor advance for every AI car with a trail (`update occluded 
 trail, the cursor position. Outputs: current cookie (interpolated), `out_of_bounds`, `occluded` flags,
 `apex position`, `occluded position`.
 
-1. **Reset** occlusion, apex and trail speed. Nothing to do without a car body or an empty trail.
+1. **Reset** the occlusion flags and trail speed. With no occlusion the driver reads
+   the cursor, regardless of earlier apex or target values.
 2. **Locate the car.** Constants: `look_min = 2`, `look_max = 4` (traffic) or `8` m, `out_scale = 2`,
    `out_bounds = 1.5` (traffic) or `1.0`. Walk from the stored index: for each cookie with `dot ≥ 0` store it
    as current and widen the look-ahead by `out_scale × max(0, out_of_bounds)` where `out_of_bounds = out_bounds
    + max(lateral − RightOffset, LeftOffset − lateral)` (capped at `look_max`); stop at the first cookie with
-   `dot < −look_ahead`. `n` is that stop index.
+   `dot < −look_ahead`. `n` is that stop index. Keep the current index across
+   steering refreshes, even if a slide carries the car behind that section.
+   Reset it on a fresh trail and decrement it when the oldest section drops
+   out of the ring. If no section clears the look distance, skip both cutting
+   and sweeping. [PC observations](../provenance/traffic-driving-parity.md#traffic-trail-progress).
 3. **Current cookie.** Blend the current and the next cookie with `blend = 1 − dot_current / (dot_current +
-   |dot_next|)`: Left, Right, Forward (renormalised), Centre, offsets, and the segment parameter (choosing the
+   |dot_next|)`: this is the current section's weight for the left and right
+   points, forward (renormalised) and centre. For the two scalar offsets the
+   PC uses this weight on the **next** section. Interpolate the segment parameter (choosing the
    segment of whichever cookie the interpolated distance falls on). Without a next cookie extrapolate along
    Forward. `out_of_bounds (final) = half_width + max(lateral − RightOffset, LeftOffset − lateral)` against
    the current cookie, where `lateral = cross(car − centre, Forward)`. The driver uses it to decide to reset
