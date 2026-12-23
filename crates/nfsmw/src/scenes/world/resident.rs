@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use blackbox_gfx::{BlendMode, InstanceKey, MeshHandle, RenderBackend, Shading, TextureHandle};
-use blackbox_scene::{Aabb, Sidedness, blend_mode, upload_solid, upload_texture_predecoded_mips};
+use blackbox_scene::{Aabb, Sidedness, blend_mode, solid_mesh, upload_solid_mesh, upload_texture_predecoded_mips};
 use blackbox_scenery::LodModel;
 use blackbox_solid::Solid;
 use glam::Mat4;
@@ -20,6 +20,7 @@ pub(super) use reflections::{ReflectionPlaced, resolve_reflections};
 mod group_tests;
 #[cfg(test)]
 mod mesh_lifetime_tests;
+mod parked_materials;
 
 /// One placed scenery object: up to four LOD meshes, chosen per frame
 /// (`docs/specs/scenery-lod.md`).
@@ -110,6 +111,7 @@ pub struct SectionResources {
     /// (`wet_reflections/cull.rs`).
     pub(super) reflection_cull: std::cell::OnceCell<super::wet_reflections::cull::RoadCull>,
     pub(super) normal_materials: super::materials::NormalMaterials,
+    parked_materials: parked_materials::ParkedMaterials,
     pub(super) window_materials: HashMap<[TextureHandle; 2], blackbox_gfx::WindowMaterialHandle>,
     pub materials: HashMap<u32, (TextureHandle, BlendMode)>,
     masked_fixture_texture: Option<TextureHandle>,
@@ -275,7 +277,9 @@ impl SectionResources {
             let sky = solid.name.starts_with("SKY");
             let materials = super::materials::Lookup(&lookup, sky, normal_materials, &sides);
             let shading = shading_for(&solid.name);
-            if let Some(mesh) = upload_solid(renderer, solid, &materials, shading) {
+            let mut draws = solid_mesh(solid, &materials, shading);
+            self.parked_materials.apply(renderer, solid, &mut draws);
+            if let Some(mesh) = upload_solid_mesh(renderer, solid, draws) {
                 let mut fixture = super::local_lights::Fixture::read(original_solid);
                 fixture.iter_mut().for_each(|fixture| fixture.glass = use_mask);
                 if !fixture.is_empty() {
@@ -335,6 +339,7 @@ impl SectionResources {
     }
 
     pub(super) fn release_normal_materials(&mut self, renderer: &mut dyn RenderBackend) {
+        self.parked_materials.release(renderer);
         for material in self.normal_materials.drain().map(|(_, handle)| handle) {
             renderer.destroy_normal_material(material);
         }
@@ -343,13 +348,14 @@ impl SectionResources {
         }
     }
 
-    pub fn release(self, renderer: &mut dyn RenderBackend) {
+    pub fn release(mut self, renderer: &mut dyn RenderBackend) {
         if let Some(texture) = self.masked_fixture_texture {
             renderer.destroy_texture(texture);
         }
         for (mesh, _, _) in self.meshes.into_values() {
             renderer.destroy_mesh(mesh);
         }
+        self.parked_materials.release(renderer);
         for material in self.normal_materials.into_values() {
             renderer.destroy_normal_material(material);
         }
