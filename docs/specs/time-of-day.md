@@ -347,6 +347,7 @@ fields. A zero rate holds the shot. These settings use the PC world's daylight o
 rendering is enabled. A scene only borrows the lighting **[ours]**: when it ends, played out, skipped or stopped, its
 overcast, rate and azimuth end with it, and outside the career the clock also returns to the phase the scene found. A
 career race applies its own TOD again at the countdown or rolling start, so a watched, skipped or restarted intro
-starts under the same light. Explicit user clock and cloud overrides retain precedence, and so does the full day/night
-cycle option, which runs the custom clock in the career too. ENISRain temporarily overrides race policy until the scene
-releases the car.
+starts under the same light. Explicit user clock and cloud overrides retain precedence. During a cinematic the
+race intro's nonnegative TOD or a scene key takes priority over the automatic full day/night cycle. With neither,
+leave the cycle running. Resume the custom clock on the first frame after playback, including skips [ours].
+ENISRain temporarily overrides race policy until the scene releases the car.
