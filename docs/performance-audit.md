@@ -322,6 +322,24 @@ Fewer rays do help there (4 instead of 8: 3.7 to 2.5 ms), at the price of noisie
 | The hit data of every mesh near the camera shares one buffer of at most 128 MiB, at 64 bytes a vertex. Detailed traffic cars filled it. From then on a mesh that joined could find no room, and the frame packed and uploaded the whole arena (160 MB) again. | A vertex takes 32 bytes: position and texture coordinates as before, colour in its source bytes, the normal as two 16-bit numbers. | A player's trace: 12 such frames of 45 to 54 ms in 20 s, each followed by one of about 30 ms. The same scenes now fill at most half the buffer. |
 | The arena kept a second copy of both buffers in memory, resized as meshes joined. | A mesh's data is held until the frame's upload. A buffer that grows is copied on the GPU. | The slowest update along that trace: 11.6 to 2.9 ms, and 19.6 to 3.7 ms with a detailed car. |
 
+## Round eleven: the safehouse, freed memory, first sounds (2026-12-23)
+
+Measured in the career safehouse and its car select at 3840x2160, with the player's mods, capped at 120 fps.
+
+| Finding | Fix | Measured |
+| --- | --- | --- |
+| mimalloc gives freed memory back on whichever thread allocates once a second has passed. After a car or a set of map sections was dropped, that was one long frame in some unrelated scope. | A thread that draws nothing does it, once a second ([profiling.md](profiling.md)). | Browsing 11 cars: seven frames of 18 to 69 ms to none (both runs with the rest of this round). The thread's turns take up to 15 ms. |
+| Each car seen for the first time read the parts of every shared folder again, and unpacked all its vinyls to see which are usable: up to 1.2 GB with high-resolution artwork. | One parts inventory a session. The vinyls are looked through one picture at a time, on up to six threads. | The read of a car: 310 to 350 ms to 50 to 140 ms; about 460 ms for one with 4K vinyls while two are read. |
+| The career car select loaded every car again on every step. | The two neighbours and the previous car stay uploaded. | A step to one of them: the next frame. |
+| The first thunder, crash or petrol station moment, and the breaker's at the start of a drive, was decoded on the frame thread. | A worker decodes them when the drive starts and they are shared (79 MB). | 70 ms of an 82 ms frame at the start of a drive. |
+| The wait for the road gave up after 10 s, while a new build compiles its pipelines for longer: the player ended in the free camera under the map. | It gives up only when nothing loaded for 30 s. | Without a pipeline cache: the car stands on the road. |
+
+In a race the memory freed each second is small (the thread's turns take 0.1 to 2.8 ms), and two runs each way gave the
+same frame rate and 1% low (81.7 fps and 60 against 80.9 and 60).
+
+Tried and dropped: one shadow lookup instead of four for lamps seen in a car's reflection, and leaving out lamps behind a
+surface earlier. The colour pass stayed at 2.80 ms over eight night views in rain.
+
 ## How to measure
 
 Set `NFSMW_GAME_DIR` to the install first. Then run:
