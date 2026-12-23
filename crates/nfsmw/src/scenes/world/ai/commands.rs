@@ -72,7 +72,9 @@ fn spawn_car(scene: &mut WorldScene, focus: super::Focus, car: &str, rest: &[&st
     }
     not_placing(scene)?;
     let cars = nfsmw_data::car::list(&scene.dir);
-    let name = nfsmw_data::car::pick_folder(&cars, car).unwrap_or(car).to_owned();
+    let named = |name: &str| scene.physics.database().collection("pvehicle", &name.to_ascii_lowercase()).is_some();
+    let name = nfsmw_data::car::pick_folder(&cars, car).or_else(|| named(car).then_some(car));
+    let name = name.ok_or_else(|| format!("no car is called {car} (Tab lists them)"))?.to_owned();
     let at = [focus.position[0] + focus.heading.cos() * metres, focus.position[1] + focus.heading.sin() * metres];
     let turn = match oncoming {
         true => std::f32::consts::PI,
