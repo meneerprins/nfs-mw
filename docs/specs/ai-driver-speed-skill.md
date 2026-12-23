@@ -182,6 +182,13 @@ potential_accel = max(a0 * mult * nos_scale * accel_scale * catchup + grade, 0)
 
 `speed` for the table is `max(actual speed, speed_limit)`. [decomp]
 
+**[PC binary]** For a cop in the road action, actual speed is the length
+of the three-dimensional velocity, negative when its forward component is
+negative. Use it at road entry and on subsequent decisions for acceleration
+feedback and the nitrous speed gap. Take the maximum with the request before
+looking up the acceleration curve. A car sliding backwards cannot raise the
+lookup speed above its nonnegative request.
+
 ## 5. The speed governor
 
 `speed_limit` is the speed the driver *asks for*. It is not the potential speed: it follows it at the
