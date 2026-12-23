@@ -45,7 +45,7 @@ impl GarageScene {
                 .find(|(slot, _)| slot == id)
                 .map(|(_, label)| label.as_str())
                 .unwrap_or(&label);
-            my_cars::save(id, selection, label)?;
+            my_cars::save(id, selection, label, &self.model)?;
             return self.refresh_slots();
         }
         let id = my_cars::create(selection, &label)?;

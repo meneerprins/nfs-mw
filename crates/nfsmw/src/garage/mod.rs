@@ -137,6 +137,32 @@ impl GaugeSelection {
         }
         Ok(())
     }
+
+    /// `Catalog::drop_unavailable` for the gauges.
+    pub(crate) fn drop_unavailable(&mut self, catalog: &nfsmw_data::car::customization::Catalog) -> Option<String> {
+        let colors = self.colors();
+        for (index, part) in self.color_parts.iter_mut().enumerate() {
+            if catalog.validate_palette_color(3 + index, *part, colors[index]).is_err() {
+                *part = None;
+            }
+        }
+        if self.skin == 0 || catalog.gauge_skins.contains(&self.skin) {
+            return None;
+        }
+        Some(format!("gauges {}", std::mem::take(&mut self.skin)))
+    }
+
+    /// `customization::Selection::keep_dropped` for the gauges.
+    pub(crate) fn keep_dropped(&mut self, saved: &Self, fitted: &Self) {
+        if self.skin == 0 && fitted.skin == 0 {
+            self.skin = saved.skin;
+        }
+        for index in 0..self.color_parts.len() {
+            if self.colors()[index] == saved.colors()[index] && fitted.color_parts[index].is_none() {
+                self.color_parts[index] = self.color_parts[index].or(saved.color_parts[index]);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]

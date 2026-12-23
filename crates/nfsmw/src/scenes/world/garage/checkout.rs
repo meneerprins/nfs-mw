@@ -28,13 +28,14 @@ impl WorldScene {
         };
         let profiles = self.career.profiles.clone().context("No career profile folder is available")?;
         let tables = CarTables::load(&self.dir)?;
-        let record = self
+        let (alias, previous) = self
             .career
             .handle
-            .with(|career| career.stable.customization_for_handle(handle))
+            .with(|career| Some((career.alias.clone(), career.stable.customization_for_handle(handle)?)))
             .flatten()
             .context("The current car has no customization record")?;
-        let record = records::write(&record, &tables, &selection)?;
+        let record = records::write(&previous, &tables, &selection)?;
+        let stored = persistence::keep_missing(&profiles, &alias, handle, &previous, &selection, &self.garage);
         let snapshot = self
             .career
             .handle
@@ -61,7 +62,7 @@ impl WorldScene {
             .handle
             .with(|career| -> Result<()> {
                 let native = career.profile_bytes();
-                persistence::save_purchase(&profiles, &career.alias, handle, &record, &selection, &native)?;
+                persistence::save_purchase(&profiles, &career.alias, handle, &record, &stored, &native)?;
                 Ok(())
             })
             .context("The career is no longer active")?;

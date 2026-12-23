@@ -104,7 +104,7 @@ pub(crate) fn load(dir: &GameDir, model: &Model, id: &str, folder: &str) -> Resu
     let store = current()?;
     anyhow::ensure!(!store.deleted.contains(id), "Custom car slot was deleted");
     if let Some(record) = store.slots.get(id) {
-        let mut selection = super::presets::decode(&record.selection, model)?;
+        let mut selection = super::presets::restore(&record.selection, model)?.selection;
         if let Some(handle) = id.strip_prefix("native-").and_then(|value| u32::from_str_radix(value, 16).ok())
             && let Ok(Some(native)) = crate::scenes::world::native_my_car_handle(dir, model, folder, handle)
         {
@@ -131,9 +131,11 @@ pub(crate) fn slot_limit() -> Result<usize> {
     Ok(current()?.slot_limit)
 }
 
-pub(crate) fn save(id: &str, selection: &Selection, label: &str) -> Result<()> {
+pub(crate) fn save(id: &str, selection: &Selection, label: &str, model: &Model) -> Result<()> {
     let mut store = current()?;
-    store.save(id, selection, label)?;
+    let previous = store.slots.get(id).map(|record| record.selection.as_str());
+    let selection = super::presets::keep_missing(selection, previous, model);
+    store.save(id, &selection, label)?;
     store.write(&path()?)
 }
 
@@ -151,6 +153,6 @@ pub(crate) fn save_world_slot(selection: &Selection, id: Option<&str>, model: &M
         return create(selection, &label);
     };
     let slot = slots()?.into_iter().find(|slot| slot.id == id).context("The driven custom car slot was deleted")?;
-    save(id, selection, &slot.label)?;
+    save(id, selection, &slot.label, model)?;
     Ok(id.to_owned())
 }

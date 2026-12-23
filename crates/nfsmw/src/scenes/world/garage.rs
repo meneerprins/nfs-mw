@@ -130,19 +130,24 @@ pub(crate) fn career_preview_selection(
     record: &nfsmw_career::stable::CustomizationRecord,
     profiles: Option<&crate::career::ProfileDir>,
 ) -> Result<Selection> {
-    let mut selection = records::read(record, &CarTables::load(dir)?, folder, model)?;
-    if let Some(profiles) = profiles {
-        match persistence::extension(profiles, alias, handle, record, model) {
-            Ok(Some(mut saved)) => {
-                ensure!(saved.car == folder, "The saved garage extension belongs to a different car");
-                saved.inherit_native_color_parts(&selection);
-                selection = saved;
-            }
-            Ok(None) => {}
-            Err(error) => log::warn!("garage extension unavailable for {folder}: {error:#}"),
+    let native = records::read(record, &CarTables::load(dir)?, folder, model);
+    let Some(profiles) = profiles else { return native };
+    let mut saved = match persistence::extension(profiles, alias, handle, record, model) {
+        Ok(Some(saved)) => saved,
+        Ok(None) => return native,
+        Err(error) => {
+            log::warn!("garage extension unavailable for {folder}: {error:#}");
+            return native;
         }
+    };
+    ensure!(saved.car == folder, "The saved garage extension belongs to a different car");
+    // The extension names its parts. The record's indices move when a mod with parts is added or removed, so what they
+    // point at now cannot overrule it.
+    match native {
+        Ok(native) => saved.inherit_native_color_parts(&native),
+        Err(error) => log::warn!("{folder}: the native record does not fit the installed parts: {error:#}"),
     }
-    Ok(selection)
+    Ok(saved)
 }
 
 #[cfg(test)]

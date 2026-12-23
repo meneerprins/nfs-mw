@@ -91,15 +91,16 @@ fn career_batch13_saved_rgb_extension_is_scoped_to_the_owned_slot_and_record() {
     let mut changed = record.clone();
     changed.set_tuning([[0.0; 7]; 3], 1);
     assert_eq!(restore(27, &changed).color, None, "stale extension must not override a changed native record");
-    // A modded spoiler can disappear on a different installation. The native kit and the
-    // stored extension must survive even when the optional selection cannot be applied.
+    // A modded spoiler can disappear with its mod. The rest of the stored setup and the
+    // stored extension itself must survive.
     let parts = model.cars[0].parts.as_ref().unwrap();
     let body = Category::Body as usize;
     let kit = parts.choices[body].iter().find(|p| Some(p.hash) != parts.stock[body]).unwrap().hash;
     let tables = CarTables::load(&dir).unwrap();
     let index = tables.parts.parts().iter().position(|p| p.name_hash == kit).unwrap();
     assert!(changed.set_part(Category::Body.slot(), Some(index.try_into().unwrap())));
-    let mut missing = selection;
+    let mut missing = selection.clone();
+    missing.parts.parts[body] = Some(kit);
     missing.parts.parts[Category::Spoiler as usize] = Some(u32::MAX);
     let payload = crate::garage::presets::encode(&missing).unwrap();
     assert!(crate::garage::presets::decode(&payload, &model).is_err());
@@ -108,7 +109,7 @@ fn career_batch13_saved_rgb_extension_is_scoped_to_the_owned_slot_and_record() {
     let fallback = restore(27, &changed);
     assert_eq!(fallback.parts.parts[body], Some(kit));
     assert_eq!(fallback.parts.parts[Category::Spoiler as usize], None);
-    assert_eq!(fallback.color, None);
+    assert_eq!(fallback.color, selection.color);
     assert_eq!(std::fs::read(&path).unwrap(), before);
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -53,6 +53,25 @@ or belongs to another vehicle or slot, use the stock choice for that slot in mem
 does not rewrite the record. A newly allocated slot starts with absent part indices and
 default performance and tuning, including when a previously sold car occupied it.
 
+### Parts that are no longer installed
+
+These are rules for the remake. The original has no part mods to add or remove.
+
+An index moves when the part database grows or shrinks, so it does not identify a part of a mod. The extension
+beside the save names every chosen part by hash. While its record digest matches, those names decide what the car
+wears and the native indices do not, even when an index now points at another part or at none.
+
+When a named part is not installed, only that choice goes back to stock, together with what cannot exist without
+it: the decals at positions only the missing kit has, and the paint of missing rims. Paint, vinyls, tuning and all
+other parts stay. The same holds for My Cars slots and for garage presets, which also tell the player what is
+missing.
+
+A later purchase or My Cars save writes stock into the native record for the missing part and keeps its name in
+the extension, so the part returns with its mod. The name is dropped when the player puts another part in its
+place. Decals are kept only while the body is unchanged, and rim paint only while the rims are.
+
+New purchases are still validated in full.
+
 ### Owned preset cars
 
 An awarded car can have both a preset identity and a populated customization

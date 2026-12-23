@@ -108,8 +108,11 @@ fn preset(scene: &mut WorldScene, renderer: &mut dyn RenderBackend, name: &str) 
     let table: toml::Table = payload.parse().map_err(|e| format!("Invalid car preset: {e}"))?;
     let car = table.get("car").and_then(toml::Value::as_str).ok_or("Preset car is missing")?;
     scene.discover_garage_parts(car).map_err(|e| format!("{e:#}"))?;
-    let selection = crate::garage::presets::decode(&payload, &scene.garage).map_err(|e| format!("{e:#}"))?;
-    scene.apply_garage_selection(renderer, selection).map_err(|e| format!("{e:#}"))?;
+    let restored = crate::garage::presets::restore(&payload, &scene.garage).map_err(|e| format!("{e:#}"))?;
+    scene.apply_garage_selection(renderer, restored.selection).map_err(|e| format!("{e:#}"))?;
+    if !restored.missing.is_empty() {
+        return Ok(format!("loaded garage preset {name}; not installed: {}", restored.missing.join(", ")));
+    }
     Ok(format!("loaded garage preset {name}"))
 }
 

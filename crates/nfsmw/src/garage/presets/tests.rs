@@ -161,3 +161,54 @@ fn finish_lab_persists_both_finishes_and_loads_old_records() {
     selection.parts.finishes.vinyl = Some(Finish::Chrome);
     assert_eq!(decode(&encode(&selection).unwrap(), &model).unwrap(), selection);
 }
+
+fn without_hood(model: &Model) -> Model {
+    let mut model = model.clone();
+    let mut catalog = customization::Catalog::clone(model.cars[0].parts.as_ref().unwrap());
+    catalog.choices[2].clear();
+    model.cars[0].parts = Some(catalog.into());
+    model
+}
+
+#[test]
+fn a_saved_car_loses_only_the_part_whose_mod_is_gone() {
+    let (model, selection) = fixture();
+    let gone = without_hood(&model);
+    let restored = restore(&encode(&selection).unwrap(), &gone).unwrap();
+    let mut expected = selection.clone();
+    expected.parts.parts[2] = None;
+    assert_eq!(restored.selection, expected);
+    assert_eq!(restored.missing.len(), 1);
+    assert!(restore(&encode(&selection).unwrap(), &model).unwrap().missing.is_empty());
+}
+
+#[test]
+fn saving_without_the_mod_keeps_its_part_for_later() {
+    let (model, selection) = fixture();
+    let gone = without_hood(&model);
+    let before = encode(&selection).unwrap();
+    let mut worn = restore(&before, &gone).unwrap().selection;
+    worn.color = Some([7, 7, 7]);
+    worn.gauges.skin = 0;
+    let after = encode(&keep_missing(&worn, Some(&before), &gone)).unwrap();
+    assert_eq!(restore(&after, &gone).unwrap().selection, worn);
+    let mut back = worn.clone();
+    back.parts.parts[2] = Some(123);
+    assert_eq!(restore(&after, &model).unwrap().selection, back);
+    assert_eq!(keep_missing(&worn, None, &gone), worn);
+    assert_eq!(keep_missing(&worn, Some("not a setup"), &gone), worn);
+}
+
+#[test]
+fn a_missing_gauge_style_returns_with_its_mod() {
+    let (model, selection) = fixture();
+    let mut gone = model.clone();
+    let mut catalog = customization::Catalog::clone(model.cars[0].parts.as_ref().unwrap());
+    catalog.gauge_skins.clear();
+    gone.cars[0].parts = Some(catalog.into());
+    let before = encode(&selection).unwrap();
+    let worn = restore(&before, &gone).unwrap().selection;
+    assert_eq!((worn.gauges.skin, worn.gauges.backing), (0, selection.gauges.backing));
+    let after = encode(&keep_missing(&worn, Some(&before), &gone)).unwrap();
+    assert_eq!(restore(&after, &model).unwrap().selection, selection);
+}

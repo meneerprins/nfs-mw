@@ -217,8 +217,10 @@ pub(super) fn write(
     };
     let car = tables.car_type_for_folder(&selection.car).context("Car type is unavailable")?;
     let stock = stock_parts(tables, car);
-    let current_body =
-        saved_hash(&record, tables, car.type_name_hash, slot::BODY)?.or(stock[slot::BODY].map(|p| p.name_hash));
+    let saved_body = saved_hash(&record, tables, car.type_name_hash, slot::BODY)?;
+    // The other slots of a kit whose mod is gone are still in the record.
+    let body_is_gone = saved_body.is_none() && record.part(slot::BODY).is_some();
+    let current_body = saved_body.or(stock[slot::BODY].map(|p| p.name_hash));
     let selected_body = selection.parts.parts[Category::Body as usize].or(stock[slot::BODY].map(|p| p.name_hash));
     let current_wheel = saved_hash(&record, tables, car.type_name_hash, slot::FRONT_WHEEL)?
         .or(stock[slot::FRONT_WHEEL].map(|p| p.name_hash));
@@ -232,7 +234,7 @@ pub(super) fn write(
         let hash = native_choice(tables, &selection.car, selection.parts.parts[Category::Wheels as usize]);
         store_hash(&mut record, tables, slot::REAR_WHEEL, hash)?;
     }
-    if current_body != selected_body {
+    if current_body != selected_body || body_is_gone {
         let mut parts = vec![PresetRide::STOCK; LAYOUT.slots.len()];
         parts[slot::BODY] = selected_body.unwrap_or(PresetRide::EMPTY);
         let ride = PresetRide {

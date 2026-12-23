@@ -11,6 +11,7 @@ use game_install::GameDir;
 pub use super::decals::{DecalVariant, DecalZone, DecalZoneCatalog};
 use super::{CarTables, LAYOUT, Placement, Slots, WheelSetup, slot, stock_parts};
 
+mod available;
 mod names;
 mod palettes;
 mod shared;
@@ -372,11 +373,7 @@ impl Catalog {
             self.validate_palette_color(index, hash, selection.vinyl_colors[index])?;
         }
         if selection.rim_color.is_some() || selection.parts[Category::RimPaint as usize].is_some() {
-            ensure!(
-                self.custom_rim_paint
-                    || selection.parts[Category::Wheels as usize].is_some_and(|h| self.paintable_wheels.contains(&h)),
-                "fit aftermarket rims before selecting rim paint"
-            );
+            ensure!(self.takes_rim_paint(selection), "fit aftermarket rims before selecting rim paint");
         }
         for category in Category::ALL {
             if let Some(hash) = selection.parts[category as usize] {
@@ -388,25 +385,9 @@ impl Catalog {
             }
         }
         for zone in DecalZone::ALL {
-            let options = &self.decals[zone as usize];
-            let body = selection.parts[Category::Body as usize].or(self.stock[Category::Body as usize]);
-            let positions =
-                body.and_then(|hash| options.body_positions.get(&hash)).copied().unwrap_or(options.positions);
             for (position, hash) in selection.decals[zone as usize].iter().enumerate() {
                 let Some(hash) = hash else { continue };
-                ensure!(options.supports(body, *hash), "{} bitmap is unavailable for this body kit", zone.label());
-                if matches!(zone, DecalZone::LeftDoor | DecalZone::RightDoor) && position >= 6 {
-                    let number = position - 6;
-                    let supported = body
-                        .and_then(|hash| options.body_number_positions.get(&hash))
-                        .copied()
-                        .unwrap_or(options.number_positions);
-                    ensure!(supported[number], "{} number position is unavailable", zone.label());
-                    ensure!(self.number_choices[number].iter().any(|p| p.hash == *hash), "Door number is unavailable");
-                    continue;
-                }
-                ensure!(position < positions, "{} decal position is unavailable", zone.label());
-                ensure!(options.choices.iter().any(|p| p.hash == *hash), "{} decal is unavailable", zone.label());
+                self.validate_decal(selection.parts[Category::Body as usize], zone, position, *hash)?;
             }
         }
         Ok(())

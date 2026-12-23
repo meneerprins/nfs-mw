@@ -51,13 +51,13 @@ pub(super) fn save_purchase(
     profiles.write_with_extension(alias, native, "garage.toml", extension.as_bytes())
 }
 
-pub(super) fn extension(
+/// The setup last stored for the car, if it still describes the native `record`.
+fn stored(
     profiles: &ProfileDir,
     alias: &str,
     handle: u32,
     record: &nfsmw_career::stable::CustomizationRecord,
-    model: &Model,
-) -> Result<Option<Selection>> {
+) -> Result<Option<String>> {
     profiles.recover_extensions(alias)?;
     let file = path(profiles, alias)?;
     let key = format!("{handle:08x}");
@@ -69,7 +69,35 @@ pub(super) fn extension(
         return Ok(None);
     }
     let payload = table.get("selection").and_then(toml::Value::as_str).context("Invalid garage extension")?;
-    Ok(Some(presets::decode(payload, model)?))
+    Ok(Some(payload.to_owned()))
+}
+
+pub(super) fn extension(
+    profiles: &ProfileDir,
+    alias: &str,
+    handle: u32,
+    record: &nfsmw_career::stable::CustomizationRecord,
+    model: &Model,
+) -> Result<Option<Selection>> {
+    let Some(payload) = stored(profiles, alias, handle, record)? else { return Ok(None) };
+    Ok(Some(presets::restore(&payload, model)?.selection))
+}
+
+/// The setup to store with the purchase of `selection`. The native record can name only installed parts; the extension also
+/// keeps the names of the car's parts whose mod is away. `record` is the native record before the purchase.
+pub(super) fn keep_missing(
+    profiles: &ProfileDir,
+    alias: &str,
+    handle: u32,
+    record: &nfsmw_career::stable::CustomizationRecord,
+    selection: &Selection,
+    model: &Model,
+) -> Selection {
+    let previous = stored(profiles, alias, handle, record).unwrap_or_else(|error| {
+        log::warn!("the previous garage extension of {} is not readable: {error:#}", selection.car);
+        None
+    });
+    presets::keep_missing(selection, previous.as_deref(), model)
 }
 
 #[cfg(test)]
@@ -89,7 +117,7 @@ impl WorldScene {
             .unwrap_or(false)
     }
 
-    /// Restores only the current owned car. An unavailable mod part is reported and never applied blindly.
+    /// Restores only the current owned car. An unavailable mod part is reported and left at stock.
     pub(in crate::scenes::world) fn restore_career_garage(&mut self, renderer: &mut dyn RenderBackend) -> Result<()> {
         let Some(saved) = self.career.handle.with(|career| {
             let handle = career.settings.car_handle;
