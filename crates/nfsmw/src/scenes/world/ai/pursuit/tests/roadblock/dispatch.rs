@@ -107,6 +107,20 @@ fn dispatch_skips_lottery_draws_while_the_chase_is_too_young() {
 }
 
 #[test]
+fn roadblock_contact_reaches_sight_on_the_fourth_slow_tick() {
+    let mut world = chase(5);
+    build(&mut world, Cause::Console).unwrap();
+    let collision = CollisionWorld::new(None);
+    world.player_position = Some(Vec3::new(0.0, 0.0, 60.0));
+    for tick in 1..=4 {
+        world.tick_pursuit(STEP * 0.25, support_focus(60.0), &collision, &SurfaceTable::default());
+        world.update_sight(STEP * 0.25, &|_, _| None);
+        assert_eq!(world.roadblocks.sees_player(), tick == 4);
+        assert_eq!(world.police.observed_ground_age(), Some(if tick == 4 { 0.0 } else { f32::INFINITY }));
+    }
+}
+
+#[test]
 fn dispatch_waits_for_a_strictly_negative_spawn_delay() {
     let mut world = pending_cop();
     world.pursuit.as_mut().unwrap().spawn_timer = 4.0 * STEP;

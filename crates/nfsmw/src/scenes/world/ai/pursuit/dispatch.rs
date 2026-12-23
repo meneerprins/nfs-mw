@@ -4,14 +4,17 @@ use super::{CollisionWorld, Focus, SurfaceTable, TrafficWorld};
 use crate::scenes::world::StateHasher;
 
 /// Variable pursuit task. Accumulate scaled game time even across speed changes.
-#[derive(Default)]
-pub(super) struct Clock {
+#[derive(Debug, Default)]
+pub(in crate::scenes::world::ai) struct Clock {
     ticks: u8,
     elapsed: f32,
 }
 
 impl Clock {
-    fn advance(&mut self, dt: f32) -> Option<f32> {
+    pub(in crate::scenes::world::ai) fn advance(&mut self, dt: f32) -> Option<f32> {
+        if dt <= 0.0 {
+            return None;
+        }
         self.ticks += 1;
         self.elapsed += dt;
         if self.ticks < 4 {
@@ -21,7 +24,7 @@ impl Clock {
         Some(std::mem::take(&mut self.elapsed))
     }
 
-    pub(super) fn hash_into(&self, hash: &mut StateHasher) {
+    pub(in crate::scenes::world::ai) fn hash_into(&self, hash: &mut StateHasher) {
         hash.u32(u32::from(self.ticks));
         hash.f32(self.elapsed);
     }
@@ -69,11 +72,13 @@ impl TrafficWorld {
     fn tick_reserves(&mut self, dt: f32, focus: Focus) {
         let Some(pursuit) = self.pursuit.as_mut() else { return };
         self.roadblocks.tick_lottery(dt);
-        if focus.body.is_none() || !self.police.can_begin() {
+        let Some(player) = focus.body else { return };
+        if !self.police.can_begin() {
             return;
         }
         pursuit.spawn_timer -= dt;
         self.update_budget(dt, focus);
+        self.sample_roadblocks(dt, player.position);
     }
 
     /// Direct manager fixtures supply one full decision and manager run.

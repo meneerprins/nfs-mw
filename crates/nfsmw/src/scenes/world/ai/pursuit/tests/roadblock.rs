@@ -41,6 +41,7 @@ fn build(world: &mut TrafficWorld, cause: Cause) -> Result<usize, String> {
 
 fn run(world: &mut TrafficWorld, dt: f32, z: f32) {
     world.roadblocks.tick_lottery(dt);
+    world.sample_roadblocks(dt, Vec3::new(0.0, 0.0, z));
     world.update_roadblocks(dt, view_at(z), &floor(), None, &SurfaceTable::default());
 }
 
@@ -182,13 +183,38 @@ fn a_target_that_stays_near_the_roadblock_makes_it_recruit_one_car() {
 }
 
 #[test]
-fn a_roadblock_within_sixty_metres_sees_the_player_and_a_hiding_spot_does_not_hide_it() {
+fn a_roadblock_within_sixty_metres_sees_the_exposed_player() {
     let mut world = chase(5);
     build(&mut world, Cause::Console).unwrap();
     run(&mut world, 0.25, -150.0);
     assert!(!world.roadblocks.sees_player(), "250 m away is out of its sight");
     run(&mut world, 0.25, 60.0);
     assert!(world.roadblocks.sees_player(), "within 60 m it sees the player");
+}
+
+#[test]
+fn a_hidden_player_does_not_arm_a_roadblock_or_give_it_arrest_distance() {
+    use crate::scenes::world::ai::cop_manager::square_zone;
+    let mut world = chase(5);
+    world.stop_pursuit();
+    world.police.set_hidden_zones(vec![square_zone(200.0)]);
+    world.update_police(0.25, &view_at(60.0), &|_, _| true);
+    assert!(world.hidden_from_cars());
+    world.start_pursuit(5, vec![wave()], player());
+    build(&mut world, Cause::Console).unwrap();
+    let at = Vec3::new(0.0, 0.0, 60.0);
+    world.update_budget(0.1, support_focus(60.0));
+    world.sample_roadblocks(21.0, at);
+    assert!(!world.roadblocks.sees_player());
+    assert_eq!(world.roadblocks.stats().recruited, 0);
+    assert!(world.nearest_matched_cop_position(at).is_none());
+    assert!(world.cars.iter().all(|car| !car.was_engaged()));
+    world.police.set_hidden_zones(Vec::new());
+    world.update_police(0.1, &view_at(60.0), &|_, _| true);
+    world.sample_roadblocks(0.1, at);
+    assert!(world.roadblocks.sees_player());
+    assert_eq!(world.roadblocks.stats().recruited, 0);
+    assert!(world.nearest_matched_cop_position(at).is_some());
 }
 
 #[test]
