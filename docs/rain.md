@@ -18,7 +18,7 @@ is separate; this pass does not add new puddle or reflection materials.
 
 ## Controls
 
-F8 > Environment > Rain offers location weather or forced precipitation. Location
+F8 > Weather > Rain offers location weather or forced precipitation. Location
 weather reads the original `Rain` parameter map. The amount controls primary point
 population; zero disables precipitation. Cloud comparisons and road-wetness overrides
 remain independent. Road dampness follows rain history and pauses with simulation.

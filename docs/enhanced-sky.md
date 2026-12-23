@@ -2,11 +2,11 @@
 
 The native Enhanced sky replaces the three authored texture layers with a per-pixel
 atmosphere and a shallow cloud volume. Original PC keeps the existing shader and
-layer arithmetic. The F8 Environment checkbox switches the sky independently;
+layer arithmetic. The F8 Weather checkbox switches the sky independently;
 the selection is saved with appearance settings. Existing custom profiles default
 to Enhanced sky; choosing Original PC explicitly selects the authored sky.
 
-F8 Environment > Sky tuning exposes cloud speed (0–4), sun size (0.5–3), sun
+F8 Weather > Sky tuning exposes cloud speed (0–4), sun size (0.5–3), sun
 brightness (0–3), sky brightness (0.25–2) and extra sunrise/sunset warmth (0–2).
 Each control has a reset; Save for startup and named appearance presets retain them.
 They affect Enhanced sky only. Cloud speed 0 holds the cloud field. Changing speed

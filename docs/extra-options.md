@@ -1,7 +1,16 @@
-# Extra options and screenshot tools
+# The World panel: weather, camera, places, police, traffic and testing
 
-F5 opens Extra options. F6 remains the garage; F8 retains graphics and traffic density.
-F5 / Escape closes the panel. Opening another developer panel closes F5.
+**F5** opens it. The frame, the keys, the controller and the overlays are in [devtools.md](devtools.md).
+
+| Page | What is on it |
+|---|---|
+| **Weather** | the hour, the clouds, the rain and the wet of the road, for this session; the same rows as the graphics panel |
+| **Camera** | free camera, pause, the driving camera and how the chase camera follows, the keys for a picture |
+| **Places** | go to the GPS destination, a map position or a kept place; keep places and views |
+| **Police** | police on or off, the heat and its lock, start and end a pursuit, a roadblock, a helicopter or a 911 call at once |
+| **Traffic** | traffic on or off, and any car of the install put on the road ahead, driving along or towards you |
+| **Testing** | endless nitrous and Speedbreaker, repair, damage, the physics rate, everything back to normal, named sets |
+| **Overlays** | the performance overlay, the shot line, the car readout, and the size of the panels |
 
 ## Camera
 
@@ -12,10 +21,10 @@ F5 / Escape closes the panel. Opening another developer panel closes F5.
 - Freecam detaches from the current view and preserves its FOV. Returning through F5
   or the normal freecam shortcut keeps the car where it was.
 - Home centers the remake chase and releases a camera bookmark. F5 offers alternate keys.
-- F4 hides the complete composed UI. F5 restores it. An alternate key is selectable.
+- F4 hides the complete composed UI. F5 restores it. An alternate key is selectable. The shot line can stay.
 - Pause stops simulation while freecam and the remake chase orbit remain usable.
 - By default the game also pauses while the F5, F6 or F8 overlay is open, so a screenshot or a toggle is not
-  interrupted; the camera preference "Pause the game while F5, F6 or F8 is open" turns it off. Multiplayer never
+  interrupted; *Pause under panels* on the Camera page turns it off. Multiplayer never
   pauses for it.
 - A camera bookmark saves position, orientation and FOV in world or car-relative space.
   A car-relative view follows the car's position and heading.
@@ -75,14 +84,6 @@ Named testing profiles are stored in `testing-presets.toml` beside the config. S
 one does not make it active on startup. Profiles cover traffic, police, heat, charge
 and pause controls. Weather uses the separate F8 environment controls.
 
-## F6 presets
-
-A searchable visible list loads a saved car setup with one click through normal garage
-validation. Update selected replaces that setup; Save as creates or replaces the entered
-name. Management includes rename, delete and refresh. Rename refuses an existing name.
-Existing `garage-presets.toml` files remain compatible. Car cards align model/manufacturer
-text at the same left inset. Camera settings belong to F5.
-
 The console shares this state: `extra camera` / `extra testing` lists values;
 `extra camera auto_center off` saves a preference, while
 `extra testing traffic_off on` applies a session override. Unknown keys and
@@ -102,4 +103,4 @@ a value (the 2012 content mod adds **NFS Most Wanted 2012**). They are not Extra
 
 The Gameplay and Video option pages list the rewrite's experimental rows under an **Experimental** title, and the rider rows
 under **RIDE 6**; which rows are experimental, and why, is in [specs/menu-sections.md](specs/menu-sections.md) section 5. The F5
-panel and the F8 Graphics Lab are not changed by it.
+panel and the F8 graphics panel are not changed by it.

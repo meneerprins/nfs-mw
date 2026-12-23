@@ -1,0 +1,118 @@
+# Developer tools
+
+One frame holds every developer panel. It stands at the left of the screen, so the game stays in view beside it. The panels are its
+tabs, each panel's pages are listed at its left, and every row has its name at the left and its control at the right.
+
+| Panel | Key | What is in it |
+|---|---|---|
+| **Home** | L3 + R3 | what is wanted most: overlays, free camera, pause, time of day, repair; and the way to every panel |
+| **World** | F5 | weather, camera, places, police, traffic and cars to put on the road, testing, overlays ([extra-options.md](extra-options.md)) |
+| **Cars** | F6 | the car to drive, the exhaust flames every car shares ([garage-overlay.md](garage-overlay.md)) |
+| **Graphics** | F8 | everything about the picture ([graphics-lab.md](graphics-lab.md)) |
+| **Vehicle** | F11 | parts, paint, performance, tuning, lamps, setups, rider gear ([devtools-vehicle.md](devtools-vehicle.md)) |
+| **Console** | F12 | every command, with its usage as it is typed |
+
+F9 starts and stops a performance trace, F10 marks a moment in it ([profiling.md](profiling.md)), F4 hides the interface for a picture.
+
+## Using a panel
+
+| Keyboard and mouse | Controller | |
+|---|---|---|
+| ↑ ↓ | D-pad or left stick | walk the rows |
+| ← → | the same | change the value; held, it goes faster |
+| Enter, click | A | press, switch, open the list behind `‹ value ›`; on a slider, Enter types a number |
+| Backspace, `↺` | X | put the default back |
+| Ctrl + ↑ ↓ | LB, RB | the previous and next page |
+| Ctrl + ← → | LT, RT | the previous and next panel |
+| Ctrl + F | | search the panel: rows of every page, by name or by what they do |
+| Escape | B | close a list or leave a field, else the panel |
+| wheel | right stick | scroll |
+| | hold Y | see the game behind the panel |
+
+What a row does is said at the bottom while the row is under the pointer or in focus. A row that cannot be used is grey, and there it says
+why. An accent-coloured `↺` beside a control means the value is not the default. The right edge of the panel drags to another width; a
+double click puts the first one back.
+
+**The game does not read the controller while a panel is up**, and the mouse is free. L3 + R3 is read from the controller directly, so it
+works whatever is rebound, and it closes whatever is open. A shop's own transaction owns its input and is never touched by these tools.
+The controller cannot type: names and console lines need a keyboard.
+
+## Overlays
+
+World → Overlays (and Home for the first two). Where each stands, what it says and how large everything is drawn are kept in
+`devtools.toml` beside `config.toml`.
+
+- **Performance**: Small is the frame rate; Detailed adds the frame-time graph with the slowest frames, the CPU and GPU times and the memory.
+- **Shot info**: one line that holds the picture, below.
+- **Car readout**: speed, gear and what the driving model does.
+
+The panels and overlays grow with the height of the picture, so they read as well at 3840x2160 as at 1920x1080. *Panel size* multiplies that.
+
+## A picture that can be taken again
+
+*Shot info* writes the view on screen as one line, and that line is a console command:
+
+```
+shot cam=-1204.31,877.02,41.90,132.50,-6.20,55.00 car=BMWM3GTR at=-1210.40,881.75,310.00 time=18.00 clouds=0.40 rain=0.00 wet=0.00
+```
+
+| Part | What it is |
+|---|---|
+| `cam` | x, y, z, heading, pitch (degrees), vertical field of view |
+| `car` | the car's folder |
+| `at` | where the car stands: x, y, heading |
+| `time`, `clouds`, `rain`, `wet` | the hour (0 to 24), and the weather from 0 to 1 |
+
+Read it from a screenshot, or copy it with *This view → Copy* or the `shot` command, and paste it in the console: the car, its place, the
+time, the weather and the camera all come back, and the console waits for the world to load between the steps. A part left out stays as it is.
+It stays on screen when F4 hides the interface, unless *Stays when hidden* is off. In a scripted run:
+
+```sh
+nfsmw view-world --muted --wait-for-load --exec "shot cam=... car=... at=... time=18" --screenshot again.png --screenshot-delay 8
+```
+
+`screenshot [file]` (*This view → Picture* on Home) takes a picture without the panels; `screenshot [file] all` leaves them in. The line is
+also kept inside the file, as the PNG text `Description`, whether or not it was on screen: `shot picture-3.png` goes back to that picture.
+A bare name goes in the `screenshots` folder next to the logs. The console lines that follow wait until the picture is taken, so one start of
+the game can take many:
+
+```sh
+nfsmw view-world --muted --bench-seconds 600 --offscreen --exec "wait ready" --exec "screenshot out/day.png" --exec "time night" --exec "wait 2" \
+  --exec "screenshot out/night.png" --exec quit
+```
+
+`time` is there only while the clock decides the hour, not with the original's slow sun cycle. The traffic, and the moment of anything that
+moves, are not part of the line.
+
+## Console
+
+`help` lists every command and `help <word>` the ones that match; Tab completes names and arguments (cars, settings, choices). Short ones for
+what is done often:
+
+| Command | What it does |
+|---|---|
+| `shot [parts]` | says this view, or goes back to one |
+| `screenshot [file] [all]` | takes a picture, without or with the panels |
+| `shot <file.png>` | goes back to the view of a picture |
+| `spawn <car> [metres] [oncoming\|same]` | puts a car on the road ahead; a police car joins a running pursuit |
+| `time <0-24\|dawn\|noon\|dusk\|night>` | the hour |
+| `weather <clear\|cloudy\|rain\|location>` | clouds, rain and wet roads together |
+| `heat <1-10\|off>` | holds the pursuit heat |
+| `tp <x> <y> [heading]` | the car to the nearest road, or with a heading exactly there |
+| `devtools <panel> [page]` | opens a panel on a page: `devtools lab shadows`, `devtools extra police` |
+| `devtools press <button>` | presses a controller button once: `up down left right a b x lb rb lt rt` |
+
+## Where the code is
+
+| What | Where (`crates/nfsmw/src/devtools/`) |
+|---|---|
+| The widgets every panel is made of | `kit/` (`shell.rs` the frame, `row.rs` a row, `controls.rs`, `pick.rs`, `buttons.rs`, `list.rs`, `colour.rs`) |
+| Which panel is up, and the keys | `panels.rs`, `show.rs`, `ui_gate.rs` |
+| Home, World | `menu.rs`, `world_panel/` |
+| Graphics, Vehicle, Console | `graphics_lab/`, `vehicle/`, `console/`; the Cars panel is `../garage/view.rs` |
+| The overlays, the shot line, the preferences | `overlay.rs`, `shot.rs`, `picture.rs`, `prefs.rs` |
+| The controller | `pad_nav/` (`state.rs` is the logic as plain data, `system.rs` reads the pads) |
+
+A new option is one line in its page: `kit::toggle(ui, "Name", &mut value, default, "What it does.")`. Focus, controller, search, help, the way
+back to the default and the look come with it. Keep the name to a few words and the help to what the name does not say. Tests drive a page by
+what is written on it (`kit/driver.rs`).

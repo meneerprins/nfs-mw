@@ -75,7 +75,7 @@ The rocket plume was not selected as the car flame's visual target.
 
 ## Scope and checks
 
-F6 > Appearance > Exhaust exposes Default, Compact and Aggressive starting points,
+F6 > Exhaust exposes Default, Compact and Aggressive starting points,
 root/tail tints, length, width, brightness, density and motion controls. Edited
 values show Custom. Default uses root RGB 90/200/255 and tail RGB 247/228/172.
 Either previous exact default pair in legacy car presets follows the new default
@@ -171,7 +171,7 @@ so Speedbreaker can show smooth, slowed flashes. A new burst enters the render
 timeline at its actual physics age. A shift or pop on the last tick of a long
 frame therefore gets its first sample without being aged by the entire frame.
 
-F6 > Appearance > Backfire supplies independent root/tail colours, size,
+F6 > Backfire supplies independent root/tail colours, size,
 brightness, duration and variation (100% defaults), plus one-shot shift and pop
 previews. These controls persist in a shared `[backfire_style]` table, separate
 from NOS colours and car presets. Preview uses wall-clock time while the garage
