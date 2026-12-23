@@ -19,6 +19,32 @@ fn the_racer_controller_reads_the_advanced_body() {
     car.role = Role::Racer(Box::new(racer));
     car.driver = Driver::new(ControllerKind::Pid, false);
     car.sim.configure_racer();
+    check_feedback(car, net, collision, surfaces, DriveFlags::FULL);
+}
+
+#[test]
+fn the_patrol_controller_reads_the_advanced_body() {
+    let (car, net, collision, surfaces) = fixture(true, 20.0);
+    check_feedback(car, net, collision, surfaces, DriveFlags::SIMPLE);
+}
+
+#[test]
+fn a_promoted_cop_reads_the_advanced_body() {
+    use crate::scenes::world::ai::cop::CopCar;
+    let (mut car, net, collision, surfaces) = fixture(true, 20.0);
+    let performance = Performance { top_speed: 60.0, acceleration: [4.0; TABLE_SIZE], start_grip: 1.0, end_grip: 1.0 };
+    let cop = CopCar { performance, ai: Default::default() };
+    assert!(car.join_pursuit(cop, performance, &net, &SegmentIndex::build(&net)));
+    check_feedback(car, net, collision, surfaces, DriveFlags::FULL);
+}
+
+fn check_feedback(
+    mut car: AiCar,
+    net: RoadNetwork,
+    collision: CollisionWorld,
+    surfaces: SurfaceTable,
+    flags: DriveFlags,
+) {
     let index = SegmentIndex::build(&net);
     let mut props = PropWorld::default();
     let mut rng = SplitMix(1);
@@ -41,7 +67,7 @@ fn the_racer_controller_reads_the_advanced_body() {
             slotted: &[],
             lights: None,
         };
-        let request = DriveRequest { target: car.target, speed: car.speed, flags: DriveFlags::FULL };
+        let request = DriveRequest { target: car.target, speed: car.speed, flags };
         let clock = car.elapsed;
         let mut before = car.driver.clone();
         let mut expected = car.driver.clone();

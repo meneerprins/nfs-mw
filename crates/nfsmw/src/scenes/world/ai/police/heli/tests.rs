@@ -74,6 +74,61 @@ fn chase(level: u32) -> Police {
     police
 }
 
+#[test]
+fn slow_motion_crosses_heat_and_debits_support_on_the_fourth_tick() {
+    let mut police = chase(4);
+    let step = crate::scenes::world::drive::STEP * 0.25;
+    police.heat.as_mut().unwrap().raise_to(4.99999);
+    let initial_wait = police.heli_wait;
+    let initial_support = police.support_timer;
+    for _ in 0..3 {
+        police.update(step, true, &view(10.0), sensed(true));
+        assert_eq!(police.level(), Some(4));
+        assert_eq!(police.heli_wait, initial_wait);
+        assert_eq!(police.support_timer, initial_support);
+    }
+    police.update(step, true, &view(10.0), sensed(true));
+    assert_eq!(police.level(), Some(5));
+    assert_eq!(police.heli_wait, initial_wait - 4.0 * step);
+    assert_eq!(police.support_timer, initial_support - 4.0 * step);
+    assert_eq!(police.pursuit_time, 4.0 * step);
+}
+
+#[test]
+fn flight_samples_the_current_speed_on_its_eighth_tick() {
+    let mut police = flying(false);
+    let step = crate::scenes::world::drive::STEP;
+    let tick = |police: &mut Police, dt| police.think_helicopter(dt, true, &view(0.0), sensed(true), &|_, _| true);
+    tick(&mut police, step);
+    let fuel = police.helicopter_status().unwrap().fuel_secs;
+    for _ in 0..7 {
+        tick(&mut police, step);
+        assert_eq!(police.helicopter_status().unwrap().fuel_secs, fuel);
+    }
+    tick(&mut police, step * 0.25);
+    assert_eq!(police.helicopter_status().unwrap().fuel_secs, fuel - 2.0 * step);
+}
+
+#[test]
+fn losing_the_line_ends_contact_before_the_cone_stops_tracking() {
+    let mut police = flying(false);
+    let mut sample = |clear: bool| {
+        let mut input = sensed(false);
+        input.hidden_from_heli = !clear;
+        for _ in 0..8 {
+            police.think_helicopter(1.0 / 64.0, true, &view(0.0), input, &|_, _| clear);
+        }
+        (police.helicopter_sight_age(), police.helicopter_tracking(), police.helicopter_sees())
+    };
+    assert_eq!(sample(true), (99.125, false, false));
+    assert_eq!(sample(true), (-0.25, true, true));
+    assert_eq!(sample(false), (-0.125, true, true));
+    assert_eq!(sample(false), (0.0, true, true));
+    assert_eq!(sample(false), (0.125, true, false));
+    assert_eq!(sample(false), (0.25, true, false));
+    assert_eq!(sample(false), (0.375, false, false));
+}
+
 /// A chase that has lasted long enough, with the first wait spent.
 fn ready(level: u32) -> Police {
     let mut police = chase(level);

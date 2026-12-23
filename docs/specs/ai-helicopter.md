@@ -41,7 +41,7 @@ them. [verified], checked by the install test `the_helicopter_record_has_no_car_
 `load_helicopter_model` (`crates/nfsmw/src/scenes/world/ai/models.rs`) uploads its rig, and no `CarPhysics` is built for it.
 The helicopter's flight is `SimpleChopper` (section 5), not the car physics.
 
-The AI is `AIVehicleHelicopter` (derived from the cop pursuit driver). It thinks every 0.125 s like the cop cars.
+The AI is `AIVehicleHelicopter` (derived from the cop pursuit driver). It thinks every eight ticks like the cop cars.
 There is at most **one** helicopter at a time (`gHeliVehicle`, `HeliVehicleActive()`).
 
 ## 2. When it appears and leaves
@@ -55,7 +55,7 @@ The cop manager asks the pursuit for the next cop type (`CopRequest`). The pursu
 is negative and the `pursuitsupport` of the target's level has `MinimumSupportDelay` smaller than the pursuit time. Rules,
 all [decomp]:
 
-- The heli timer starts at 10 s when a pursuit is created, counts down with the pursuit's 0.25 s task, and is reset to
+- The heli timer starts at 10 s when a pursuit is created, counts down with the pursuit's four-tick task, and is reset to
   `TimeBetweenHeliActive` when a helicopter leaves the pursuit.
 - The normal wave pick (`cops` record list, [ai-pursuit-heat.md](ai-pursuit-heat.md)) lists `copheli` with count 1 and a
   chance weight; its weight is forced to 0 unless allowed above. The type is picked with probability proportional to the
@@ -83,7 +83,7 @@ state 2000). [decomp]
 
 ### 2.3 Fuel and leaving
 
-`mHeliFuelTimeRemaining` counts down by `dT` every think (fuel is real time, not pursuit time). At 0 the goal switches
+`mHeliFuelTimeRemaining` counts down by the fixed vehicle task delta every think, including in search. At 0 the goal switches
 to `AIGoalHeliExit`. Other ways to the exit goal: the pursuit ends or is bailed (the cop manager calls `StartFlee`; for a
 chopper it picks `AIGoalHeliExit`). When the exit action reports finished the goal un-spawns the helicopter
 (`UnSpawn` clears `gHeliVehicle`); the manager's active-heli count drops and the next helicopter is delayed by

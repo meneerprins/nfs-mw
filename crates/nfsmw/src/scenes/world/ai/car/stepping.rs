@@ -68,9 +68,9 @@ impl AiCar {
         }
         let destroyed = self.is_wrecked();
         self.sim.set_destroyed_non_player(destroyed);
-        // The race action reads the previous step's speed. Pedal feedback reads the
-        // advanced body, otherwise a further tick of delay makes opponents overbrake.
-        let advanced = (self.is_racer() && human.is_none()).then(|| {
+        // Vehicle decisions read the previous pose. Police and racer controllers
+        // read this tick's speed after the body advances (ai-driver-control-pid.md).
+        let advanced = ((self.is_racer() || self.is_live_police()) && human.is_none()).then(|| {
             let start = self.sim.begin_step_with_delta(self.step_delta, &DriveInput::default(), true, Some(props));
             self.sim.begin_body(&start, Some(collision));
             start

@@ -219,6 +219,14 @@ The strips lie roughly across the road (angle near 0.5) at the road's near edge 
 
 ## 5. Lifetime, dodging, cheating and clean-up
 
+**[PC binary]** The four-tick pursuit decision samples roadblock proximity
+before aggregating sightings. Hiding from ground cars skips that sample.
+It gives no new engagement marks, contributes no arrest distance and leaves
+the recruitment clock where it was. Existing engagement marks persist.
+Collision-suspended cars do not supply distances. A nearer active pursuit
+vehicle, including the helicopter, prevents a roadblock sighting. The manager
+can still record that the player passed the block while hidden.
+
 All on the cop manager's 0.5 s run (`UpdateRoadBlocks`) or the pursuit's 0.25 s task. [decomp]
 
 - **Dodged.** While not yet dodged and with a pursuit: `h = dot(unit(centre - target.pos), roadblock_dir)`. When

@@ -306,7 +306,7 @@ impl TrafficWorld {
         let hidden = self.hidden_from_cars();
         let eye = player + EYE;
         // A roadblock car does not look for the player: the roadblock sees it within 60 m (`roadblock/director.rs`).
-        let roadblock_sees = self.roadblocks.sees_player();
+        let roadblock_sees = !hidden && self.roadblocks.sees_player();
         let pursuit_sight_allowed = self.police.sight_allowed();
         let pursuing = self.pursuit.is_some();
         let mut seen = roadblock_sees;

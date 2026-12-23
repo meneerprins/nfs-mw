@@ -118,6 +118,12 @@ full gas and full brake within a few ticks when the error is a few m/s, and sett
 0 -> 0, 2 -> 0, 10 -> -3, 20 -> -10, 30 -> -100)` and coefficient limits) is constructed but switched off by
 a constant, and its update is empty; do not implement it. [decomp]
 
+**[PC capture]** Police pedals use the signed speed of the current physics
+tick. Keep the vehicle decision on the previous pose, advance the body once
+and supply the resulting view to the police driver before applying this
+tick's controls. Patrols use the same police controller. The controller can
+briefly brake below the request because it retains its previous output.
+
 Differences from the simple controller (traffic): continuous pedals instead of 0/1, no 2.5 m/s coast band,
 the stop test is `want < 0.5` only, and the full-lock handbrake turn sets gas to the stored state.
 

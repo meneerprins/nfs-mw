@@ -114,28 +114,30 @@ impl Police {
 }
 
 impl super::super::TrafficWorld {
-    /// The horizontal distance to the nearest cop whose height matches the player's (`height_gate`); infinite with
-    /// none. A cop on a bridge above or a road below does not count.
-    pub(super) fn nearest_matched_cop(&self, at: Vec3) -> f32 {
+    /// Only the pursuit's roadblock query can add a parked unit to the bust distance.
+    fn matched_cops(&self, at: Vec3) -> impl Iterator<Item = Vec3> + '_ {
         let gate = self.police.bust_tuning().height_gate;
+        let hidden = self.hidden_from_cars();
         self.cars
             .iter()
-            .filter(|car| car.is_cop() || (car.is_roadblock() && car.is_live_police()))
-            .filter(|car| height_matches(car.avoidable().position.y - at.y, gate))
-            .map(|car| horizontal(car.avoidable().position - at).length())
-            .fold(f32::INFINITY, f32::min)
+            .filter(move |car| {
+                car.sight_active()
+                    && match car.is_roadblock() {
+                        true => !hidden && car.is_live_police(),
+                        false => car.is_cop(),
+                    }
+            })
+            .map(|car| car.avoidable().position)
+            .filter(move |position| height_matches(position.y - at.y, gate))
     }
 
-    /// The position (physics space) of the nearest cop whose height matches the player's, the one
-    /// `nearest_matched_cop` measures; `None` with none. The pursuit camera frames it.
+    pub(super) fn nearest_matched_cop(&self, at: Vec3) -> f32 {
+        self.matched_cops(at).map(|pos| horizontal(pos - at).length()).fold(f32::INFINITY, f32::min)
+    }
+
+    /// The pursuit camera frames the same unit used by the bust meter.
     pub fn nearest_matched_cop_position(&self, at: Vec3) -> Option<Vec3> {
-        let gate = self.police.bust_tuning().height_gate;
-        self.cars
-            .iter()
-            .filter(|car| car.is_cop() || (car.is_roadblock() && car.is_live_police()))
-            .filter(|car| height_matches(car.avoidable().position.y - at.y, gate))
-            .map(|car| car.avoidable().position)
-            .min_by(|a, b| horizontal(*a - at).length().total_cmp(&horizontal(*b - at).length()))
+        self.matched_cops(at).min_by(|a, b| horizontal(*a - at).length().total_cmp(&horizontal(*b - at).length()))
     }
 
     /// The busted meter for the HUD, 0 to 1.

@@ -49,7 +49,9 @@ impl super::super::TrafficWorld {
     /// [`Self::update_police_with`] with the formation's drive test made from `clear`, lifted 1 m (the tests' callers).
     #[cfg(test)]
     pub fn update_police(&mut self, dt: f32, player: &PlayerView, clear: &dyn Fn(Vec3, Vec3) -> bool) {
-        self.update_police_with(dt, player, clear, &|from, to| clear(from + Vec3::Y, to + Vec3::Y));
+        for step in super::fixture_steps(dt) {
+            self.update_police_with(step, player, clear, &|from, to| clear(from + Vec3::Y, to + Vec3::Y));
+        }
     }
 
     /// Advances the police one frame. `clear` is the line test of the helicopter's sight; `drivable` is the formation's
@@ -239,13 +241,13 @@ impl super::super::TrafficWorld {
         self.police.effects().fov_kick_deg
     }
 
-    /// The helicopter's minimap blips, while it flies: its sight cone (active while it sees the player) and its icon.
+    /// The helicopter's minimap blips, while it flies: its sight cone (active during recent contact) and its icon.
     /// The caller shows them only during the pursuit.
     pub(in crate::scenes::world::ai) fn helicopter_blips(&self, out: &mut Vec<crate::hud::MapBlip>) {
         let Some((position, heading)) = self.police.helicopter_blip() else { return };
-        let sees = self.police.helicopter_status().is_some_and(|status| status.in_sight);
+        let tracking = self.police.helicopter_tracking();
         let heading = Some(heading);
-        out.push(crate::hud::MapBlip { style: crate::hud::HELICOPTER_CONE, position, active: sees, heading });
+        out.push(crate::hud::MapBlip { style: crate::hud::HELICOPTER_CONE, position, active: tracking, heading });
         out.push(crate::hud::MapBlip { style: crate::hud::HELICOPTER, position, active: true, heading });
     }
 }

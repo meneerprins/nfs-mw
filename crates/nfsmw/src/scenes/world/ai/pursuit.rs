@@ -9,6 +9,7 @@ mod patrol_join;
 mod placement;
 mod wave_scale;
 
+pub(super) use dispatch::Clock;
 use opening::Opening;
 
 use blackbox_collision::CollisionWorld;
@@ -72,7 +73,7 @@ pub struct Pursuit {
     /// The reference rows `rows` are scaled from, and the F8 wave scale (`wave_scale`).
     wave: wave_scale::Wave,
     player: Performance,
-    dispatch: dispatch::Clock,
+    dispatch: Clock,
     spawn_timer: f32,
     requested_missing: u32,
     fast_spawn_next: bool,
@@ -111,7 +112,7 @@ impl Pursuit {
             player,
             last_seen: None,
             damaged: Default::default(),
-            dispatch: dispatch::Clock::default(),
+            dispatch: Clock::default(),
             spawn_timer,
             requested_missing: 0,
             fast_spawn_next: false,

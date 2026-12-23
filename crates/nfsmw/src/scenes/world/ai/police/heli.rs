@@ -8,11 +8,10 @@ use blackbox_pursuit::helicopter::control::{Flat, Heights};
 use blackbox_pursuit::helicopter::{Helicopter, Mode, SearchInput, Target};
 use glam::{Quat, Vec3};
 
+use super::super::cop::{THINK_STEPS, think_delta};
 use super::helpers::{SheetFloor, horizontal, to_body};
 use super::{PlayerView, Police, Sensed};
 
-/// Inherited vehicle task rate 0.125: one AI update per eight simulation ticks.
-const THINK_PERIOD: f32 = super::super::cop::THINK_PERIOD;
 /// `SearchModeHeliSpawnChance` by heat level 1 to 10, percent: the chance, when the cool-down meter first shows, that the
 /// helicopter is forced as the next cop (spec section 2.1, [verified] in the install; zero elsewhere).
 pub(in crate::scenes::world::ai) const SEARCH_SPAWN_CHANCE: [f32; 10] =
@@ -114,7 +113,7 @@ impl Police {
         };
         let tank = heli.tuning.fuel_time.max(f32::EPSILON);
         Some(HeliStatus {
-            in_sight: heli.sight.visible(),
+            in_sight: self.helicopter_sees(),
             fuel_secs: heli.fuel.max(0.0),
             fuel_fraction: (heli.fuel / tank).clamp(0.0, 1.0),
             mode,
@@ -264,18 +263,17 @@ impl Police {
             false => &flat,
         };
         let target = Target { hidden: sensed.hidden_from_heli, in_tunnel: sensed.in_tunnel };
-        self.heli_clock += dt;
-        let perp_in_sight = self.is_perp_in_sight();
         let mut gone = false;
-        while self.heli_clock >= THINK_PERIOD && !gone {
-            self.heli_clock -= THINK_PERIOD;
+        if self.heli_ticks == 0 {
+            self.heli_ticks = THINK_STEPS;
             let search = SearchInput {
-                perp_in_sight,
+                perp_in_sight: self.is_perp_in_sight(),
                 last_known: self.heli_plan.last_known.unwrap_or(body.position),
                 unit_random: sensed.unit_random,
             };
-            gone = heli.decide(THINK_PERIOD, &body, target, &line, heights, search);
+            gone = heli.decide(think_delta(dt), &body, target, &line, heights, search);
         }
+        self.heli_ticks -= 1;
         heli.integrate(dt, heights);
         gone |= heli.exit_finished(&body);
         if gone {
@@ -326,7 +324,7 @@ impl Police {
         self.heli = Some(Helicopter::spawn(position, heading, tuning));
         self.heli_plan.level = level;
         self.heli_plan.previous = None;
-        self.heli_clock = THINK_PERIOD;
+        self.heli_ticks = 0;
         self.heli_plan.forced = false;
         self.on_helicopter();
     }
