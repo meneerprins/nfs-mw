@@ -239,6 +239,7 @@ pub struct WorldScene {
     street_glows: Vec<local_lights::StreetGlow>,
     fixture_emission: local_lights::Emission,
     local_scratch: local_lights::Scratch,
+    searchlight: local_lights::searchlight::Searchlight,
     sun: sun::Sun,
     /// The day-night clock: the hour of day, the sun for it and the lights.
     day: day::DayClock,

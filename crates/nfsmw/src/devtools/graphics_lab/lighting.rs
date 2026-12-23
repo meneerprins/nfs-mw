@@ -221,6 +221,9 @@ fn local_lights(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &Settings) {
             .on_hover_text("Flashing light bars of nearby police cars light the road and cars around them, in step with their flares. Up to four cars, sharing the light budget. Fades with night like traffic beams.");
         super::controls::checkbox(ui, &mut lab.options.moving_spill_shadows, "Moving spill shadows", defaults.moving_spill_shadows);
         super::controls::slider(ui, &mut lab.options.local_emergency_strength, 0.0..=5.0, "Light bar strength", defaults.local_emergency_strength);
+        super::controls::checkbox(ui, &mut lab.options.heli_searchlight, "Helicopter searchlight", defaults.heli_searchlight)
+            .on_hover_text("At night the police helicopter keeps a searchlight on your car, and searches with it where it last saw you. Looks only: the chase plays the same.");
+        super::controls::slider(ui, &mut lab.options.heli_searchlight_strength, 0.0..=3.0, "Searchlight strength", defaults.heli_searchlight_strength);
         super::controls::checkbox(ui, &mut lab.options.local_traffic_headlights, "Traffic headlight beams", defaults.local_traffic_headlights)
             .on_hover_text("Nearby traffic uses its lamp markers and damage state. Beams share the light and shadow budgets.");
         super::controls::choice(ui, "Traffic cars with beams", &mut lab.options.local_traffic_limit, &[0, 2, 4, 6, 8], defaults.local_traffic_limit);

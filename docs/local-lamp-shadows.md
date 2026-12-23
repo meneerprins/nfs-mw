@@ -232,3 +232,20 @@ Tried and not kept, as they did not pay: leaving the walk as soon as a light's c
 shadow lookup when a light's contribution is under 0.002 (0.15 ms, within the noise, and it changes how lights
 outside their shadow frustum are culled). Fog quality 1 instead of 2 changed nothing measurable. No change was made
 to the lamps.
+
+## Helicopter searchlight
+
+F8 > Lighting > Local lights (prototype) > Helicopter searchlight (`heli_searchlight`, on by default; strength
+`heli_searchlight_strength`, 0 to 3). An enhancement: the original's helicopter has no light (`docs/specs/ai-helicopter.md`).
+
+- When: only at night, with the full day/night cycle (fading with its night level) or the experimental night. By day, and
+  with the original's lighting, it does nothing.
+- What it follows: the player's car while the helicopter has it in sight. The beam starts 22 m short, swings onto the
+  car, moves with it and keeps a sway of under a metre. Once sight is lost it searches in widening loops, up to about 20 m,
+  around the chase's last known place. It never aims at a car the helicopter does not see. It goes out as the
+  helicopter leaves, and fades before it would point level.
+- Light: one local light with a shadow map, placed after the player's beams in the budget. The cone narrows with
+  distance so the pool keeps a radius of about 6 m, and its power makes up for the falloff up to 55 m. The beam shows in
+  the air through "Local light fog".
+- `pursuit status` prints where the helicopter is, for cameras and tests.
+- It only reads the helicopter's pose and sight: flight, detection and random numbers are untouched.

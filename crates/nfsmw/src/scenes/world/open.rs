@@ -261,6 +261,7 @@ impl WorldScene {
                 street_glows: Vec::new(),
                 fixture_emission: Default::default(),
                 local_scratch: Default::default(),
+                searchlight: Default::default(),
                 sun: sun::Sun::new(),
                 day: super::day::DayClock::new(nfsmw_data::day_night::DayNightConfig::default()),
                 night_headlights_restore: None,

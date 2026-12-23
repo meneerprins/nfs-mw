@@ -451,10 +451,15 @@ impl TrafficWorld {
         let latched = self.roadblocks.dispatcher_latched();
         let helicopter = self.helicopter_status().map_or("no helicopter".to_owned(), |h| {
             format!(
-                "helicopter {:?}, {:.0} s of fuel{}",
+                "helicopter {:?}, {:.0} s of fuel{}{}",
                 h.mode,
                 h.fuel_secs,
-                if h.in_sight { ", sees you" } else { "" }
+                if h.in_sight { ", sees you" } else { "" },
+                self.police.helicopter_transform().map_or(String::new(), |pose| {
+                    let (at, nose) = (pose.w_axis, pose.x_axis);
+                    let heading = nose.y.atan2(nose.x).to_degrees();
+                    format!(", at ({:.1}, {:.1}, {:.1}) heading {heading:.0}", at.x, at.y, at.z)
+                })
             )
         });
         format!(

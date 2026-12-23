@@ -89,6 +89,10 @@ pub struct RenderExperiments {
     pub local_emergency_lights: bool,
     /// Brightness of the emergency light-bar spill.
     pub local_emergency_strength: f32,
+    /// A police helicopter lights the car it chases with a searchlight at night.
+    pub heli_searchlight: bool,
+    /// Brightness of that searchlight.
+    pub heli_searchlight_strength: f32,
     /// Enhanced sky brightness during the experimental night mode.
     pub night_sky_brightness: f32,
     /// At night the sun's direct light becomes moonlight: the share of it kept on a clear night (shadows and
@@ -316,6 +320,8 @@ impl Default for RenderExperiments {
             moving_spill_shadows: false,
             local_emergency_lights: false,
             local_emergency_strength: 1.0,
+            heli_searchlight: true,
+            heli_searchlight_strength: 1.0,
             night_sky_brightness: 0.18,
             moonlight: 0.2,
             moon_cloud_block: 0.9,

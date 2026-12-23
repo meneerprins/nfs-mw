@@ -365,6 +365,13 @@ impl Police {
         rig.instances(&pose, None, &BTreeSet::new(), out);
     }
 
+    /// The drawn helicopter's transform, render space, while it flies.
+    pub(super) fn helicopter_transform(&self) -> Option<glam::Mat4> {
+        let (position, rotation) = self.helicopter_pose()?;
+        let at = space::to_render(position.to_array());
+        Some(glam::Mat4::from_rotation_translation(render_rotation(rotation), at))
+    }
+
     /// The helicopter's place on the minimap and the way its nose points, in render space, while it flies.
     pub fn helicopter_blip(&self) -> Option<([f32; 2], [f32; 2])> {
         let (position, rotation) = self.helicopter_pose()?;

@@ -114,6 +114,9 @@ impl WorldScene {
                 options.street_optics.then_some(weather),
             );
         }
+        if let Some(lens) = self.searchlight.lens() {
+            super::searchlight::append(&mut street_glows, &mut lamp_flares, lens, flare_view, weather);
+        }
         let rain = self.rain_effects(position, night_optics * glow_strength.min(1.0));
         let rider_visibility = self.bike_rider_visibility();
         let mut rings = Vec::new();

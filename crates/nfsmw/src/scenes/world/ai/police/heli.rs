@@ -126,6 +126,11 @@ impl Police {
         self.heli_plan.last_known = at;
     }
 
+    /// The place the search circles, physics space.
+    pub(in crate::scenes::world::ai) fn heli_last_known(&self) -> Option<Vec3> {
+        self.heli_plan.last_known
+    }
+
     /// The helicopter's pose for the rotor sound: position, nose direction and velocity, physics space.
     pub fn helicopter_motion(&self) -> Option<(Vec3, Vec3, Vec3)> {
         let heli = self.heli.as_ref()?;

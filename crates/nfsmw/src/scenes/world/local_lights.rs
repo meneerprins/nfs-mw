@@ -24,6 +24,7 @@ mod profile;
 pub(super) mod roadside;
 #[cfg(test)]
 mod roadside_tests;
+pub(super) mod searchlight;
 mod selection;
 mod spill_shadows;
 mod taillights;
@@ -149,6 +150,7 @@ impl WorldScene {
             true => self.sun.cycle().map_or_else(|| super::full_cycle::at(self.day.hour()).night, |c| c.night),
             false => 1.0,
         };
+        lights.extend(self.searchlight_beam(&options, traffic_strength));
         if options.local_traffic_headlights
             && options.local_traffic_headlight_strength > 0.0
             && let Some(cars) = &self.traffic
@@ -164,7 +166,7 @@ impl WorldScene {
             let priority = traffic.len().min(4);
             lights.extend(traffic.drain(..priority));
         }
-        // Light bars fade with night as traffic beams do.
+        // Light bars and the searchlight fade with night as traffic beams do.
         if options.local_emergency_lights
             && traffic_strength > 0.0
             && let Some(cars) = &self.traffic
@@ -226,6 +228,18 @@ impl WorldScene {
         lights.extend(tail.drain(..).take(remaining));
         // Submit once the frame has its actual player exhaust volumes (effects/world.rs).
         self.local_scratch = scratch;
+    }
+
+    /// The helicopter's searchlight this frame. `night` is 0 by day.
+    fn searchlight_beam(&mut self, options: &blackbox_gfx::RenderExperiments, night: f32) -> Option<LocalLight> {
+        let dark = options.full_day_night || options.experimental_night;
+        let strength = match options.heli_searchlight && dark {
+            true => options.heli_searchlight_strength * night,
+            false => 0.0,
+        };
+        let car = self.players.lead().map(|drive| drive.pose().position);
+        let sight = car.zip(self.traffic.as_ref()).and_then(|(car, traffic)| traffic.searchlight_sight(car));
+        self.searchlight.update(sight, self.clock, strength)
     }
 
     /// The admitted fixtures of the drawn tiles within `distance` of `camera`, recording street glass emission.

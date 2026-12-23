@@ -11,6 +11,7 @@ mod marks_variant;
 mod profile;
 mod rain;
 pub(in crate::scenes::world) mod rain_splash;
+mod searchlight;
 mod smoke;
 mod street_lamps;
 #[cfg(test)]
