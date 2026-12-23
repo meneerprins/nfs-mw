@@ -32,11 +32,6 @@ hud-entry-race = Race
 hud-entry-interior = Interior
 hud-entry-go-in = Press Enter to go in
 hud-entry-leave = Press Enter to leave
-hud-entry-entering-auto-shop = Entering auto shop
-hud-entry-entering-safe-house = Entering safe house
-hud-entry-entering-car-lot = Entering car lot
-hud-entry-entering-race = Entering race
-hud-entry-not-built = Not built yet
 hud-entry-race-locked = Race locked
 hud-entry-not-open = Not open yet
 

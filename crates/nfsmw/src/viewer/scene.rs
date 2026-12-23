@@ -320,8 +320,7 @@ pub trait Scene {
     fn pursuit_ended(&self) -> blackbox_pursuit::EndReason {
         blackbox_pursuit::EndReason::None
     }
-    /// The bust sequence's infractions ticket, once, when the front end should show it (`(infraction, fine)` lines);
-    /// `None` otherwise.
+    /// The bust sequence's infractions ticket, once, when the front end should show it.
     fn take_bust_ticket(&mut self) -> Option<Vec<(blackbox_pursuit::Infraction, u32)>> {
         None
     }
@@ -333,6 +332,7 @@ pub trait Scene {
     fn take_trap_photo(&mut self) -> Option<PhotoReport> {
         None
     }
+    fn dismiss_trap_photo(&mut self) {}
     /// The milestones a finished chase banked, once, when the front end should show the rewards screen.
     fn take_rewards_report(&mut self) -> Option<RewardsReport> {
         None

@@ -440,17 +440,17 @@ impl Scene for WorldScene {
         self.spawn_traffic_to(at, heading)
     }
     fn take_bust_ticket(&mut self) -> Option<Vec<(blackbox_pursuit::Infraction, u32)>> {
-        // Co-op has no ticket screen: `coop_auto_pay_ticket` pays the ticket itself.
-        if self.coop.is_some() {
-            return None;
-        }
+        self.coop.is_none().then_some(())?; // Co-op pays the ticket automatically.
         self.traffic.as_mut()?.take_bust_ticket()
     }
     fn take_race_report(&mut self) -> Option<crate::viewer::RaceReport> {
         self.take_race_report()
     }
     fn take_trap_photo(&mut self) -> Option<crate::viewer::PhotoReport> {
-        self.career.trap_photo.take()
+        self.take_camera_report()
+    }
+    fn dismiss_trap_photo(&mut self) {
+        self.end_photo_shot();
     }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.career.rewards.take()
@@ -477,7 +477,7 @@ impl Scene for WorldScene {
         self.nis.audio_request()
     }
     fn owns_soundtrack(&self) -> bool {
-        self.cutscene_playing() || self.photo_shot.is_some()
+        self.cutscene_playing() || (self.race.is_some() && self.photo_shot.is_some())
     }
     fn holds_radio(&self) -> bool {
         self.race.as_ref().is_some_and(|race| race.origin.race.story.dday)

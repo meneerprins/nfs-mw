@@ -352,6 +352,9 @@ impl Scene for Pausable {
         self.visible_scene()?.take_trap_photo()
     }
 
+    fn dismiss_trap_photo(&mut self) {
+        self.inner.dismiss_trap_photo();
+    }
     fn take_rewards_report(&mut self) -> Option<crate::viewer::RewardsReport> {
         self.visible_scene()?.take_rewards_report()
     }

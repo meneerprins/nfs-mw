@@ -317,5 +317,10 @@ impl Layout {
 fn infraction_roots() -> Vec<u32> {
     use super::infractions::{COUNT, HEADER, ICON};
     let rows = (1..=4).map(|n| fe_hash_upper(&format!("INFRACTION_GROUP_{n}")));
-    [ICON, COUNT, HEADER].into_iter().map(fe_hash_upper).chain(rows).chain([INFRACTION_RINGS]).collect()
+    [ICON, COUNT, HEADER]
+        .into_iter()
+        .map(fe_hash_upper)
+        .chain(rows)
+        .chain([INFRACTION_RINGS, fe_hash_upper("EventIcon")])
+        .collect()
 }
