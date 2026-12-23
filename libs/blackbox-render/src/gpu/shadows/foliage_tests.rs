@@ -25,10 +25,13 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
         [128; 4],
     );
     let mut card = card.finish();
-    for vertex in &mut card.vertices {
-        vertex.normal = frame.light_dir.to_array();
-    }
-    let leaves = [Instance::new(card.upload(&mut r, "backlit foliage"), Mat4::IDENTITY)];
+    let mut leaves = |normal: Vec3| {
+        for vertex in &mut card.vertices {
+            vertex.normal = normal.to_array();
+        }
+        [Instance::new(card.upload(&mut r, "foliage"), Mat4::IDENTITY)]
+    };
+    let (backlit, sunlit) = (leaves(frame.light_dir), leaves(-frame.light_dir));
     frame.surface_light = Some(SurfaceLight {
         ambient: [0.0; 3],
         ambient_alpha: 1.0,
@@ -39,7 +42,7 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
         reflective_specular_scale: 1.0,
         shadow_strength: 1.0,
     });
-    let mut draw = |world_skylight, world_skylight_strength, night| {
+    let mut draw = |leaves: &[Instance], world_skylight, world_skylight_strength, night| {
         r.set_night_blend(Some(night));
         r.set_render_experiments(RenderExperiments {
             original_world_materials: true,
@@ -47,18 +50,22 @@ fn backlit_leaves_transmit_light_only_with_enhanced_skylight() {
             world_skylight_strength,
             ..Default::default()
         });
-        r.capture(240, 160, &frame, &leaves).unwrap()
+        r.capture(240, 160, &frame, leaves).unwrap()
     };
-    let legacy = draw(false, 0.65, 0.0);
-    assert_eq!(legacy, draw(true, 0.0, 0.0));
-    let enhanced = draw(true, 0.65, 0.0);
+    let legacy = draw(&backlit, false, 0.65, 0.0);
+    assert_eq!(legacy, draw(&backlit, true, 0.0, 0.0));
+    let enhanced = draw(&backlit, true, 0.65, 0.0);
     assert!(super::tests::dark_pixels(&enhanced, &legacy) > 500, "thin leaves should transmit backlight");
-    // At full night the extra transmission fades beyond the scene's red multiplier (0.30).
     let center = 4 * (80 * 240 + 120);
-    let night = draw(true, 0.65, 1.0)[center];
+    // A crown must not go dark where the camera passes from its sunlit half to the other.
+    let sunlit = f32::from(draw(&sunlit, true, 0.65, 0.0)[center]);
+    let share = f32::from(enhanced[center]) / sunlit;
+    assert!((0.45..0.95).contains(&share), "the far side of a crown shows {share} of its sunlit side");
+    // At full night the extra transmission fades beyond the scene's red multiplier (0.30).
+    let night = draw(&backlit, true, 0.65, 1.0)[center];
     let day = enhanced[center];
     assert!(night > 0 && night < day / 6, "backlit foliage day {day}, night {night}");
-    assert!(draw(true, 0.65, 0.0) == enhanced);
+    assert!(draw(&backlit, true, 0.65, 0.0) == enhanced);
 }
 
 #[test]

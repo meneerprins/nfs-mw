@@ -37,6 +37,8 @@ fn world_vertex(world: vec3<f32>, normal: vec3<f32>, color: vec3<f32>) -> WorldT
     out.diffuse = clamp(direct, vec3<f32>(0.0), vec3<f32>(1.0));
     return out;
 }
+// The sunlight on the far side of a crown, as a share of that on its sunlit side.
+const LEAF_SPREAD = 0.8;
 fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
     if WORLD_KIND >= 3u {
         let alpha = texel.a * in.color.a * select(1.0, 2.0, WORLD_KIND == 3u);
@@ -70,13 +72,11 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         let fill = max(0.78*sky-ambient,vec3(0.0));
         ambient += amount*(0.62*fill+0.18*ambient);
         ao = mix(ao,1.0,0.55*amount);
-        // Thin leaves pass some backlight. Transmitted sunlight must still
-        // respect cloud cover and geometry shadows. Fade it on distant cards.
-        let ndl = clamp(dot(in.normal,-globals.light_dir.xyz),-1.0,1.0);
-        let wrap = (1.0-max(ndl,0.0))*(0.13+0.25*max(-ndl,0.0));
-        let distance = length(globals.camera_pos.xyz-in.world);
-        let fade = 1.0-smoothstep(80.0,360.0,distance);
-        direct += globals.surface_diffuse.xyz*(amount*wrap*fade);
+        // The authored normals point away from the middle of the crown, so its far half would get no sun and a tree would
+        // go dark as the camera passes it. Real leaves face every way and pass sunlight on. That light still respects
+        // cloud cover and geometry shadows.
+        let facing = clamp(dot(in.normal,-globals.light_dir.xyz),0.0,1.0);
+        direct += globals.surface_diffuse.xyz*(amount*LEAF_SPREAD*(1.0-facing));
     }
     var light = ambient * world_environment(world_ambient_normal(in.normal,in.clip.xy,ao)) * ao + direct * visibility * cloud_visibility(in.world);
     light *= mix(vec3(1.0),vec3(0.30,0.35,0.45),shadow_data.local_options.w);
