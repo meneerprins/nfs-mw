@@ -1,66 +1,92 @@
-//! Traffic population, independent of mesh detail and graphics quality presets.
-use crate::settings::{PopulationPreset, Settings, TrafficPreset};
+//! Traffic and police numbers, independent of mesh detail and graphics quality presets.
+use super::kit::{self, Fmt};
+use crate::settings::pursuit_options::{MAX_ACTIVE_COPS, MAX_WAVE_PERCENT};
+use crate::settings::{PopulationPreset, PursuitOptions, Settings, TrafficPreset};
 
-pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&str>, pursuit: &mut Option<u8>) {
-    super::pursuit::show(ui, pursuit, status.is_some());
-    super::pursuit::options(ui, &mut settings.pursuit_options);
-    if let Some(status) = status {
-        ui.small(status);
-        ui.separator();
+pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&str>) {
+    let all = super::profiles::defaults(settings);
+    let d = all.traffic_policy;
+    kit::heading(ui, "Amount");
+    let mut preset = settings.population_preset();
+    let help = "Higher fills empty places with common cars, and faster. Rare cars stay rare.";
+    let name = |preset: &PopulationPreset| preset.label().to_owned();
+    if kit::pick_named(ui, "Traffic amount", &mut preset, &PopulationPreset::ALL[..3], None, name, help) {
+        settings.select_population_preset(preset);
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Traffic range preset:");
-        for preset in TrafficPreset::ALL {
-            if ui.selectable_label(settings.traffic_preset() == preset, preset.label()).clicked() {
-                settings.select_traffic_preset(preset);
-            }
-        }
-    });
-    ui.small("Reference follows the playable PC reference. Extended increases range and retention; density and budget stay independent.");
-    ui.small("Changes apply live; existing cars recycle naturally. Save for startup keeps these settings. Named F8 presets and A/B include traffic.");
-    ui.separator();
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Population preset:");
-        for preset in PopulationPreset::ALL {
-            if ui.selectable_label(settings.population_preset() == preset, preset.label()).clicked() {
-                settings.select_population_preset(preset);
-            }
-        }
-    });
-    ui.small("Normal uses original model shares. High / Very High fill common-car slots and replenish them faster; rare vehicles keep their native limits.");
-    let before = settings.traffic_policy.range_only();
-    ui.add(egui::Slider::new(&mut settings.traffic, 0..=64).text("Active vehicle budget (0: off)"));
+    let help = "Cars at once, with you, the police and trailers. 0 turns traffic off.";
+    kit::slider(ui, "Most cars", &mut settings.traffic, 0..=64, all.traffic, Fmt::NUMBER, help);
     let policy = &mut settings.traffic_policy;
-    ui.checkbox(&mut policy.common_fill, "Fill unused slots with common cars (custom)");
-    ui.add(egui::Slider::new(&mut policy.common_rate_percent, 100..=300).text("Common replenishment % (custom)"));
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Density test:");
-        for density in [0, 10, 30, 50, 100] {
-            if ui.button(format!("{density}%")).clicked() {
-                policy.density_percent = density;
-            }
-        }
+    let help = "Share of the normal number of cars. Lower it and cars leave as you drive on.";
+    kit::slider(ui, "Density", &mut policy.density_percent, 0..=100, d.density_percent, Fmt::PERCENT, help);
+    kit::group(ui, "Filling", |ui| {
+        let help = "Common cars take places that would stay empty.";
+        kit::toggle(ui, "Fill with common cars", &mut policy.common_fill, d.common_fill, help);
+        let value = &mut policy.common_rate_percent;
+        kit::slider(ui, "Fill speed", value, 100..=300, d.common_rate_percent, Fmt::PERCENT, "");
     });
-    ui.add(egui::Slider::new(&mut policy.density_percent, 0..=100).text("Context density %"));
-    ui.small("100% is normal free-roam density. A larger budget allows more cars; longer distances place them farther away and can reduce nearby encounters.");
-    ui.add(egui::Slider::new(&mut policy.spawn_min, 150..=1200).text("Minimum spawn distance · m"));
-    ui.add(egui::Slider::new(&mut policy.spawn_max, (policy.spawn_min + 50)..=1400).text("Maximum spawn probe · m"));
-    ui.add(
-        egui::Slider::new(&mut policy.retire_distance, (policy.spawn_max + 200)..=2400)
-            .text("Maximum unseen range · m"),
-    );
-    ui.add(egui::Slider::new(&mut policy.offscreen_seconds, 4..=30).text("Offscreen grace · s"));
-    ui.checkbox(&mut policy.keep_on_minimap, "Keep unseen cars and cops while on the minimap (enhancement)");
-    ui.small("Range and grace are visibility controls, not density controls. Maxing every slider is not a maximum-traffic preset.");
+    kit::heading(ui, "Range");
+    let mut preset = settings.traffic_preset();
+    let help = "How far away cars appear and how long they stay. Reference is the original.";
+    let name = |preset: &TrafficPreset| preset.label().to_owned();
+    if kit::pick_named(ui, "Traffic range", &mut preset, &TrafficPreset::ALL[..2], None, name, help) {
+        settings.select_traffic_preset(preset);
+    }
+    // What is changed by hand from here on makes the range one of the player's own.
+    let before = settings.traffic_policy.range_only();
+    let policy = &mut settings.traffic_policy;
+    let help = "Stay while they are on the minimap, also out of view.";
+    kit::toggle(ui, "Keep minimap cars", &mut policy.keep_on_minimap, d.keep_on_minimap, help);
+    kit::group(ui, "Distances", |ui| {
+        kit::slider(ui, "Appear from", &mut policy.spawn_min, 150..=1200, d.spawn_min, Fmt::METRES, "");
+        let range = (policy.spawn_min + 50)..=1400;
+        kit::slider(ui, "Appear up to", &mut policy.spawn_max, range, d.spawn_max, Fmt::METRES, "");
+        let range = (policy.spawn_max + 200)..=2400;
+        let help = "Beyond this, cars out of view are removed.";
+        kit::slider(ui, "Remove beyond", &mut policy.retire_distance, range, d.retire_distance, Fmt::METRES, help);
+        let value = &mut policy.offscreen_seconds;
+        kit::slider(ui, "Remove after", value, 4..=30, d.offscreen_seconds, Fmt::SECONDS, "Seconds out of view.");
+    });
     *policy = policy.sanitized();
     if before != settings.traffic_policy.range_only() {
         settings.traffic_policy.custom = true;
     }
-    ui.small("The budget includes the player, police and trailers. Neighbourhood model limits can keep the actual count lower.");
-    ui.small("Density scales the context rather than replacing it; pursuits still reduce traffic. Race-specific density/route integration remains incomplete.");
-    ui.small("The probe gains one second of projected speed. Final road placement must stay outside the minimum. Collision support loads separately from scenery and shadows.");
-    ui.separator();
-    ui.add(egui::Slider::new(&mut settings.cop_share.0, 0..=100).text("Patrol share %"));
-    ui.checkbox(&mut settings.traffic_lights, "Obey traffic lights (custom)");
-    ui.small("Changing population does not flush visible cars. Reduce density or budget to let traffic drain as it leaves view.");
+    kit::toggle(ui, "Obey traffic lights", &mut settings.traffic_lights, all.traffic_lights, "Not in the original.");
+    police(ui, settings, &all);
+    if let Some(status) = status {
+        kit::group(ui, "What the traffic does now", |ui| kit::note(ui, status));
+    }
+}
+
+fn police(ui: &mut egui::Ui, settings: &mut Settings, all: &Settings) {
+    kit::heading(ui, "Police");
+    let help = "The share of patrol cars in traffic.";
+    kit::slider(ui, "Patrols", &mut settings.cop_share.0, 0..=100, all.cop_share.0, Fmt::PERCENT, help);
+    let options = &mut settings.pursuit_options;
+    let d = PursuitOptions::default();
+    let help = "Heat 10 takedowns and helicopters pay, and combos last 10 s. Off keeps the original's bugs.";
+    kit::toggle(ui, "Bounty fixes", &mut options.bounty_fixes, d.bounty_fixes, help);
+    let help = "Raises the original's limits below. The helicopter also stays with a chase at long range.";
+    kit::toggle(ui, "Bigger pursuits", &mut options.enhanced, d.enhanced, help);
+    if !options.enhanced {
+        return;
+    }
+    let percent = Fmt::PERCENT.log();
+    let help = "Times the original wave of 4 to 10 cars.";
+    kit::slider(ui, "Cars per wave", &mut options.wave_percent, 100..=MAX_WAVE_PERCENT, d.wave_percent, percent, help);
+    let help = "Only caps the waves: raise those first.";
+    let value = &mut options.max_active_cops;
+    kit::slider(ui, "Most police cars", value, 8..=MAX_ACTIVE_COPS, d.max_active_cops, Fmt::NUMBER.log(), help);
+    let shown = Fmt::shown(|heat| match heat as u32 {
+        0 => "By event".into(),
+        heat => heat.to_string(),
+    });
+    kit::slider(
+        ui,
+        "Highest heat",
+        &mut options.heat_cap,
+        0..=10,
+        d.heat_cap,
+        shown,
+        "The last pursuit stays at heat 6.",
+    );
 }

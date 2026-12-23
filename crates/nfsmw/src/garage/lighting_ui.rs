@@ -1,65 +1,53 @@
+//! The headlamps of the car, kept for each car in `vehicle-lighting.toml`.
 use super::{
     Model,
     vehicle_lighting::{Daytime, Optics},
 };
+use crate::devtools::kit::{self, Fmt};
 
 pub(super) fn show(ui: &mut egui::Ui, model: &mut Model) {
-    let car = model.applied.car.as_str();
+    let car = model.applied.car.clone();
     if car.is_empty() {
+        kit::note(ui, "Start driving to set the lamps of the car.");
         return;
     }
-    ui.collapsing("Vehicle lighting", |ui| {
-        let key = ui.id().with(("headlamp draft", car));
-        let saved = model.lighting.resolve(car);
-        let mut draft = ui.data_mut(|d| d.get_temp::<Optics>(key)).unwrap_or(saved);
-        let label = match draft {
-            v if v == Optics::factory(car) => "Model default",
-            Optics::HALOGEN => "Halogen",
-            Optics::PROJECTOR => "Projector",
-            Optics::CLASSIC => "Classic",
-            _ => "Custom",
-        };
-        egui::ComboBox::from_label("Lamp preset").selected_text(label).show_ui(ui, |ui| {
-            for (name, value) in [
-                ("Model default", Optics::factory(car)),
-                ("Halogen", Optics::HALOGEN),
-                ("Projector", Optics::PROJECTOR),
-                ("Classic", Optics::CLASSIC),
-            ] {
-                ui.selectable_value(&mut draft, value, name);
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Daytime lamps");
-            for (name, mode) in [("Separate", Daytime::Separate), ("Dimmed", Daytime::Dimmed), ("Off", Daytime::Off)] {
-                ui.selectable_value(&mut draft.daytime, mode, name);
-            }
-        });
-        if draft.daytime == Daytime::Separate {
-            ui.small("Uses dedicated lamp markers where fitted. Other cars use the main housing.");
+    let key = egui::Id::new(("headlamp draft", &car));
+    let saved = model.lighting.resolve(&car);
+    let own = Optics::factory(&car);
+    let mut draft = ui.data(|data| data.get_temp::<Optics>(key)).unwrap_or(saved);
+    rows(ui, &mut draft, own);
+    // A slider being dragged is saved once, when it is let go.
+    if draft != saved && !ui.input(|i| i.pointer.any_down()) {
+        if let Err(error) = model.lighting.save(&car, Some(draft).filter(|draft| *draft != own)) {
+            model.message = Some(Err(error.to_string()));
         }
-        ui.add(egui::Slider::new(&mut draft.white, 0.0..=1.0).text("White tone · warm to cool"));
-        ui.add(egui::Slider::new(&mut draft.brightness, 0.5..=1.5).text("Low-beam brightness"));
-        ui.add(egui::Slider::new(&mut draft.spread, 32.0..=62.0).suffix("°").text("Beam spread"));
-        ui.add(egui::Slider::new(&mut draft.reach, 28.0..=75.0).suffix(" m").text("Beam reach"));
-        let action = ui
-            .horizontal_wrapped(|ui| {
-                if ui.add_enabled(draft != saved, egui::Button::new("Apply lighting")).clicked() {
-                    return Some(Some(draft));
-                }
-                ui.button("Reset lighting to model default").clicked().then_some(None)
-            })
-            .inner;
-        ui.data_mut(|d| d.insert_temp(key, draft));
-        if let Some(value) = action {
-            match model.lighting.save(car, value.filter(|p| *p != Optics::factory(car))) {
-                Ok(()) => {
-                    ui.data_mut(|d| d.remove::<Optics>(key));
-                }
-                Err(e) => {
-                    model.message = Some(Err(e.to_string()));
-                }
-            }
-        }
-    });
+        ui.data_mut(|data| data.remove::<Optics>(key));
+        return;
+    }
+    ui.data_mut(|data| data.insert_temp(key, draft));
+}
+
+fn rows(ui: &mut egui::Ui, draft: &mut Optics, own: Optics) {
+    let kinds = [own, Optics::HALOGEN, Optics::PROJECTOR, Optics::CLASSIC];
+    let name = |kind: &Optics| match *kind {
+        kind if kind == own => "This car's own",
+        Optics::HALOGEN => "Halogen",
+        Optics::PROJECTOR => "Projector",
+        Optics::CLASSIC => "Classic",
+        _ => "Custom",
+    };
+    kit::heading(ui, "Headlamps");
+    kit::pick_named(ui, "Lamp type", draft, &kinds, own, |kind| name(kind).to_owned(), "Sets the rows below.");
+    let modes = [Daytime::Separate, Daytime::Dimmed, Daytime::Off];
+    let mode = |mode: &Daytime| match mode {
+        Daytime::Separate => "Separate".to_owned(),
+        Daytime::Dimmed => "Dimmed".to_owned(),
+        Daytime::Off => "Off".to_owned(),
+    };
+    let help = "Separate uses the car's own daytime lamps where it has them, else the main ones.";
+    kit::pick_named(ui, "By day", &mut draft.daytime, &modes, own.daytime, mode, help);
+    kit::slider(ui, "White tone", &mut draft.white, 0.0..=1.0, own.white, Fmt::NUMBER, "Warm to cool.");
+    kit::slider(ui, "Low beam brightness", &mut draft.brightness, 0.5..=1.5, own.brightness, Fmt::TIMES, "");
+    kit::slider(ui, "Beam spread", &mut draft.spread, 32.0..=62.0, own.spread, Fmt::unit("°"), "");
+    kit::slider(ui, "Beam reach", &mut draft.reach, 28.0..=75.0, own.reach, Fmt::METRES, "");
 }

@@ -1,7 +1,6 @@
 //! Player preferences and explicit, session-only testing overrides for F5.
 pub mod reference;
 pub mod storage;
-pub mod view;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -129,8 +128,9 @@ pub struct State {
     pub selected_bookmark: Option<Bookmark>,
     pub freecam: bool,
     pub free_fov: Option<f32>,
+    /// The view the last frame was drawn from, whichever camera it was.
+    pub view: Option<crate::viewer::camera::pose::Pose>,
     pub hide_ui: bool,
-    pub tab: usize,
     pub name: String,
     pub relative: bool,
     pub coordinates: [f32; 2],

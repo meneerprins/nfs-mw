@@ -1,0 +1,120 @@
+//! A long list to choose from, with its own search: cars, places, saved things. Each entry is a row.
+use egui::{Id, Key, Rect, Sense, Ui, pos2, vec2};
+
+use super::row::{elided, matches};
+use super::{Help, look, look::Look, with};
+
+/// One entry of a list.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Entry {
+    pub name: String,
+    /// Said beside the name, in small letters; searched too.
+    pub detail: String,
+    /// Entries with the same tag stand under one heading.
+    pub tag: &'static str,
+    pub chosen: bool,
+    /// The entry can be deleted.
+    pub removable: bool,
+}
+
+/// What was asked of a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Asked {
+    Take(usize),
+    Remove(usize),
+}
+
+/// A list with a search field over it when it is long. Only the entries in view are drawn in full.
+pub(crate) fn list(ui: &mut Ui, id: &str, entries: &[Entry], help: &str) -> Option<Asked> {
+    const SEARCH_ABOVE: usize = 12;
+    let scope = with(ui.ctx(), |state| state.scope).unwrap_or(Id::NULL).with(("list", id));
+    let mut query: String = ui.data(|data| data.get_temp(scope)).unwrap_or_default();
+    if entries.len() > SEARCH_ABOVE {
+        let field = egui::TextEdit::singleline(&mut query).id(scope.with("field")).hint_text("Filter");
+        ui.add_sized(vec2(ui.available_width(), look::row_height(ui)), field.vertical_align(egui::Align::Center));
+        ui.data_mut(|data| data.insert_temp(scope, query.clone()));
+    }
+    let query = query.trim().to_lowercase();
+    let global = with(ui.ctx(), |state| state.query.clone());
+    let mut asked = None;
+    let mut tag = "";
+    let mut shown = 0;
+    for (at, entry) in entries.iter().enumerate() {
+        let texts = [entry.name.as_str(), entry.detail.as_str(), entry.tag];
+        if !matches(&query, &texts) || !matches(&global, &texts) {
+            continue;
+        }
+        if entry.tag != tag {
+            tag = entry.tag;
+            super::section::draw_heading(ui, tag);
+        }
+        shown += 1;
+        asked = line(ui, scope.with(at), at, entry, help).or(asked);
+    }
+    if shown == 0 && global.is_empty() {
+        super::note(ui, "Nothing matches.");
+    }
+    with(ui.ctx(), |state| state.rows += shown);
+    asked
+}
+
+fn line(ui: &mut Ui, id: Id, at: usize, entry: &Entry, help: &str) -> Option<Asked> {
+    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), look::row_height(ui) * 0.95));
+    let response = ui.interact(rect, id, Sense::click());
+    if ui.is_enabled() && with(ui.ctx(), |state| std::mem::take(&mut state.focus_first)) {
+        response.request_focus();
+    }
+    let focused = response.has_focus();
+    let hovered = ui.rect_contains_pointer(rect);
+    if focused || hovered {
+        let text = match entry.removable {
+            true => format!("{help} Delete or X removes it."),
+            false => help.to_owned(),
+        };
+        let help = Some(Help { title: entry.name.clone(), text, changed: false });
+        with(ui.ctx(), |state| match focused {
+            true => state.focused = help,
+            false => state.hovered = help,
+        });
+    }
+    let mut asked = response.clicked().then_some(Asked::Take(at));
+    if !ui.is_rect_visible(rect) {
+        return asked;
+    }
+    let look = Look::of(ui.visuals());
+    let fill = match (focused, hovered) {
+        (true, _) => look.accent.gamma_multiply(0.16),
+        (false, true) => egui::Color32::from_white_alpha(9),
+        (false, false) => egui::Color32::TRANSPARENT,
+    };
+    ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
+    let ink = match entry.chosen {
+        true => look.accent,
+        false => look.text,
+    };
+    let mut right = rect.right() - 10.0;
+    if entry.removable {
+        let place = Rect::from_center_size(pos2(right - 8.0, rect.center().y), vec2(24.0, rect.height()));
+        let cross = ui.interact(place, id.with("remove"), Sense::CLICK);
+        let ink = match cross.hovered() {
+            true => Look::BAD,
+            false => look.faint,
+        };
+        look::cross(ui, place.center(), 8.0, ink);
+        let key = focused && ui.input(|i| i.key_pressed(super::keys::RESET) || i.key_pressed(Key::Delete));
+        if cross.clicked() || key {
+            asked = Some(Asked::Remove(at));
+        }
+        right -= 28.0;
+    }
+    let detail = elided(ui, &entry.detail, look::small(ui), look.muted, rect.width() * 0.45);
+    ui.painter().galley(
+        pos2(right - detail.size().x, rect.center().y - detail.size().y / 2.0),
+        detail.clone(),
+        look.muted,
+    );
+    let room = right - detail.size().x - rect.left() - 20.0;
+    let name = elided(ui, &entry.name, look::body(ui), ink, room);
+    ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - name.size().y / 2.0), name, ink);
+    asked
+}

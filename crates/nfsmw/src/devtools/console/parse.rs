@@ -2,6 +2,7 @@
 
 use super::dev_parse::{self, DEV_COMMANDS, DevCommand};
 use super::net_parse::{self, NET_COMMANDS, NetCommand};
+use super::shortcuts::SHORTCUTS;
 
 /// A console command. Scene-specific ones (`car`, `freecam`…) are passed on by name.
 #[derive(Debug, Clone, PartialEq)]
@@ -10,7 +11,8 @@ pub enum Command {
     Net(NetCommand),
     /// A `vehicle`, `gear` or `devtools` command (`dev_parse.rs`).
     Dev(DevCommand),
-    Help,
+    /// The commands; with a word, only those that say it.
+    Help(String),
     Clear,
     Quit,
     /// Actual window mode, size, position and focus (as opposed to requested preferences).
@@ -52,7 +54,7 @@ pub const BUILT_IN: [(&str, &str); 74] = [
     ("unbind <action> [keyboard|mouse|gamepad|all]", "remove action assignments"),
     ("bind-reset [action]", "restore default assignments for one action or all"),
     ("bind-save", "save the live assignments to the config file"),
-    ("help", "list the commands"),
+    ("help [text]", "list the commands, or only those about something"),
     ("clear", "empty the console"),
     ("quit", "close the game"),
     ("get [setting]", "show a setting, or all"),
@@ -135,7 +137,7 @@ pub const BUILT_IN: [(&str, &str); 74] = [
 ];
 
 /// Further shorthands for `set`: `vsync off` is `set vsync off`.
-const SET_SHORTHANDS: [&str; 52] = [
+pub(super) const SET_SHORTHANDS: [&str; 52] = [
     "fps",
     "renderer",
     "vsync",
@@ -206,7 +208,7 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
         return dev.map(|command| Some(Command::Dev(command)));
     }
     Ok(Some(match name.as_str() {
-        "help" | "?" => Command::Help,
+        "help" | "?" => Command::Help(args.join(" ").to_lowercase()),
         "clear" | "cls" => Command::Clear,
         "quit" | "exit" => Command::Quit,
         "window" => Command::Window,
@@ -264,16 +266,23 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
     }))
 }
 
+/// Every command with its description: the console's own, then the scene's.
+pub fn listed<'a>(scene: &'a [(&'a str, &'a str)]) -> impl Iterator<Item = (&'a str, &'a str)> {
+    BUILT_IN.iter().chain(&NET_COMMANDS).chain(&DEV_COMMANDS).chain(&SHORTCUTS).chain(scene).copied()
+}
+
+fn first_word(usage: &str) -> &str {
+    usage.split_whitespace().next().unwrap_or("")
+}
+
+/// The usages and descriptions of the command `name`.
+pub fn described<'a>(name: &str, scene: &'a [(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    listed(scene).filter(|(usage, _)| first_word(usage).eq_ignore_ascii_case(name)).collect()
+}
+
 /// The built-in and scene command names that start with `prefix`, for Tab.
 pub fn complete(prefix: &str, scene_commands: &[(&str, &str)]) -> Vec<String> {
-    let first = |usage: &str| usage.split_whitespace().next().unwrap_or("").to_owned();
-    let mut names: Vec<String> = BUILT_IN
-        .iter()
-        .chain(&NET_COMMANDS)
-        .chain(&DEV_COMMANDS)
-        .map(|(u, _)| first(u))
-        .chain(scene_commands.iter().map(|(u, _)| first(u)))
-        .collect();
+    let mut names: Vec<String> = listed(scene_commands).map(|(usage, _)| first_word(usage).to_owned()).collect();
     names.retain(|n| n.starts_with(&prefix.to_ascii_lowercase()));
     names.sort();
     names.dedup();
@@ -291,7 +300,8 @@ mod tests {
     #[test]
     fn built_ins() {
         assert_eq!(parse("   ").unwrap(), None);
-        assert_eq!(ok("HELP"), Command::Help);
+        assert_eq!(ok("HELP"), Command::Help(String::new()));
+        assert_eq!(ok("help Rain"), Command::Help("rain".into()));
         assert_eq!(ok("exit"), Command::Quit);
         assert_eq!(ok("get"), Command::Get(None));
         assert_eq!(ok("get fps"), Command::Get(Some("fps".into())));

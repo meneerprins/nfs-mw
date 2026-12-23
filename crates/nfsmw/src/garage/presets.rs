@@ -244,7 +244,7 @@ fn known_slots(
 }
 
 pub(super) fn show(ui: &mut egui::Ui, model: &mut Model) {
-    match model.preset_picker.show_quick(ui, "garage-presets.toml") {
+    match model.preset_picker.show(ui, "garage-presets.toml") {
         Some(crate::preset_store::Action::Save) => {
             let payload = encode(&model.draft).and_then(|text| {
                 decode(&text, model)?;

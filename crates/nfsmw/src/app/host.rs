@@ -26,6 +26,8 @@ pub struct Host {
     pub graphics: Applied,
     /// A screenshot the renderer is still working on: its id, its file and whether it is the last of its plan.
     pub pending_capture: Option<(CaptureId, PathBuf, bool)>,
+    /// A picture asked for while the game runs.
+    pub picture: Option<super::screenshot::Picture>,
     /// The window size the renderer was last resized to.
     pub size: (u32, u32),
     pub limiter: FrameLimiter,
@@ -100,6 +102,7 @@ impl Host {
             renderer: None,
             graphics: Applied::default(),
             pending_capture: None,
+            picture: None,
             size: (0, 0),
             limiter: FrameLimiter::new(),
             static_frames: Default::default(),

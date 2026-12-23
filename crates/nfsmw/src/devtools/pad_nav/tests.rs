@@ -1,7 +1,11 @@
+use crate::devtools::kit::driver;
+use crate::devtools::menu::{MenuAction, MenuView, show};
+use crate::devtools::metrics::ShowMetrics;
+
 use super::state::{Button, Direction, Nav, PadInput, PadNav, press};
 
 fn held(buttons: &[Button]) -> PadInput {
-    PadInput { held: buttons.iter().copied().collect(), stick: (0.0, 0.0) }
+    PadInput { held: buttons.iter().copied().collect(), ..PadInput::default() }
 }
 
 fn stick(x: f32, y: f32) -> PadInput {
@@ -47,7 +51,7 @@ fn a_button_pressed_before_the_panel_opened_does_not_act_when_it_does() {
 }
 
 #[test]
-fn a_b_and_the_bumpers_act_once_per_press() {
+fn a_button_acts_once_per_press() {
     let mut nav = PadNav::default();
     let mut once = |button: Button, expected: Nav| {
         assert_eq!(nav.step(&held(&[button]), 0.016, true), [expected], "{button:?}");
@@ -56,8 +60,11 @@ fn a_b_and_the_bumpers_act_once_per_press() {
     };
     once(Button::A, Nav::Activate);
     once(Button::B, Nav::Back);
-    once(Button::LeftBumper, Nav::Tab(false));
-    once(Button::RightBumper, Nav::Tab(true));
+    once(Button::X, Nav::Reset);
+    once(Button::LeftBumper, Nav::Page(false));
+    once(Button::RightBumper, Nav::Page(true));
+    once(Button::LeftTrigger, Nav::Panel(false));
+    once(Button::RightTrigger, Nav::Panel(true));
 }
 
 #[test]
@@ -119,49 +126,69 @@ fn the_test_hook_presses_mean_what_the_buttons_do() {
     assert_eq!(press(Button::Left), Some(Nav::Arrow(Direction::Left)));
     assert_eq!(press(Button::LeftStick), None);
     assert_eq!(Button::of_word("rb"), Some(Button::RightBumper));
-    assert_eq!(Button::of_word("x"), None);
+    assert_eq!(Button::of_word("x"), Some(Button::X));
+    assert_eq!(Button::of_word("start"), None);
 }
 
-/// One egui pass over the devtools menu with the events the controller made, as the UI pass runs it.
-fn menu_pass(ctx: &egui::Context, events: Vec<egui::Event>) {
-    use crate::devtools::menu::{MenuView, show};
-    use crate::devtools::metrics::ShowMetrics;
-    let raw = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))),
-        events,
-        focused: true,
-        ..Default::default()
-    };
-    ctx.begin_pass(raw);
-    show(ctx, &MenuView { garage: true, metrics: ShowMetrics::Off, recording: false, scenario: None, pad: false });
-    ctx.end_pass().textures_delta.clear();
-}
+/// The home page, walked with the events the controller makes.
+struct Home(egui::Context);
 
-fn events_of(nav: Nav, ctx: &egui::Context) -> Vec<egui::Event> {
-    let focused = ctx.memory(|memory| memory.focused().is_some());
-    let mut events = Vec::new();
-    super::system::translate(nav, focused, false, &mut events);
-    events
+impl Home {
+    fn new() -> Self {
+        let home = Self(egui::Context::default());
+        home.pass(Vec::new());
+        home
+    }
+
+    fn pass(&self, events: Vec<egui::Event>) -> Vec<MenuAction> {
+        let view = MenuView {
+            garage: true,
+            metrics: ShowMetrics::Off,
+            shot: false,
+            recording: false,
+            world: Some((false, false)),
+            scenario: None,
+            status: String::new(),
+            message: None,
+        };
+        let mut actions = Vec::new();
+        driver::pass(&self.0, events, |ctx| actions = show(ctx, &view));
+        actions
+    }
+
+    fn press(&self, nav: Nav) -> Vec<MenuAction> {
+        let mut events = Vec::new();
+        super::system::translate(nav, self.focus().is_some(), false, &mut events);
+        let actions = self.pass(events);
+        // egui moves the focus at the end of a pass.
+        self.pass(Vec::new());
+        actions
+    }
+
+    fn focus(&self) -> Option<egui::Id> {
+        self.0.memory(|memory| memory.focused())
+    }
 }
 
 #[test]
-fn the_pad_walks_the_devtools_menu_through_egui_focus() {
-    let ctx = egui::Context::default();
-    menu_pass(&ctx, Vec::new());
-    assert!(ctx.memory(|memory| memory.focused()).is_none(), "nothing has the focus before the pad is used");
-    // The first move gives the focus to the first line (egui moves a focus, it does not start one).
-    let events = events_of(Nav::Arrow(Direction::Down), &ctx);
-    menu_pass(&ctx, events);
-    menu_pass(&ctx, Vec::new());
-    let first = ctx.memory(|memory| memory.focused()).expect("the first line has the focus");
-    // The next moves go down the list.
-    let events = events_of(Nav::Arrow(Direction::Down), &ctx);
-    menu_pass(&ctx, events);
-    menu_pass(&ctx, Vec::new());
-    let second = ctx.memory(|memory| memory.focused()).expect("the second line has the focus");
+fn the_pad_walks_the_rows_through_egui_focus() {
+    let home = Home::new();
+    assert!(home.focus().is_none(), "nothing has the focus before the pad is used");
+    home.press(Nav::Arrow(Direction::Down));
+    let first = home.focus().expect("the first row has the focus");
+    home.press(Nav::Arrow(Direction::Down));
+    let second = home.focus().expect("the second row has the focus");
     assert_ne!(first, second);
-    let events = events_of(Nav::Arrow(Direction::Up), &ctx);
-    menu_pass(&ctx, events);
-    menu_pass(&ctx, Vec::new());
-    assert_eq!(ctx.memory(|memory| memory.focused()), Some(first), "and back up");
+    home.press(Nav::Arrow(Direction::Up));
+    assert_eq!(home.focus(), Some(first), "and back up");
+}
+
+#[test]
+fn the_pad_changes_the_row_it_is_on() {
+    let home = Home::new();
+    home.press(Nav::Arrow(Direction::Down));
+    let changed = home.press(Nav::Arrow(Direction::Right));
+    assert_eq!(changed, [MenuAction::Metrics(ShowMetrics::Basic)], "right steps the performance row");
+    home.press(Nav::Arrow(Direction::Down));
+    assert_eq!(home.press(Nav::Activate), [MenuAction::Shot(true)], "A flips a switch");
 }

@@ -1,0 +1,201 @@
+//! Drawing the panel that is up, and doing what it asks for.
+
+use super::graphics_lab::{self, GraphicsLab};
+use super::menu::{self, MenuAction, MenuView};
+use super::metrics::Metrics;
+use super::panels::{DevPanels, Panel, Request, VehiclePage};
+use super::shot::Shot;
+use super::{hud_scenarios, picture, vehicle, world_panel};
+use crate::app::{Host, Picture};
+use crate::extra_options::Action;
+use crate::garage::hosted;
+use crate::settings::Settings;
+use crate::viewer::SunMode;
+
+/// What every panel may read or change.
+pub(super) struct Panels<'a> {
+    pub ctx: &'a egui::Context,
+    pub dev: &'a mut DevPanels,
+    pub host: &'a mut Host,
+    pub settings: &'a mut Settings,
+    pub lab: &'a mut GraphicsLab,
+    pub metrics: &'a Metrics,
+    /// What the picture is taken with, for the panels that show it.
+    pub shot: &'a Shot,
+    pub scenario: Option<&'a hud_scenarios::ActiveScenario>,
+}
+
+impl Panels<'_> {
+    /// The page the console asked for, whether or not its panel is up yet.
+    pub(super) fn go_to(&mut self) {
+        let Some((panel, name)) = self.dev.go_to.take() else { return };
+        let found = match panel {
+            Panel::ExtraOptions => world_panel::page_named(&name).map(|page| self.dev.world_page = page),
+            Panel::GraphicsLab => self.lab.go_to(&name),
+            Panel::Vehicle => VehiclePage::named(&name).map(|page| self.dev.page = page),
+            Panel::Garage => self.host.scene.garage().and_then(|model| crate::garage::go_to(model, &name)),
+            Panel::Menu | Panel::Console => None,
+        };
+        if found.is_none() {
+            log::warn!("{} has no page called {name:?}", panel.label());
+        }
+    }
+
+    pub(super) fn home(&mut self) {
+        let world = self.host.scene.extra_options().filter(|state| state.local_allowed);
+        let view = MenuView {
+            world: world.map(|state| (state.freecam, state.testing.paused)),
+            garage: self.host.scene.garage().is_some(),
+            metrics: self.settings.show_metrics,
+            shot: self.dev.prefs.shot,
+            recording: self.lab.recorder.recording(),
+            scenario: self.scenario.map(|active| active.0.name()),
+            status: self.metrics.short_line(),
+            message: self.dev.message.clone(),
+        };
+        for action in menu::show(self.ctx, &view) {
+            self.home_action(action);
+        }
+    }
+
+    fn home_action(&mut self, action: MenuAction) {
+        let said = match action {
+            MenuAction::Open(panel) => {
+                self.dev.request(Request::Open { panel, from_menu: true });
+                None
+            }
+            MenuAction::Metrics(level) => {
+                self.settings.show_metrics = level;
+                world_panel::save_overlays(self.settings);
+                None
+            }
+            MenuAction::Shot(on) => {
+                self.dev.prefs.shot = on;
+                None
+            }
+            MenuAction::CopyShot => {
+                self.ctx.copy_text(self.shot.line());
+                Some("Copied.".to_owned())
+            }
+            MenuAction::Picture => Some(match picture::file(None) {
+                Ok(path) => {
+                    let said = format!("Saved in {}", path.display());
+                    self.host.picture = Some(Picture::new(path, true));
+                    said
+                }
+                Err(error) => error,
+            }),
+            MenuAction::ToggleTrace => {
+                self.lab.recorder.toggle();
+                None
+            }
+            MenuAction::Pause(paused) => {
+                if let Some(state) = self.host.scene.extra_options() {
+                    state.testing.paused = paused;
+                }
+                None
+            }
+            MenuAction::FreeCamera => Some(world_panel::option(self.host, Action::Freecam)),
+            MenuAction::Repair => Some(world_panel::option(self.host, Action::Repair)),
+            MenuAction::Refill => Some(world_panel::option(self.host, Action::Refill)),
+            MenuAction::Hour(hour) => self.host.scene.environment().map(|mut now| {
+                now.sun_mode = SunMode::CustomClock;
+                now.hour = hour;
+                world_panel::option(self.host, Action::Environment(now))
+            }),
+        };
+        if let Some(said) = said {
+            self.dev.message = Some(said);
+        }
+    }
+
+    pub(super) fn world(&mut self) {
+        if !self.dev.spawner.loaded() {
+            let cars = self.host.scene.garage().map(|model| model.cars.iter());
+            let names = cars.map(|cars| cars.map(|car| (car.folder.clone(), car.name.clone())).collect::<Vec<_>>());
+            let dir = self.host.scene.vehicle().and_then(|scene| scene.install_dir());
+            self.dev.spawner.load(dir, &names.unwrap_or_default());
+        }
+        graphics_lab::read_environment(self.lab, self.host.scene.as_ref());
+        let view = world_panel::View {
+            state: self.host.scene.extra_options(),
+            lab: self.lab,
+            settings: self.settings,
+            prefs: &mut self.dev.prefs,
+            spawner: &mut self.dev.spawner,
+            shot: self.shot,
+            status: self.metrics.short_line(),
+        };
+        let asks = world_panel::show(self.ctx, &mut self.dev.world_page, view);
+        world_panel::run(self.ctx, asks, self.host, self.shot);
+    }
+
+    pub(super) fn cars(&mut self) {
+        let Some(model) = self.host.scene.garage() else { return };
+        let Some(selection) = crate::garage::show(self.ctx, model, self.settings) else { return };
+        let result = self.wear(selection);
+        if let Some(model) = self.host.scene.garage() {
+            model.message = Some(result);
+        }
+    }
+
+    /// Put the car, paint and parts of `selection` on the driven car.
+    fn wear(&mut self, selection: crate::garage::Selection) -> Result<String, String> {
+        let renderer = self.host.renderer.as_mut().ok_or("the renderer is not ready")?;
+        let applied = self.host.scene.apply_garage(renderer.as_mut(), selection);
+        applied.map(|()| "Done.".to_owned()).map_err(|error| format!("{error:#}"))
+    }
+
+    /// The vehicle panel: the pages of the vehicle's own options, and the pages the garage hosts, whose changes are applied the
+    /// way the F6 garage applies them.
+    pub(super) fn vehicle(&mut self) {
+        vehicle::ensure_gear_catalogue(self.host.scene.vehicle().and_then(|scene| scene.install_dir()));
+        let gear = vehicle::current_gear();
+        let options = self.host.scene.vehicle().and_then(|scene| scene.options());
+        let before = self.host.scene.garage().and_then(hosted::begin);
+        let view = vehicle::PanelView {
+            options: options.as_ref(),
+            gear: gear.as_deref(),
+            message: self.dev.message.as_deref(),
+            hosted: before.is_some(),
+        };
+        let (host, settings) = (&mut *self.host, &mut *self.settings);
+        let mut hosted_page = |ui: &mut egui::Ui, page: VehiclePage| {
+            let Some(model) = host.scene.garage() else { return };
+            match page {
+                VehiclePage::Setups => hosted::setups(ui, model),
+                VehiclePage::Tuning => hosted::tuning(ui, model),
+                VehiclePage::Lights => hosted::lights(ui, model),
+                VehiclePage::Appearance => hosted::appearance(ui, model, settings),
+                VehiclePage::Parts | VehiclePage::Performance | VehiclePage::Gear => {}
+            }
+        };
+        let actions = vehicle::show(self.ctx, &view, &mut self.dev.page, &mut hosted_page);
+        for action in actions {
+            self.dev.message = Some(self.vehicle_action(action).unwrap_or_else(|error| error));
+        }
+        let Some(before) = before else { return };
+        let Some(selection) = self.host.scene.garage().and_then(|model| hosted::changed(model, &before)) else {
+            return;
+        };
+        self.dev.message = Some(self.wear(selection).unwrap_or_else(|error| error));
+    }
+
+    fn vehicle_action(&mut self, action: vehicle::PanelAction) -> Result<String, String> {
+        match action {
+            vehicle::PanelAction::Vehicle(change) => {
+                let renderer = self.host.renderer.as_mut().ok_or("the renderer is not ready")?;
+                let scene = self.host.scene.vehicle().ok_or("no vehicle on show")?;
+                scene.change(renderer.as_mut(), &change)
+            }
+            vehicle::PanelAction::Gear { part, id } => {
+                let worn = match id.is_empty() {
+                    true => "the rider's own gear",
+                    false => &id,
+                };
+                let kept = crate::garage::rider_gear::commit(part, &id);
+                kept.map(|()| format!("{}: {worn}", part.label())).map_err(|error| format!("{error:#}"))
+            }
+        }
+    }
+}

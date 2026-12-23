@@ -12,7 +12,7 @@ pub(super) struct Visible {
     pub garage: bool,
     /// The graphics lab.
     pub graphics_lab: bool,
-    /// The metrics overlay, at any level above off.
+    /// The metrics overlay, at any level above off, or the shot line.
     pub metrics: bool,
     /// The scene's readout line (bottom left).
     pub readout: bool,
@@ -22,7 +22,7 @@ pub(super) struct Visible {
     pub platform_feedback: bool,
     /// The label of a `--hud-scenario` run.
     pub scenario: bool,
-    /// The devtools menu, the vehicle panel, or the controller's buttons over another panel.
+    /// The devtools menu or the vehicle panel.
     pub devtools: bool,
 }
 

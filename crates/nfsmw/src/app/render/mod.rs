@@ -212,12 +212,16 @@ pub fn draw(
     }
 
     if ui_hidden {
-        renderer.set_ui_layer(blackbox_render::UiLayer::default());
+        renderer.set_ui_layer(ui.kept.clone().unwrap_or_default());
     }
     let aspect = renderer.aspect_ratio();
     if !settled {
         host.scene.prepare_frame(renderer.as_mut(), aspect);
     }
+    let note = match host.picture.is_some() || host.screenshot.is_some() {
+        true => crate::devtools::shot_line(host.scene.as_mut()),
+        false => String::new(),
+    };
     let blank = super::split::blank_frame();
     let (params, instances) = match split_on {
         true => (blank, &[][..]),
@@ -225,9 +229,13 @@ pub fn draw(
     };
     let result = if let Some(plan) = host.screenshot.as_mut() {
         host.frames += 1;
-        if host.pending_capture.is_none()
-            && (host.frames < SCREENSHOT_SETTLE_FRAMES || host.hold_capture || host.ui_loading)
-        {
+        let unsettled = host.frames < SCREENSHOT_SETTLE_FRAMES || host.hold_capture || host.ui_loading;
+        if host.pending_capture.is_none() && unsettled {
+            return;
+        }
+        // A picture a script asks for goes before those of the run itself.
+        if host.pending_capture.is_none() && host.picture.is_some() {
+            screenshot::service(&mut host.picture, renderer.as_mut(), &params, instances, host.size, &note);
             return;
         }
         let started = match host.pending_capture.take() {
@@ -242,7 +250,7 @@ pub fn draw(
         };
         // A renderer that works on the capture for a few frames is asked again every frame until it is done.
         let written = started.and_then(|(id, path, last)| {
-            if screenshot::poll(renderer.as_mut(), id, &path)? {
+            if screenshot::poll(renderer.as_mut(), id, &path, &note)? {
                 return Ok(Some(last));
             }
             host.pending_capture = Some((id, path, last));
@@ -265,6 +273,7 @@ pub fn draw(
         renderer.set_scene_reuse(reuse);
         let rendered: anyhow::Result<()> =
             renderer.render(&params, instances).map(|_| host.frames += 1).map_err(Into::into);
+        screenshot::service(&mut host.picture, renderer.as_mut(), &params, instances, host.size, &note);
         rendered.and_then(|()| service_nis_capture(renderer.as_mut(), &params, instances))
     };
     if let Err(e) = result {
@@ -291,7 +300,7 @@ fn service_nis_capture(
         }
     }
     let Some((id, path)) = nis_capture::in_flight() else { return Ok(()) };
-    match screenshot::poll(renderer, id, &path) {
+    match screenshot::poll(renderer, id, &path, "") {
         Ok(false) => {}
         Ok(true) => nis_capture::finished(),
         Err(e) => {

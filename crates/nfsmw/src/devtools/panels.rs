@@ -10,6 +10,7 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemParam;
 use bevy_input::{ButtonInput, InputSystems, keyboard::KeyCode};
 
+use super::prefs::Prefs;
 use super::{Console, GraphicsLab};
 use crate::app::Host;
 use crate::input::{MouseCapture, UiFocus};
@@ -32,12 +33,20 @@ impl Panel {
     /// What the panel is called on the menu.
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Menu => "Devtools menu",
+            Self::Menu => "Developer tools",
             Self::Console => "Console",
-            Self::GraphicsLab => "Graphics lab",
-            Self::ExtraOptions => "Extra options",
-            Self::Garage => "Garage",
+            Self::GraphicsLab => "Graphics",
+            Self::ExtraOptions => "World",
+            Self::Garage => "Cars",
             Self::Vehicle => "Vehicle",
+        }
+    }
+
+    /// The word on its tab.
+    pub(crate) fn tab(self) -> &'static str {
+        match self {
+            Self::Menu => "Home",
+            other => other.label(),
         }
     }
 
@@ -78,11 +87,14 @@ pub(crate) enum VehiclePage {
     Appearance,
     Performance,
     Tuning,
+    Lights,
+    Setups,
     Gear,
 }
 
 impl VehiclePage {
-    pub(crate) const ALL: [Self; 5] = [Self::Parts, Self::Appearance, Self::Performance, Self::Tuning, Self::Gear];
+    pub(crate) const ALL: [Self; 7] =
+        [Self::Parts, Self::Appearance, Self::Performance, Self::Tuning, Self::Lights, Self::Setups, Self::Gear];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
@@ -90,8 +102,14 @@ impl VehiclePage {
             Self::Appearance => "Appearance",
             Self::Performance => "Performance",
             Self::Tuning => "Tuning",
+            Self::Lights => "Lights",
+            Self::Setups => "Setups",
             Self::Gear => "Rider gear",
         }
+    }
+
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|page| page.label().eq_ignore_ascii_case(name))
     }
 }
 
@@ -115,8 +133,18 @@ pub(crate) struct DevPanels {
     pub vehicle: bool,
     /// The page of the vehicle panel on show.
     pub page: VehiclePage,
-    /// The vehicle panel's own state: its message line.
+    /// The page of the World panel on show.
+    pub world_page: usize,
+    pub(super) spawner: super::world_panel::Spawner,
+    pub(super) prefs: Prefs,
+    /// The preferences as they are on disk.
+    kept_prefs: Prefs,
+    /// How many times larger than the window's own scale the interface is drawn.
+    pub zoom: f32,
+    /// What the last change on the home page or the vehicle panel said.
     pub message: Option<String>,
+    /// The page the console asked for, until the panel that has it is drawn.
+    pub go_to: Option<(Panel, String)>,
     /// The panel the menu opened: back returns to the menu.
     from_menu: bool,
     active: bool,
@@ -130,11 +158,45 @@ pub(crate) struct DevPanels {
     pub pressed: Vec<super::pad_nav::Button>,
     /// A button was pressed by the console: the panels show the controller's buttons as if one were connected.
     pub simulated: bool,
+    /// What had the keyboard before a pass without the panels.
+    focus: Option<egui::Id>,
 }
 
 impl DevPanels {
     pub(crate) fn request(&mut self, request: Request) {
         self.requests.push(request);
+    }
+
+    /// Take the size and the panel width from the preferences, for a window `height` points high. While the mouse is down the
+    /// size stays, so its slider does not move away under the pointer.
+    pub(super) fn follow_prefs(&mut self, ctx: &egui::Context, height: f32) {
+        super::kit::with(ctx, |state| state.width = self.prefs.panel_width);
+        if self.zoom == 0.0 || !ctx.input(|i| i.pointer.any_down()) {
+            self.zoom = self.prefs.zoom(height);
+        }
+    }
+
+    /// The keyboard focus is lost in a pass without the panels (`hidden`, for a picture): give it back in the next one.
+    pub(super) fn keep_focus(&mut self, ctx: &egui::Context, hidden: bool) {
+        if hidden {
+            self.focus = ctx.memory(|memory| memory.focused());
+            return;
+        }
+        if let Some(focus) = self.focus.take() {
+            ctx.memory_mut(|memory| memory.request_focus(focus));
+        }
+    }
+
+    /// Keep what the last pass changed of the preferences, once the mouse is let go.
+    pub(super) fn keep_prefs(&mut self, ctx: &egui::Context) {
+        self.prefs.panel_width = super::kit::with(ctx, |state| state.width);
+        if self.prefs == self.kept_prefs || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        self.kept_prefs = self.prefs;
+        if let Err(error) = self.prefs.save() {
+            log::warn!("the developer tools preferences were not saved: {error:#}");
+        }
     }
 
     /// Whether the menu or the vehicle panel is up.
@@ -181,7 +243,12 @@ impl Panels<'_> {
     }
 
     fn open(&mut self, panel: Panel, from_menu: bool) {
+        // Closing it first would lose the draft of the garage, which does not open again while it holds the world still.
+        if self.which() == Some(panel) {
+            return;
+        }
         self.close_all();
+        self.state.message = None;
         self.state.from_menu = from_menu;
         match panel {
             Panel::Menu => self.state.menu = true,
@@ -278,7 +345,8 @@ fn apply(mut panels: Panels, mut keys: ResMut<ButtonInput<KeyCode>>) {
 }
 
 pub(super) fn build(app: &mut App) {
-    app.init_resource::<DevPanels>().add_systems(
+    let prefs = Prefs::load();
+    app.insert_resource(DevPanels { prefs, kept_prefs: prefs, ..DevPanels::default() }).add_systems(
         PreUpdate,
         (super::pad_nav::collect, apply)
             .chain()

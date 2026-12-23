@@ -25,10 +25,24 @@ pub(super) fn build(app: &mut App) {
         open: std::env::var("NFSMW_EXTRA_OVERLAY").as_deref() == Ok("1"),
         ..Default::default()
     })
+    .add_systems(PreUpdate, spare_escape.after(InputSystems).before(super::graphics_lab::toggle))
     .add_systems(
         PreUpdate,
         toggle.after(InputSystems).after(super::graphics_lab::toggle).before(crate::input::update_actions),
     );
+}
+/// Escape in a text field or an open list leaves that, not the panel around it. The console closes all the same.
+fn spare_escape(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    gui: Option<Res<crate::gui::Gui>>,
+    console: Res<super::Console>,
+) {
+    if keys.just_pressed(KeyCode::Escape)
+        && !console.open
+        && gui.is_some_and(|gui| super::pad_nav::holds_escape(&gui.ctx))
+    {
+        keys.reset(KeyCode::Escape);
+    }
 }
 fn key(name: &str) -> KeyCode {
     match name {

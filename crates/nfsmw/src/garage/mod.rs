@@ -44,6 +44,7 @@ use crate::input::{MouseCapture, UiFocus};
 
 pub use menu::MenuEvent;
 pub(crate) use menu::can_confirm;
+pub(crate) use view::go_to;
 pub use view::show;
 
 /// Installed front-end platform displayed by a normal garage page.
@@ -181,8 +182,6 @@ pub struct Model {
     /// One-shot scene completion consumed by the native frontend controller.
     pub preview_update: PreviewUpdate,
     pub open_requested: bool,
-    /// The F6 garage asked for the vehicle panel (F11); the UI pass opens it.
-    pub vehicle_panel_requested: bool,
     /// Career shop limits the session to the selected owned vehicle.
     pub shop: bool,
     pub lock_car: bool,
@@ -220,7 +219,8 @@ pub struct Model {
     /// Focus for device-independent menu navigation.
     pub menu_row: usize,
     pub(super) menu_scroll: bool,
-    pub preview: bool,
+    /// The page of the F6 panel on show; the first two follow `category`.
+    pub page: usize,
     /// Cosmetic flame preview while the F6 world is frozen; never stored in a car preset.
     pub exhaust_preview: bool,
     pub backfire_preview: Option<BackfireEvent>,
@@ -234,7 +234,6 @@ pub struct Model {
     /// What the driven car wears while `applied` is shown only on a showroom's car (`scenes/world/garage/driven.rs`).
     pub(crate) worn: Option<Selection>,
     pub draft: Selection,
-    pub filter: String,
     pub message: Option<Result<String, String>>,
     pub preset_picker: crate::preset_store::Picker,
 }

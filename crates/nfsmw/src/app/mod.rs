@@ -23,8 +23,9 @@ mod split;
 mod streaks;
 #[cfg(test)]
 pub(crate) use null_backend as test_backend;
+pub use screenshot::Picture;
 #[cfg(test)]
-pub use screenshot::Plan;
+pub use screenshot::{Plan, save as save_picture};
 pub mod window;
 
 pub use cursor::update as cursor_update;

@@ -220,9 +220,9 @@ impl Scene for WorldScene {
 
     fn prepare_frame(&mut self, renderer: &mut dyn RenderBackend, aspect: f32) {
         if let Some(backdrop) = &mut self.garage_backdrop {
-            backdrop.prepare_frame(renderer, aspect);
-            return;
+            return backdrop.prepare_frame(renderer, aspect);
         }
+        self.extra.view = self.view_pose();
         self.update_sky(renderer);
         self.update_wet_reflections(renderer, aspect);
     }
