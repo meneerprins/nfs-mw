@@ -42,6 +42,8 @@ pub enum Shading {
     Prelit,
     /// Authored world material: ambient vertex light receives extinction, sun light does not.
     World,
+    /// The [`Shading::World`] material on dense plants (hedges, shrubs): the enhanced skylight lights it as leaves.
+    WorldFoliage,
     /// World material whose texture alpha masks per-instance emission.
     WorldEmissive,
     /// Distant world scenery with the same daylight material and a separate night response.

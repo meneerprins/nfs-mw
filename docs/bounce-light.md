@@ -20,8 +20,10 @@ measures what reaches each surface instead.
    stay close to the authored level and closed-in places lose light. On dark nights only lamp light moves the factor.
 
 The materials read the factor with `take_bounce_light` (`shadow_receiver.wgsl`) in the main view only. Mirrors and
-reflection captures keep the even ambient light. Captures of the main view trace 24 rays and leave the history alone.
-While part of the ray scene still loads, the factor is one.
+reflection captures keep the even ambient light. Next to bounce light only 40% of ambient occlusion remains
+(`AO_BESIDE_BOUNCE`): the rays already found the large occluders, and the full amount would darken corners twice.
+Captures of the main view trace 24 rays and leave the history alone. While part of the ray scene still loads, the factor
+is one.
 
 | Setting | Default | Meaning |
 |---|---|---|

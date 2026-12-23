@@ -19,6 +19,13 @@ shared car rig and environment capture. The material handles belong to the secti
 An absent texture or unknown tag leaves ordinary scenery routing intact. Geometry,
 placements, breakaway events and the choice of distance mesh stay with the world.
 
+## Optional leaf lighting for hedges and shrubs
+
+The original draws hedges, most shrubs, ferns and ivy with effect 0, like a wall, and only trees with effect 6. The app
+routes effect 0 groups with a known plant texture (`materials/plants.rs`) to `Shading::WorldFoliage`. That is the World
+family below with the same alpha and extinction. Only while the enhanced world skylight is on does it also receive the
+leaf response of the trees (`world_surface.wgsl`), so with the enhancement off the result is identical to World.
+
 ## Effect dispatch
 
 The solid's shading-group effect ID is an index into the executable's shader

@@ -30,10 +30,16 @@ struct ShadowData {
 // (`gpu/bounce/mod.rs`). A single empty pixel while the feature is off.
 @group(SHADOW_GROUP) @binding(9) var bounce_map: texture_2d<f32>;
 var<private> bounced: vec3<f32> = vec3<f32>(1.0);
-// Take the pixel's bounce light into `world_environment` and `bounced`. Only for the main view.
-fn take_bounce_light(pixel: vec2<f32>) {
+// What remains of ambient occlusion on top of bounce light. The rays already found the large occluders, so the full
+// amount would darken corners twice; they miss only detail smaller than their pixels.
+const AO_BESIDE_BOUNCE = 0.4;
+// Take the pixel's bounce light into `world_environment` and `bounced`, and return the ambient occlusion to use with it.
+// Only for the main view.
+fn take_bounce_light(pixel: vec2<f32>, ao: f32) -> f32 {
     let factor = textureLoad(bounce_map, min(vec2<u32>(pixel), textureDimensions(bounce_map) - 1u), 0);
-    if factor.a > 0.5 { bounced = factor.rgb; }
+    if factor.a <= 0.5 { return ao; }
+    bounced = factor.rgb;
+    return mix(1.0, ao, AO_BESIDE_BOUNCE);
 }
 
 // The reference plane is z=0. Project elevated receivers along the same sun ray.

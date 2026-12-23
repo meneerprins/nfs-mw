@@ -138,7 +138,11 @@ impl Shadows {
                     BlendMode::AlphaTest
                         if matches!(
                             draw.shading,
-                            Shading::World | Shading::WorldDistant | Shading::WorldNoFog | Shading::WorldPrelit
+                            Shading::World
+                                | Shading::WorldFoliage
+                                | Shading::WorldDistant
+                                | Shading::WorldNoFog
+                                | Shading::WorldPrelit
                         ) =>
                     {
                         &self.world_cutout
