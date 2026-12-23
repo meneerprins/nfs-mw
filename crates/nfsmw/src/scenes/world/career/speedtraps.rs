@@ -16,30 +16,13 @@ use crate::settings::SpeedUnits;
 /// all 39: 20 m, 25 m on one and 30 m on two (`docs/formats/gameplay-races.md`).
 const DEFAULT_RADIUS: f32 = 20.0;
 
-/// What a trap was when a car drove into it: it completes only when it is armed (its bin has been entered) and not done.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TrapState {
-    Armed,
-    /// Done before: a trap never completes twice.
-    Done,
-    /// Its bin is not entered yet. It cannot be completed at any speed (`docs/specs/career-milestones.md` section 3.7).
-    NotArmed {
-        bin: u8,
-    },
-}
-
 /// The line the console log gets when a car drives into a speed camera: the speed it was judged at and the speed the camera asks, in the
 /// units the player chose (`speed_units`). The camera asks more than a car does at the start of the career: its target is 130 to 320 km/h.
-fn camera_line(passed: bool, kmh: f32, target_kmh: f32, units: SpeedUnits, state: TrapState) -> String {
+fn camera_line(passed: bool, kmh: f32, target_kmh: f32, units: SpeedUnits) -> String {
     let (speed, name) = units.of_kmh(kmh);
     let (target, _) = units.of_kmh(target_kmh);
     let verdict = if passed { "passed" } else { "too slow" };
-    let why = match (passed, state) {
-        (true, _) | (false, TrapState::Armed) => String::new(),
-        (false, TrapState::Done) => " (already done)".to_owned(),
-        (false, TrapState::NotArmed { bin }) => format!(" (not armed: bin {bin} is not entered yet)"),
-    };
-    format!("speed camera: {verdict}, {speed:.0} {name}, target {target:.0} {name}{why}")
+    format!("speed camera: {verdict}, {speed:.0} {name}, target {target:.0} {name}")
 }
 
 /// The traps each player's car is inside, by key: a trap fires when a car enters it, not while it stays.
@@ -93,7 +76,7 @@ impl WorldScene {
     /// One frame of the speed traps: a trap a car has just driven into is judged at that car's speed.
     pub(super) fn career_speed_traps(&mut self) {
         let Some(data) = self.gameplay.clone() else { return };
-        if self.race.is_some() {
+        if self.race.is_some() || self.photo_shot.is_some() {
             self.career.traps.clear();
             return;
         }
@@ -130,15 +113,15 @@ impl WorldScene {
         let phone = &mut self.career.phone;
         let outcome = self.career.handle.with(|career| {
             let trap = career.traps.iter_mut().find(|trap| trap.key() == key)?;
+            // The camera is retired as soon as the first player earns it.
+            // A guest can cross the same gate in this very frame.
+            if !trap.is_active() {
+                return None;
+            }
             let bin = trap.bin();
             let target = f32::from(trap.threshold_kmh());
-            let state = match (trap.done(), trap.is_active()) {
-                (true, _) => TrapState::Done,
-                (false, true) => TrapState::Armed,
-                (false, false) => TrapState::NotArmed { bin },
-            };
             let crossing = trap.crossing(kmh);
-            let Crossing::Passed { bounty, .. } = crossing else { return Some((crossing, 0, target, state)) };
+            let Crossing::Passed { bounty, .. } = crossing else { return Some((crossing, 0, target)) };
             career.milestones.update_stat(nfsmw_career::milestones::StatType::SpeedtrapSpeed, kmh, true);
             let credit = trap_credit(career.settings.car_handle, guest_handle, who);
             if let Some(record) = credit.and_then(|handle| career.stable.career_for_handle_mut(handle)) {
@@ -150,9 +133,9 @@ impl WorldScene {
             let count = career.blacklist.bin(bin).map_or(0, |record| record.challenges.len());
             let count = u8::try_from(count).unwrap_or(u8::MAX);
             phone.queue_bin_messages(&mut career.settings.sms, bin_messages(bin, BinMoment::Challenges(count)));
-            Some((crossing, bounty, target, state))
+            Some((crossing, bounty, target))
         });
-        let Some((crossing, bounty, target, state)) = outcome.flatten() else { return };
+        let Some((crossing, bounty, target)) = outcome.flatten() else { return };
         crate::parity::career_trace::record(
             "speed_camera",
             serde_json::json!({
@@ -162,7 +145,7 @@ impl WorldScene {
         );
         match crossing {
             Crossing::Passed { speed_kmh, .. } => {
-                log::info!("{}", camera_line(true, speed_kmh, target, SpeedUnits::current(), state));
+                log::info!("{}", camera_line(true, speed_kmh, target, SpeedUnits::current()));
                 log::info!("career: speed trap {key:#x} passed at {speed_kmh:.0} km/h, bounty {bounty}");
                 self.career.trap_photo = Some(crate::viewer::PhotoReport {
                     kind: crate::viewer::PhotoKind::SpeedTrap,
@@ -178,9 +161,8 @@ impl WorldScene {
                 }
             }
             Crossing::TooSlow => {
-                log::info!("{}", camera_line(false, kmh, target, SpeedUnits::current(), state));
-                // The crossing also fails at hidden cameras, regardless of the car's speed.
-                if state == TrapState::Armed && who == LEAD {
+                log::info!("{}", camera_line(false, kmh, target, SpeedUnits::current()));
+                if who == LEAD {
                     self.hud_feed.push(HudEvent::SpeedTrap { kmh, passed: false });
                 }
             }
@@ -267,6 +249,7 @@ mod tests {
         assert!(matches!(scene.hud_feed.events(), [HudEvent::SpeedTrap { passed: true, .. }]));
         let report = scene.career.trap_photo.take().unwrap();
         assert_eq!(report.speed, kmh / 3.6);
+        check_photo_playback(report);
         assert!(!visible(&scene), "the successful photo retires the camera");
         scene.hud_feed.begin_frame();
         scene.drive_into_trap(LEAD, key, kmh + 5.0);
@@ -280,6 +263,27 @@ mod tests {
         assert!((trap.recorded_mps() - 51.43793).abs() < 0.001);
         assert_eq!(loaded.milestones.stat(StatType::SpeedtrapSpeed).best, Some(kmh));
         assert_eq!(loaded.blacklist.bin(15).unwrap().challenges.len(), 1);
+    }
+
+    fn check_photo_playback(report: crate::viewer::PhotoReport) {
+        use crate::viewer::Scene;
+        let mut fixture = crate::scenes::world::open_arrest_fixture().expect("installed car");
+        let world = &mut fixture.scene;
+        world.career.trap_photo = Some(report);
+        assert!(world.take_trap_photo().is_some());
+        assert!(world.take_trap_photo().is_none());
+        assert!(!world.owns_soundtrack(), "free-roam photos must leave music alone");
+        assert!(world.photo_driving());
+        world.step_photo_shot(0.74);
+        assert!(world.photo_lens(1.7).is_none());
+        world.step_photo_shot(0.01);
+        let start = world.photo_lens(1.7).expect("camera cut");
+        assert!(!world.photo_driving());
+        world.step_photo_shot(0.75);
+        let held = world.photo_lens(1.7).unwrap();
+        assert!(held.position.is_finite() && start.position.distance(held.position) > 0.01);
+        world.dismiss_trap_photo();
+        assert!(world.photo_lens(1.7).is_none() && !world.photo_driving());
     }
 
     #[test]
@@ -312,30 +316,19 @@ mod tests {
 
     #[test]
     fn the_console_line_names_the_speed_and_the_target_in_the_players_units() {
-        let armed = TrapState::Armed;
         assert_eq!(
-            camera_line(false, 143.2, 180.0, SpeedUnits::Metric, armed),
+            camera_line(false, 143.2, 180.0, SpeedUnits::Metric),
             "speed camera: too slow, 143 km/h, target 180 km/h"
         );
         assert_eq!(
-            camera_line(true, 214.0, 180.0, SpeedUnits::Metric, armed),
+            camera_line(true, 214.0, 180.0, SpeedUnits::Metric),
             "speed camera: passed, 214 km/h, target 180 km/h"
         );
         assert_eq!(
-            camera_line(false, 143.0, 225.0, SpeedUnits::Imperial, armed),
+            camera_line(false, 143.0, 225.0, SpeedUnits::Imperial),
             "speed camera: too slow, 89 mph, target 140 mph",
             "both in miles per hour for an imperial player"
         );
-    }
-
-    #[test]
-    fn a_camera_that_cannot_complete_says_why_it_was_too_slow() {
-        let line = |state| camera_line(false, 300.0, 180.0, SpeedUnits::Metric, state);
-        assert_eq!(
-            line(TrapState::NotArmed { bin: 9 }),
-            "speed camera: too slow, 300 km/h, target 180 km/h (not armed: bin 9 is not entered yet)"
-        );
-        assert_eq!(line(TrapState::Done), "speed camera: too slow, 300 km/h, target 180 km/h (already done)");
     }
 
     #[test]

@@ -109,6 +109,13 @@ impl WorldScene {
         self.cut.arm();
     }
 
+    /// Only start the free-roam camera when the front end actually takes the report.
+    pub(super) fn take_camera_report(&mut self) -> Option<crate::viewer::PhotoReport> {
+        let report = self.career.trap_photo.take()?;
+        self.start_photo_shot(Some("DefaultSpeed"), RaceType::SpeedTrap);
+        Some(report)
+    }
+
     /// The photo is over: the game camera is back.
     pub(super) fn end_photo_shot(&mut self) {
         if self.photo_shot.take().is_some() {

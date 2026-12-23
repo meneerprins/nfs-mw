@@ -57,6 +57,7 @@ impl Frontend {
             Command::Resume if self.career.is_prelude() => self.start_from_safe_house(host, env),
             Command::Resume => self.resume_driving(host, env),
             Command::AcceptTrapPhoto => {
+                host.scene.dismiss_trap_photo();
                 self.resume_driving(host, env);
                 self.free_roam_autosave(nfsmw_career::savefile::Trigger::SpeedTrapPhotoAccepted);
             }
