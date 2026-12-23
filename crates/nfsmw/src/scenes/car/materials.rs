@@ -126,6 +126,9 @@ impl CarMaterials {
         }
         let sides = model.textures.iter().map(|(&hash, t)| (hash, Sidedness::of(Some(t)))).collect();
         let paint = model.paint.as_ref().and_then(|p| p.light_material);
+        // Fixed liveries supply their own pigment texture but still have coated body paint.
+        let coated_livery =
+            model.paint.as_ref().is_some_and(|p| p.name.starts_with("TRAFFIC_") || p.name.starts_with("COP_"));
         set_lighting(renderer, shading, to_sun);
         let window_tint = model.window_tint_material.filter(|_| shading != CarShading::Simple);
         if shading == CarShading::Simple {
@@ -160,11 +163,14 @@ impl CarMaterials {
                 true => original_material(material, model_kind),
                 false => glossy_material(material),
             };
-            if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps) && Some(hash) == paint && model.paintable
+            if matches!(shading, CarShading::Glossy | CarShading::GlossyLamps)
+                && Some(hash) == paint
+                && (model.paintable || coated_livery)
             {
-                material.surface = body.or_else(|| model.paint.as_ref().and_then(super::paint_surface::response));
+                let finish = body.filter(|_| model.paintable);
+                material.surface = finish.or_else(|| model.paint.as_ref().and_then(super::paint_surface::response));
                 material.directional_flakes = lab;
-                if body.is_some() {
+                if finish.is_some() {
                     // Neutral base for arbitrary swatches, including over a tinted native pearl fallback.
                     material.diffuse_min = [1.0; 4];
                     material.diffuse_range = [0.0; 4];

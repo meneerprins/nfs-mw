@@ -23,6 +23,14 @@ and bright-source controls to the environment independently of the passive
 vehicle contribution, including where a ray fades into the probe. Preserve
 emissive lights, the daytime response and the road reflection pass.
 
+In Custom Glossy, traffic body paint also uses the coated surface on fixed
+liveries. A fixed texture still supplies the pigment and artwork. Use 0.30
+roughness and 0.78 coat to soften highlights relative to showroom gloss.
+Fixed police liveries use their existing 0.30 roughness and 0.65 coat.
+Enable the existing wet film on painted surfaces while keeping background
+vehicles on their environment capture. Glass, tires and cargo keep their
+separate responses. Original shading and the player's finish stay unchanged.
+
 Use a GGX normal distribution, Smith masking and Schlick Fresnel for the paint
 sun highlight. Its width and peak change together; widening the distribution
 must not arbitrarily increase integrated energy. Existing authored material
