@@ -51,7 +51,7 @@ impl WorldScene {
     pub(super) fn panels(&self) -> Panels {
         let egui_cards = !crate::hud::cards_routed();
         Panels {
-            interact_prompt: egui_cards && self.entry.popup.visible(),
+            interact_prompt: egui_cards && self.entry.popup.text_visible(),
             mod_message: crate::hud::mod_message_up(),
             pursuit_end: egui_cards && self.pursuit_end().is_some(),
             race_card: egui_cards && self.solo_race_card().is_some(),

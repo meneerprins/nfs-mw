@@ -58,6 +58,7 @@ mod prompts;
 mod pursuit_pages;
 mod pursuit_results;
 mod quick_play;
+pub(crate) use quick_play::text::mode_icon;
 mod quick_race;
 mod renderer_options;
 mod rewards;

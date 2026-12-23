@@ -138,6 +138,15 @@ impl Fixture {
 #[ignore = "needs the game (set NFSMW_GAME_DIR): streams the real city around a gas station"]
 fn a_streamed_gas_station_is_a_resident_breaker_with_its_zone_and_scene() {
     let fixture = Fixture::open();
+    let icons = fixture.scene.activity_icons(space::to_render(fixture.roof.to_array()));
+    let effects = crate::scenes::world::effects::entry_marks::placements(&icons);
+    assert!(
+        effects.iter().any(|(_, effect)| {
+            let marker = Vec3::from_slice(&effect.matrix[12..15]);
+            effect.group == 0x7546_c031 && marker.distance(space::to_render(fixture.roof.to_array())) <= 20.0
+        }),
+        "the gas station must emit a floating breaker icon in pursuit"
+    );
     let sites = fixture.scene.residency.props().breaker_sites(&fixture.scene.physics, flat(fixture.roof));
     let site = &sites[0];
     assert_eq!(site.engine, "gasstationroof_seq", "{sites:?}");

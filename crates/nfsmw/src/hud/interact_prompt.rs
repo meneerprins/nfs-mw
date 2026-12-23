@@ -16,6 +16,14 @@ const MARGIN: f32 = 24.0;
 pub struct Prompt {
     pub title: String,
     pub line: String,
+    /// The installed HUD texture for an actionable stock zone.
+    pub icon: Option<u32>,
+}
+
+impl Prompt {
+    pub fn text(title: String, line: String) -> Self {
+        Self { title, line, icon: None }
+    }
 }
 
 /// The card's state: which prompt it shows, how far it has faded in, and for how long a flashed prompt holds the card.
@@ -101,6 +109,15 @@ impl InteractPopup {
         self.target.is_some() && self.drawn == self.target && self.alpha >= 0.5
     }
 
+    /// The native package owns the fade and pulse, so follow the live target.
+    pub fn engage_texture(&self) -> Option<u32> {
+        self.target.as_ref()?.icon
+    }
+
+    pub fn text_visible(&self) -> bool {
+        self.visible() && self.drawn().is_some_and(|p| p.icon.is_none())
+    }
+
     /// 0 hidden to 1 shown.
     pub fn opacity(&self) -> f32 {
         self.alpha
@@ -114,7 +131,7 @@ impl InteractPopup {
 
 /// Draw the card, if one is up.
 pub fn show(ctx: &egui::Context, popup: &InteractPopup) {
-    if !popup.visible() {
+    if !popup.text_visible() {
         return;
     }
     let Some(prompt) = popup.drawn() else { return };

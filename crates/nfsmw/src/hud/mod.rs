@@ -28,6 +28,7 @@ mod cop_blip_tests;
 mod cost_to_state;
 mod drag;
 mod elements;
+mod engage;
 mod event_tiles;
 mod frame_cache;
 mod gauge_colors;

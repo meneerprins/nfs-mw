@@ -21,6 +21,7 @@ impl WorldScene {
             race_intro: self.hud_race_intro(),
             race_points: self.race_card().and_then(|card| card.points),
             entry: entry_prompt(&self.entry.popup),
+            engage_texture: self.entry.popup.engage_texture(),
             pursuit_end: self.pursuit_end(),
             chase_bounty: self.career.hud.chase_bounty(),
             mod_message: crate::hud::mod_message_line(),

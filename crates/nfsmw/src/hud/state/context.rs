@@ -69,6 +69,8 @@ pub struct HudContext {
     pub race_points: Option<f32>,
     /// The entry card, while it is up.
     pub entry: Option<EntryPrompt>,
+    /// Native EventIcon texture, independent of the text card's animation.
+    pub engage_texture: Option<u32>,
     /// The end of the last chase, while its card is up.
     pub pursuit_end: Option<PursuitEndCard>,
     /// The bounty the running chase has earned so far (its pending rep points), in career mode; `None` outside career

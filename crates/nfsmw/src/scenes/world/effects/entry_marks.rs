@@ -13,6 +13,8 @@ pub(in crate::scenes::world) const DRAW_RANGE: f32 = 250.0;
 const ID_NAMESPACE: usize = usize::MAX - 1;
 // Trap indexes occupy the upper half of the shared activity icon key space.
 const CAMERA_ID_BASE: usize = 1 << 31;
+const BREAKER_ID_BASE: usize = 1 << 30;
+const BREAKER: Icon = Icon { model: "", group: "fxgame_icongrp_pursuit" };
 
 #[derive(Clone, Copy)]
 struct Icon {
@@ -61,6 +63,21 @@ impl super::super::WorldScene {
             item.kind.is_none_or(|kind| entry_visible(kind, pursuing, cooldown))
                 && unlocked(item.unlock_bin, current_bin)
         });
+        if pursuing && !self.cutscene_playing() {
+            let range = effect_range(self.physics.database(), BREAKER);
+            for (index, at) in self.breaker_icons.visible_markers() {
+                let position = super::super::space::to_render(at.to_array());
+                if position.truncate().distance_squared(car.truncate()) <= range * range {
+                    icons.push(VisibleIcon {
+                        id: BREAKER_ID_BASE + index,
+                        position,
+                        icon: BREAKER,
+                        kind: None,
+                        unlock_bin: None,
+                    });
+                }
+            }
+        }
         if entries {
             self.append_speed_camera_icons(car, &mut icons);
         }
@@ -113,7 +130,11 @@ impl super::super::WorldScene {
 }
 
 pub(in crate::scenes::world) fn camera_range(db: &blackbox_attrib::Database) -> f32 {
-    db.collection("emittergroup", SPEED_CAMERA.group)
+    effect_range(db, SPEED_CAMERA)
+}
+
+fn effect_range(db: &blackbox_attrib::Database, icon: Icon) -> f32 {
+    db.collection("emittergroup", icon.group)
         .and_then(|group| group.get_f32("FarClip"))
         .filter(|far| far.is_finite() && *far > 0.0)
         .unwrap_or(DRAW_RANGE)
@@ -127,7 +148,7 @@ fn entry_visible(kind: ZoneKind, pursuing: bool, cooldown: bool) -> bool {
     !pursuing || (kind == ZoneKind::SafeHouse && cooldown)
 }
 
-fn unlocked(threshold: Option<i32>, current_bin: Option<u8>) -> bool {
+pub(in crate::scenes::world) fn unlocked(threshold: Option<i32>, current_bin: Option<u8>) -> bool {
     let Some(current) = current_bin else { return true };
     threshold.is_none_or(|threshold| threshold > 0 && i32::from(current) <= threshold)
 }
@@ -222,6 +243,9 @@ pub(in crate::scenes::world) fn geometry(
     out: &mut Vec<Instance>,
 ) {
     for item in icons {
+        if item.icon.model.is_empty() {
+            continue;
+        }
         let hash = bstring_hash(item.icon.model);
         if enhanced && resources.marker_shapes.contains_key(&hash) {
             continue;
@@ -239,6 +263,19 @@ pub(in crate::scenes::world) fn geometry(
 mod tests {
     use super::super::super::entry_zones::Zone;
     use super::*;
+
+    #[test]
+    fn breaker_effects_have_no_band_and_keep_their_ids_through_destruction() {
+        use super::super::super::breaker_icons::{BreakerIcons, Fired};
+        let mut sites = BreakerIcons::default();
+        sites.place([Vec3::ZERO, Vec3::X * 50.0]);
+        sites.fired(&[Fired { position: Vec3::ZERO, section: Some(5) }]);
+        assert_eq!(sites.visible_markers().map(|(i, _)| i).collect::<Vec<_>>(), [1]);
+        sites.step(&[], &[5]);
+        assert_eq!(sites.visible_markers().count(), 2);
+        assert!(BREAKER.model.is_empty());
+        assert_eq!(vlt_hash(BREAKER.group), 0x7546_c031);
+    }
 
     #[test]
     fn pursuit_phases_keep_only_safehouse_entries_during_cooldown() {
@@ -400,6 +437,7 @@ mod tests {
         assert_eq!(effects[0].0, (ID_NAMESPACE, marker.id));
         assert_eq!(effects[0].1.matrix[12..15], position.to_array());
         let range = camera_range(scene.physics.database());
+        assert!(scene.physics.database().collection("emittergroup", BREAKER.group).is_some());
         assert_eq!(visible(&scene, position + Vec3::X * (DRAW_RANGE + 1.0)).unwrap().id, marker.id);
         assert!(visible(&scene, position + Vec3::X * (range + 1.0)).is_none(), "beyond emitter range");
         handle.with(|career| {

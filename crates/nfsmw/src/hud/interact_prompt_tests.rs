@@ -1,7 +1,7 @@
 use super::interact_prompt::*;
 
 fn prompt(title: &str) -> Prompt {
-    Prompt { title: title.to_string(), line: "Press Enter".to_string() }
+    Prompt::text(title.to_string(), "Press Enter".to_string())
 }
 
 /// Run the fade for `secs` seconds in 1/60 s steps.
