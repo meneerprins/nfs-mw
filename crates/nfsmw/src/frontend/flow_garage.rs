@@ -44,15 +44,19 @@ impl Frontend {
         self.apply(commands, host, env);
     }
 
-    /// The pause menu has left already and cannot take input again in place; the original reloads `Pause_Main` on
-    /// every return, so a fresh one (with fresh availability) goes beneath the alert.
-    fn tuning_failed(&mut self, host: &mut Host, env: &mut Env) {
+    fn restore_pause_after_tuning(&mut self, host: &mut Host, env: &mut Env) {
         if self.screens.top() == Some(super::super::ids::screen::PAUSE_MENU) {
             let pause_ctx = self.pause_context(host);
             let args = Args { pause: true, pause_ctx, ..Args::default() };
             let commands = self.screens.open(super::super::ids::screen::PAUSE_MENU, args, true, env);
             self.apply(commands, host, env);
         }
+    }
+
+    /// The pause menu has left already and cannot take input again in place; the original reloads `Pause_Main` on
+    /// every return, so a fresh one (with fresh availability) goes beneath the alert.
+    fn tuning_failed(&mut self, host: &mut Host, env: &mut Env) {
+        self.restore_pause_after_tuning(host, env);
         let alert = super::super::confirm::Alert::new(crate::ui::Text::key("dialogs-tuning-failed"));
         let commands = self.screens.open_with(
             super::super::ids::screen::DIALOG,
@@ -231,10 +235,11 @@ impl Frontend {
                         self.apply(commands, host, env);
                         continue;
                     }
-                    self.close_garage(host, env, overlay);
+                    // A direct return to driving clears the stack without reopening Pause_Main.
                     if resume {
-                        self.resume();
+                        self.garage_tuning = false;
                     }
+                    self.close_garage(host, env, overlay);
                     break;
                 }
                 Request::Event(event) => {
@@ -338,6 +343,7 @@ impl Frontend {
                 let commands = self.screens.pop(env);
                 self.apply(commands, host, env);
             }
+            self.restore_pause_after_tuning(host, env);
             self.latch = true;
             return;
         }

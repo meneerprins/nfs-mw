@@ -171,7 +171,11 @@ impl Screens {
         };
         if replace && let Some(old) = self.stack.pop() {
             self.runtime.unload(old.id);
-            self.close_bare_background();
+            // Returning from tuning reloads the pause package. Its dimmer
+            // must stay in place instead of replaying its entrance over the world.
+            if !pause_background::wants_background(name, self.in_game) {
+                self.close_bare_background();
+            }
         }
         self.open_in_game_background(name);
         let missing = self.assets.missing_resources(&package);
@@ -473,6 +477,11 @@ impl Screens {
         };
         let taken = act(screen.logic.as_mut(), &mut cx);
         Some((taken, commands))
+    }
+
+    #[cfg(test)]
+    pub(super) fn top_package(&self) -> Option<PackageId> {
+        self.stack.last().map(|screen| screen.id)
     }
 
     /// The buttons of the top screen, in file order.
