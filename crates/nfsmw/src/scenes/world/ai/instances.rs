@@ -74,7 +74,7 @@ impl Instances {
 
 /// Whether the car is one of the manager's: neither police nor a racer.
 pub(super) fn is_ambient(car: &AiCar) -> bool {
-    matches!(car.role, Role::Traffic) && !car.is_police()
+    matches!(car.role, Role::Traffic) && !car.is_police() && !car.is_parked()
 }
 
 impl TrafficWorld {

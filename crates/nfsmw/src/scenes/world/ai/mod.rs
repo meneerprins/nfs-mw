@@ -4,6 +4,7 @@
 mod activation;
 mod air;
 mod arrest_spot;
+mod asked;
 mod car;
 mod car_events;
 mod collide;
@@ -200,6 +201,8 @@ pub struct TrafficWorld {
     known: HashSet<String>,
     /// Names of the models that failed to load.
     failed: HashSet<String>,
+    /// Why the last car asked for by name was not placed, until the scene takes it to the screen.
+    not_placed: Option<String>,
     /// Last applied appearance mode; live actors share these uploaded rigs.
     shading: Option<crate::settings::CarShading>,
     spawn_timer: f32,
@@ -326,6 +329,7 @@ impl TrafficWorld {
             requests: Vec::new(),
             known: HashSet::new(),
             failed: HashSet::new(),
+            not_placed: None,
             shading: None,
             spawn_timer: 0.0,
             population_stats: Default::default(),

@@ -78,17 +78,33 @@ pub struct Cruise {
     pub lateral_g: f32,
     /// A cop may accelerate as hard as it likes; traffic never asks for much more than it has.
     pub limit_acceleration: bool,
+    /// Pulls away from a standstill. Traffic of the original stays where it stopped, unless a light held it.
+    pub sets_off: bool,
     /// Scripted cars use a fixed speed and the direction of their target marker at junctions.
     pub scripted_target: Option<Vec3>,
 }
 
 impl Cruise {
     pub fn traffic(street: f32, highway: f32) -> Self {
-        Self { street, highway, lateral_g: TRAFFIC_LATERAL_G, limit_acceleration: true, scripted_target: None }
+        Self {
+            street,
+            highway,
+            lateral_g: TRAFFIC_LATERAL_G,
+            limit_acceleration: true,
+            sets_off: false,
+            scripted_target: None,
+        }
     }
 
     pub fn patrol(street: f32, highway: f32) -> Self {
-        Self { street, highway, lateral_g: COP_LATERAL_G, limit_acceleration: false, scripted_target: None }
+        Self {
+            street,
+            highway,
+            lateral_g: COP_LATERAL_G,
+            limit_acceleration: false,
+            sets_off: false,
+            scripted_target: None,
+        }
     }
 }
 
@@ -271,6 +287,7 @@ fn compute_speed(
     // on the brake.
     let floor = match car.stop {
         Some(_) => CREEP_SPEED.min(light.unwrap_or(CREEP_SPEED)),
+        None if cruise.sets_off => CREEP_SPEED,
         None => 0.0,
     };
     desired.min(cap.max(floor))

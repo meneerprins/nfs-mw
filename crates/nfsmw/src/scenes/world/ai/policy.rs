@@ -55,9 +55,9 @@ impl TrafficWorld {
     /// The vehicles on the road but the racers, which the race puts on its own grid: a chase's budget does not count them
     /// **[ours]**. The helicopter counts as a vehicle.
     pub(super) fn population_slots(&self, focus: Focus) -> usize {
-        let traffic = self.cars.iter().filter(|c| !c.is_racer()).count();
-        traffic
-            + self.cars.iter().filter(|c| c.trailer().is_some()).count()
+        // A car the player parked is no part of the traffic.
+        let traffic = self.cars.iter().filter(|c| !c.is_racer() && !c.is_parked());
+        traffic.map(|c| 1 + usize::from(c.trailer().is_some())).sum::<usize>()
             + self.fixed_slots(focus)
             + self.parked_police()
     }

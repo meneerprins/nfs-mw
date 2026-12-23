@@ -116,6 +116,34 @@ impl AiCar {
         joined
     }
 
+    /// Who asked for the car, and whether it stands where it was put.
+    pub(in crate::scenes::world::ai) fn stay(&self) -> Stay {
+        self.stay
+    }
+
+    pub(in crate::scenes::world::ai) fn set_stay(&mut self, stay: Stay) {
+        self.stay = stay;
+    }
+
+    /// The car stands where the player parked it, with the brakes on.
+    pub(in crate::scenes::world::ai) fn is_parked(&self) -> bool {
+        self.stay == Stay::Parked
+    }
+
+    /// A parked car joins the traffic, from a cursor in the lane beside it.
+    pub(in crate::scenes::world::ai) fn drive_off(&mut self, mut nav: RoadNav) {
+        nav.half_width = self.half.0;
+        self.target = nav.position;
+        self.nav = nav;
+        self.idle = 0.0;
+        self.stay = Stay::Drives;
+        self.cruise.sets_off = true;
+    }
+
+    pub(in crate::scenes::world::ai) fn half_length(&self) -> f32 {
+        self.half.1
+    }
+
     pub fn set_breaker_stop(&mut self, stop: bool) {
         self.breaker_stop = stop;
     }

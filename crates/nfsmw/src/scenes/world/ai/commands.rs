@@ -11,8 +11,7 @@ use crate::modding::cop_rows::{with_heat_overrides, without_models};
 use crate::scenes::world::WorldScene;
 
 pub(in crate::scenes::world) fn traffic_command(scene: &mut WorldScene, args: &[&str]) -> Result<String, String> {
-    const USAGE: &str =
-        "usage: traffic <count>|off|status|cars|spawn <car> [metres] [oncoming]|sirens|warmup <seconds>";
+    const USAGE: &str = "usage: traffic <count>|off|status|cars|spawn <car> [metres] [parked] [oncoming] [colour]|hold [off]|remove [all]|sirens|warmup <seconds>";
     let focus = scene.traffic_focus();
     if scene.traffic.is_none() {
         return Err("this track has no road network".into());
@@ -42,7 +41,8 @@ pub(in crate::scenes::world) fn traffic_command(scene: &mut WorldScene, args: &[
             let traffic = scene.traffic.as_ref().ok_or(USAGE)?;
             Ok(traffic.mod_traffic_status())
         }
-        ["spawn", car, rest @ ..] => spawn_car(scene, focus, car, rest),
+        ["spawn", car, rest @ ..] => super::asked::spawn_car(scene, focus, car, rest),
+        ["hold" | "remove", ..] => super::asked::change_asked(scene.traffic.as_mut().ok_or(USAGE)?, args),
         [count] => {
             let count: usize = count.parse().map_err(|_| format!("{count:?} is not a number ({USAGE})"))?;
             // Until the traffic setting changes, this count replaces it.
@@ -51,39 +51,6 @@ pub(in crate::scenes::world) fn traffic_command(scene: &mut WorldScene, args: &[
         }
         _ => Err(USAGE.into()),
     }
-}
-
-/// `traffic spawn <car> [metres] [oncoming]`: asks for the traffic car `car` (a mod's traffic car, or the `pvehicle` of one of the
-/// game's) that many metres ahead of the player, 30 by default, heading the way the player faces or, with `oncoming`, towards
-/// the player. It is placed on the nearest lane that can take a car as soon as its model is loaded (a few seconds the first
-/// time), whatever the traffic density is.
-fn spawn_car(scene: &mut WorldScene, focus: super::Focus, car: &str, rest: &[&str]) -> Result<String, String> {
-    let mut metres = 30.0_f32;
-    let mut oncoming = false;
-    for word in rest {
-        if *word == "oncoming" {
-            oncoming = true;
-            continue;
-        }
-        metres = word.parse().map_err(|_| format!("{word:?} is not a distance in metres, or `oncoming`"))?;
-    }
-    if !metres.is_finite() || metres.abs() > 1000.0 {
-        return Err("the distance is from -1000 to 1000 metres".into());
-    }
-    not_placing(scene)?;
-    let cars = nfsmw_data::car::list(&scene.dir);
-    let named = |name: &str| scene.physics.database().collection("pvehicle", &name.to_ascii_lowercase()).is_some();
-    let name = nfsmw_data::car::pick_folder(&cars, car).or_else(|| named(car).then_some(car));
-    let name = name.ok_or_else(|| format!("no car is called {car} (Tab lists them)"))?.to_owned();
-    let at = [focus.position[0] + focus.heading.cos() * metres, focus.position[1] + focus.heading.sin() * metres];
-    let turn = match oncoming {
-        true => std::f32::consts::PI,
-        false => 0.0,
-    };
-    if !crate::traffic_requests::push(&name, at, focus.heading + turn) {
-        return Err("too many cars are waiting to be placed".into());
-    }
-    Ok(format!("{name} is asked for {metres:.0} m ahead; it is placed when its model is loaded"))
 }
 
 /// `pursuit <heat>|off|status|911|heli`: cops chase the player with the wave of that heat level; `heli` sends the helicopter
@@ -190,7 +157,7 @@ fn queue_cop(scene: &mut WorldScene, renderer: &mut dyn RenderBackend, name: &st
 
 /// An error while the driven car still waits for its place on the road: a distance ahead of it means nothing yet (an
 /// `--exec` line runs on the first frame; `wait ready` before it holds it until the car is placed).
-fn not_placing(scene: &WorldScene) -> Result<(), String> {
+pub(super) fn not_placing(scene: &WorldScene) -> Result<(), String> {
     if scene.players.lead().is_some_and(|drive| drive.waiting_for_road().is_some()) {
         return Err("the car is not on the road yet (put `wait ready` before this line)".into());
     }

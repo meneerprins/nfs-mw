@@ -90,9 +90,10 @@ fn ask(scene: &mut WorldScene, request: Request, job: Job) {
 
 /// The job for a traffic car: its model, and the model of the trailer it pulls when it is a semi tractor.
 fn traffic_job(scene: &WorldScene, vehicle: &str) -> Job {
+    let vehicle_name = super::asked::unpainted(vehicle);
     let trailer = match super::super::racer_appearance::variant(vehicle) {
         Some(_) => None,
-        None => scene.physics.trailer_of(vehicle).map(|name| lookup(scene, &name)),
+        None => scene.physics.trailer_of(vehicle_name).map(|name| lookup(scene, &name)),
     };
     Job::Traffic { vehicle: lookup(scene, vehicle), trailer }
 }
@@ -378,7 +379,8 @@ fn install_roadblock_props(scene: &mut WorldScene, renderer: &mut dyn RenderBack
 
 /// The physics of a traffic car, which the scene's physics data makes (its `pvehicle` first, then its model's type).
 fn car_parts(scene: &mut WorldScene, vehicle: &str, model: CarModel) -> Result<CarParts, String> {
-    let base = super::super::racer_appearance::variant(vehicle).map_or(vehicle, |(name, _)| name);
+    let base = super::asked::unpainted(vehicle);
+    let base = super::super::racer_appearance::variant(base).map_or(base, |(name, _)| name);
     let car_type = base.split(':').next().unwrap_or(base);
     let package = base
         .split_once(':')

@@ -299,7 +299,7 @@ impl TrafficWorld {
                 Vitals::of_car(car, parts_seen(car, props, v)).valid(v, limits)
                     || car.trailer().is_some_and(|t| Vitals::of_trailer(t).valid(v, limits))
             };
-            let keep = car.is_finite() && views().any(valid);
+            let keep = car.is_finite() && (car.is_parked() || views().any(valid));
             if !keep {
                 log::debug!("traffic retired: {} at {:?}; finite={}, unseen={:.1}s, distance={:.0}m, airborne={:.1}s, idle={:.1}s", car.name, car.position(), car.is_finite(), car.offscreen_time(), view.away(car.position()), car.airborne_time(), car.idle_time());
                 left.push((car.name.clone(), 1 + usize::from(car.trailer().is_some())));

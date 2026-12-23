@@ -147,6 +147,8 @@ pub struct State {
     /// A short message for the on-screen toast (the heat keys), taken by the overlay.
     pub toast: Option<String>,
     pub trace: reference::TraceView,
+    /// How many cars on the road were put there by name.
+    pub placed_cars: usize,
 }
 #[derive(Clone)]
 pub enum Action {

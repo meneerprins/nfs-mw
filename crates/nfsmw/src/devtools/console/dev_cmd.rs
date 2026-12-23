@@ -54,7 +54,7 @@ fn spawn(car: &str, place: &[String], host: &mut Host) -> String {
     let dir = host.scene.vehicle().and_then(|scene| scene.install_dir());
     let tables = dir.and_then(|dir| nfsmw_data::car::CarTables::load(dir).ok());
     match kind_of(car, tables.as_ref()) {
-        Kind::Police | Kind::ModPolice(_) => format!("pursuit cop {car}"),
+        Kind::Police | Kind::ModPolice(_) if !place.iter().any(|word| word == "parked") => format!("pursuit cop {car}"),
         _ => format!("traffic spawn {car} {}", place.join(" ")),
     }
 }

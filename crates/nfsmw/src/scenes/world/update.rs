@@ -162,6 +162,9 @@ impl WorldScene {
             (false, true) => self.update_simulation(renderer, input, dt),
             (false, false) => self.update_net_client(renderer, input, dt),
         };
+        if systems.world_simulation {
+            self.serve_asked_while_paused(renderer, camera_dt);
+        }
         let trace = blackbox_trace::scope("World: update / catch-up, races, entry, career");
         if systems.catch_up {
             {

@@ -198,6 +198,10 @@ impl TrailerCar {
         self.complete_step(&start, tractor, collision, props, surfaces);
     }
 
+    pub(super) fn set_parked(&mut self, parked: bool) {
+        self.sim.set_parked(parked);
+    }
+
     /// Integrate the trailer beside every other moving body, before shared pairs.
     pub(super) fn begin_step(
         &mut self,

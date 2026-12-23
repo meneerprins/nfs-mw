@@ -76,6 +76,8 @@ pub struct CarSim {
     step_delta: f32,
     /// Uninterrupted NPC regular-brake time for the original FX admission task.
     brake_lamp_age: f32,
+    /// Stands where it was parked (`set_parked`).
+    parked: bool,
     ground_reference: blackbox_collision::ground_reference::GroundReferenceCache,
     wheel_ground: std::cell::RefCell<[blackbox_collision::ground_reference::GroundFaceCache; 4]>,
     /// The candidate window of the wheels' ground rays when the car is integrated beside others (`terrain.rs`).
@@ -149,6 +151,7 @@ impl CarSim {
             before_velocity: Vec3::ZERO,
             step_delta: FIXED_STEP,
             brake_lamp_age: 0.0,
+            parked: false,
             ground_reference: Default::default(),
             wheel_ground: Default::default(),
             ground_window: Default::default(),

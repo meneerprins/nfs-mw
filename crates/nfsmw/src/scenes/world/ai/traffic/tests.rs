@@ -346,3 +346,22 @@ fn a_patrol_cop_stops_at_red_as_well() {
     let t = think(&net, &mut nav, &car, [], false, &mut SplitMix(1), &Cruise::patrol(22.0, 32.0));
     assert!(t.speed < 10.0, "{}", t.speed);
 }
+
+#[test]
+fn a_car_that_was_parked_sets_off_and_gets_up_to_speed() {
+    let net = straight_net();
+    let run = |cruise: Cruise| {
+        let mut nav = lane_nav(&net, 0.1);
+        let (mut z, mut speed) = (40.0, 0.0);
+        for _ in 0..30 {
+            speed = think(&net, &mut nav, &car_at(z, speed), [], false, &mut SplitMix(1), &cruise).speed;
+            // The pedals read less than this as a stop.
+            speed = if speed < 0.5 { 0.0 } else { speed };
+            z += speed * THINK_PERIOD;
+        }
+        speed
+    };
+    assert_eq!(run(Cruise::default()), 0.0, "ordinary traffic stays where it stopped");
+    let parked = run(Cruise { sets_off: true, ..Cruise::default() });
+    assert!(parked > 5.0, "{parked}");
+}

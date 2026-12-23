@@ -321,7 +321,7 @@ impl TrafficWorld {
             START_LOOK_AHEAD,
             &mut self.rng.population,
         );
-        let cruise = super::mod_traffic::scaled(Cruise::default(), &model.name);
+        let cruise = super::mod_traffic::scaled(Cruise::default(), super::asked::unpainted(&model.name));
         let start = Start {
             stagger: (self.rng.population.next_f32() * 10.0) as u32,
             speed: START_SPEED_FACTOR * cruise.street.min(cruise.highway),
@@ -332,7 +332,7 @@ impl TrafficWorld {
         else {
             return false;
         };
-        log::info!("traffic: {} at ({:.0}, {:.0}), asked for by a mod", car.name, render.x, render.y);
+        log::info!("traffic: {} at ({:.0}, {:.0}), asked for by name", car.name, render.x, render.y);
         self.admit(car);
         true
     }

@@ -57,8 +57,8 @@ pub(super) const LIST: &[(&str, &str)] = &[
     ("pos", "show where the camera or the car is"),
     ("props [radius]", "list the props with collision near the car or camera (default 30 m)"),
     (
-        "traffic <count>|off|status|cars|spawn <car> [metres] [oncoming]|sirens|warmup <s>",
-        "keep <count> computer-driven cars on the road around you; off removes them; cars lists the traffic cars mods add; spawn puts any car <metres> ahead; sirens lists the police cars' siren states; warmup: a screenshot run simulates <s> seconds first",
+        "traffic <count>|off|status|cars|spawn <car> [metres] [parked] [oncoming] [colour]|hold [off]|remove [all]|sirens|warmup <s>",
+        "keep <count> computer-driven cars on the road around you; off removes them; cars lists the traffic cars mods add; spawn puts any car <metres> ahead, driving or parked, in its own colours or another (red, #RRGGBB); hold stops the cars put there, hold off lets them drive; remove takes the last one away, or all; sirens lists the police cars' siren states; warmup: a screenshot run simulates <s> seconds first",
     ),
     (
         "pursuit <heat 1-10>|off|status|911|heli|cop <car>|cops|breakers|hiding",

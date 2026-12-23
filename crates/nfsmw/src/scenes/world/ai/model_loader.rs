@@ -295,6 +295,14 @@ impl Worker {
 
     /// The car folder of `lookup` (the first that loads), with its folder name.
     fn car(&self, lookup: &Lookup) -> Result<(String, CarModel), String> {
+        if let Some((name, rgb)) = super::asked::paint(&lookup.vehicle) {
+            let plain = Lookup { vehicle: name.to_owned(), lineage: lookup.lineage.clone() };
+            let (folder, mut model) = self.car(&plain)?;
+            if let Err(error) = model.set_body_color(rgb) {
+                log::warn!("traffic: {name} keeps its own colours: {error:#}");
+            }
+            return Ok((folder, model));
+        }
         if let Some((base, group)) = super::super::racer_appearance::variant(&lookup.vehicle) {
             let cars = nfsmw_data::car::list(&self.dir);
             for folder in folders(&cars, base, &lookup.lineage) {

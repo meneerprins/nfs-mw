@@ -128,8 +128,8 @@ fn shot(args: &[&str]) -> Result<DevCommand, String> {
 }
 
 fn spawn(args: &[&str]) -> Result<DevCommand, String> {
-    let [car, place @ ..] = args else { return Err("usage: spawn <car> [metres] [oncoming]".into()) };
-    let place = place.iter().filter(|word| **word != "same").map(|word| (*word).to_owned()).collect();
+    let [car, place @ ..] = args else { return Err("usage: spawn <car> [metres] [parked] [oncoming] [colour]".into()) };
+    let place = place.iter().map(|word| (*word).to_owned()).collect();
     Ok(DevCommand::Spawn { car: (*car).to_owned(), place })
 }
 
@@ -274,8 +274,8 @@ mod tests {
         assert_eq!(ok("screenshot", &[]), DevCommand::Picture { file: None, clean: true });
         let file = Some("bay".to_owned());
         assert_eq!(ok("screenshot", &["bay", "all"]), DevCommand::Picture { file, clean: false });
-        let place = vec!["60".to_owned()];
-        assert_eq!(ok("spawn", &["VAN", "60", "same"]), DevCommand::Spawn { car: "VAN".into(), place });
+        let place = vec!["60".to_owned(), "parked".to_owned()];
+        assert_eq!(ok("spawn", &["VAN", "60", "parked"]), DevCommand::Spawn { car: "VAN".into(), place });
         assert!(parse("spawn", &[]).unwrap().is_err());
         assert_eq!(ok("time", &["noon"]), DevCommand::Lines(vec!["environment hour 12".into()]));
     }

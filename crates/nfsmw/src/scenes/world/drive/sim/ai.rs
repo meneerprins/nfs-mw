@@ -74,6 +74,17 @@ impl CarSim {
         self.vehicle.set_coasting_tires(response);
     }
 
+    /// A parked car comes to rest as a wreck does, so that it does not creep down a slope, until something hits it.
+    /// Its brake lamps are off once it stands.
+    pub fn set_parked(&mut self, parked: bool) {
+        const SETTLES: f32 = 0.5;
+        if self.parked == parked {
+            return;
+        }
+        self.parked = parked;
+        self.vehicle.set_retirement_sleep_delay(parked.then_some(SETTLES));
+    }
+
     pub fn finish_retirement_contacts(&mut self) {
         self.vehicle.finish_retirement_contacts();
     }

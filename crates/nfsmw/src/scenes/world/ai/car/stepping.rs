@@ -60,14 +60,21 @@ impl AiCar {
         self.sim.set_race_catch_up(cheat, steering_drag);
         let held = self.racer_held();
         self.sim.set_race_staging(held);
-        if human.is_none() && !self.is_wrecked() && (self.steps + self.stagger).is_multiple_of(think_steps) {
+        let parked = self.is_parked() && !self.is_wrecked();
+        if parked {
+            self.speed = 0.0;
+        }
+        if human.is_none() && !self.is_wrecked() && !parked && (self.steps + self.stagger).is_multiple_of(think_steps) {
             self.think(ctx, collision);
             if matches!(self.role, Role::Cop(_)) {
                 self.queue_sight_task();
             }
         }
         let destroyed = self.is_wrecked();
-        self.sim.set_destroyed_non_player(destroyed);
+        self.sim.set_parked(parked);
+        if !parked {
+            self.sim.set_destroyed_non_player(destroyed);
+        }
         // Vehicle decisions read the previous pose. Police and racer controllers
         // read this tick's speed after the body advances (ai-driver-control-pid.md).
         let advanced = ((self.is_racer() || self.is_live_police()) && human.is_none()).then(|| {
@@ -120,6 +127,10 @@ impl AiCar {
         if self.breaker_stop {
             self.controls = AiControls { brake: 1.0, ..AiControls::default() };
         }
+        if parked {
+            // The handbrake would let go of the front wheels, and the car creep down a slope.
+            self.controls = AiControls { brake: 1.0, ..AiControls::default() };
+        }
         if self.is_wrecked() {
             self.arrived = false;
             self.controls = AiControls { brake: self.wreck_brake(), ..AiControls::default() };
@@ -151,8 +162,10 @@ impl AiCar {
             }
         };
         let brakes = Brakes { brake: self.controls.brake, handbrake: self.controls.handbrake > 0.5 };
-        let trailer =
-            self.trailer.as_mut().map(|trailer| trailer.begin_step(self.step_delta, brakes, collision, props));
+        let trailer = self.trailer.as_mut().map(|trailer| {
+            trailer.set_parked(parked);
+            trailer.begin_step(self.step_delta, brakes, collision, props)
+        });
         Some(AiStep { car, trailer })
     }
 

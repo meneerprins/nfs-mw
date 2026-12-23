@@ -15,6 +15,7 @@ use super::traffic::{self, Cruise};
 use super::trailer::TrailerCar;
 use crate::scenes::world::drive::{CarPose, CarRig, CarSim, STEP, WorldGround};
 use crate::scenes::world::road::Spawn;
+use crate::traffic_requests::Stay;
 
 mod accessors;
 mod accident;
@@ -151,6 +152,8 @@ pub struct AiCar {
     /// The goal a cop car drives by this step (`ai/goal_aims.rs`): its command and the limiter it carries. Set through a
     /// shared borrow, as the world reads the aims that way.
     goal: Cell<GoalDrive>,
+    /// Who asked for the car, and whether it stands where it was put (`ai/asked.rs`).
+    stay: Stay,
     /// A roadblock car: it holds its place with the brakes on whatever the chase does (`AIGoalStaticRoadBlock`).
     roadblock: bool,
     /// The standing roadblock this car belongs to (`roadblock/state.rs`), 0 for none.
@@ -206,7 +209,8 @@ impl AiCar {
         start: Start,
         ground: &WorldGround<'_>,
     ) -> Option<Self> {
-        let (name, rig, physics) = (model.name.clone(), model.rig.clone(), &model.physics);
+        let name = super::asked::unpainted(&model.name).to_owned();
+        let (rig, physics) = (model.rig.clone(), &model.physics);
         let mut sim = CarSim::for_rig(physics.clone(), &rig);
         sim.set_tunings(model.tunings);
         match (&role, start.patrol) {
@@ -288,6 +292,7 @@ impl AiCar {
             breaker_stop: false,
             arrived: false,
             goal: Cell::new(GoalDrive::default()),
+            stay: Stay::Traffic,
             roadblock: false,
             roadblock_group: 0,
             cop_lights: model.cop_lights.clone().map(super::cop_lights::CopLightRun::new),
