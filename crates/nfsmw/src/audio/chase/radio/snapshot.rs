@@ -81,7 +81,7 @@ pub fn snapshot(feed: &PursuitFeed, level: &LevelSpeech) -> Snapshot {
             exists: true,
             other_target: false,
             re_acquiring: false,
-            perp_in_sight: feed.intensity >= 1.0,
+            perp_in_sight: speech.status.perp_in_sight,
             cooling_down: speech.status.cooling_down,
             cooldown_remaining: feed.secs_to_evade,
             evaded: false,

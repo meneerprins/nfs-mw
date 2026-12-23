@@ -135,6 +135,8 @@ impl Default for PlayerFeed {
 /// The state of the pursuit the speech machine reads.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct StatusFeed {
+    /// Tracked pursuit sight, including its grace period. Each unit also reports its own line of sight.
+    pub perp_in_sight: bool,
     pub cooling_down: bool,
     pub formation: Formation,
     pub collapse_active: bool,

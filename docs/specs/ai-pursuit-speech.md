@@ -231,7 +231,7 @@ location and heading. **[decomp]**
 
 Notes on the lost sequence **[decomp]**: the quadrant lines are said from `SyncPursuit` itself (not from a flow), while the strategy flow sits in its "lost" state, which only ends it (to its terminal, that
 resets it). The "time expired" line needs the pursuit to be gone (null) or in the evaded state **and** the quadrant sequence expired; in the decompiled branch order the same condition that says the quadrant lines is tried first, so the
-line comes when the channel is busy (a line sounds or holds) or after 153 s; the Rust port treats an evaded pursuit like a finished one (it says "time expired" at once when the sequence has expired). **[inferred]**
+line comes when the channel is busy (a line sounds or holds) or after 153 s; a still-present evaded pursuit fails the outer check. The world drops the pursuit on escape. See [the channel rules](world-return-radio-and-rides.md). **[PC binary]**
 When the focus is Lost and the pursuit comes back within 153 s the opening flow runs again with the cause "reacquired" ("re-initiate pursuit" by the closest cop, or "spotted"/"regain visual" when the loss was under 3 s).
 
 ### 6.3 Dead air (`DealWithDeadAir`)

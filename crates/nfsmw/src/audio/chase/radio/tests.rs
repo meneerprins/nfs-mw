@@ -208,6 +208,7 @@ fn the_voice_layout_is_the_speech_interfaces() {
 
 fn feed(edit: impl FnOnce(&mut PursuitFeed)) -> PursuitFeed {
     let mut f = PursuitFeed { heat: 1, intensity: 1.0, secs: 3.0, secs_to_evade: 30.0, ..Default::default() };
+    f.speech.status.perp_in_sight = true;
     edit(&mut f);
     f
 }
@@ -297,4 +298,20 @@ fn the_flow_readout_counts_the_notices_the_worlds_events_made() {
     });
     radio.run(0.1, Some(&second), blackbox_pursuit::EndReason::None, &level, None);
     assert!(radio.status().contains("2 world notices"), "{}", radio.status());
+}
+
+#[test]
+fn the_radio_uses_pursuit_sight_and_releases_it_on_escape() {
+    use blackbox_pursuit::EndReason;
+    let mut radio = super::ChaseRadio::new(1);
+    let level = nfsmw_data::speech_chase::LevelSpeech::default();
+    let mut chase = feed(|f| f.intensity = 0.3);
+    assert!(radio.frame(Some(&chase), EndReason::None, &level).0.pursuit.perp_in_sight);
+    chase.intensity = 1.0;
+    chase.speech.status.perp_in_sight = false;
+    chase.speech.status.cooling_down = true;
+    let lost = radio.frame(Some(&chase), EndReason::None, &level).0.pursuit;
+    assert!(!lost.perp_in_sight && lost.cooling_down);
+    let gone = radio.frame(None, EndReason::Evaded, &level).0.pursuit;
+    assert!(!gone.exists && !gone.perp_in_sight);
 }
