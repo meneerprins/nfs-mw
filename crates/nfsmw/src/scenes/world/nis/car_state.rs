@@ -14,7 +14,7 @@ impl WorldScene {
         match target {
             Target::Player => {
                 let Some(drive) = self.players.lead_mut() else { return };
-                drive.set_nis_headlights(motion.lights.map(|(_, head)| head));
+                drive.set_nis_lamps(motion.lights.map(|(_, head)| head), motion.brake_lock == (true, true));
                 if repair {
                     drive.repair();
                 }

@@ -44,10 +44,15 @@ impl Drive {
                     nos_lamps: !dark && self.nos_glow() > 0.0,
                     lamps: [
                         self.nis_headlights.unwrap_or(self.headlights) && !dark,
-                        LampState { brake: self.brake_lamp, broken: sim.lamp_damage(), dark, ..Default::default() }
-                            .brake_surfaces_on(),
+                        LampState {
+                            brake: self.visible_brake(),
+                            broken: sim.lamp_damage(),
+                            dark,
+                            ..Default::default()
+                        }
+                        .brake_surfaces_on(),
                     ],
-                    reverse: sim.telemetry().gear < 0 && !dark,
+                    reverse: self.nis_pose.is_none() && sim.telemetry().gear < 0 && !dark,
                     detail,
                     glass: self.cracked.mask(),
                     broken_lights: sim.lamp_damage(),

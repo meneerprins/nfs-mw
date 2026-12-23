@@ -69,6 +69,7 @@ impl Drive {
             nis_body_tilt: glam::Quat::IDENTITY,
             grid_motion: None,
             nis_headlights: None,
+            nis_braking: false,
             net_pose: None,
             telemetry: Telemetry::default(),
             gauges: Default::default(),
