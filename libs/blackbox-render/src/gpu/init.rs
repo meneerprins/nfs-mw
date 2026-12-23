@@ -227,7 +227,7 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         limits.max_storage_buffer_binding_size =
             have.max_storage_buffer_binding_size.min(want.max_storage_buffer_binding_size);
     }
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("blackbox-render device"),
         required_features,
         required_limits: limits,
@@ -235,7 +235,14 @@ fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)
         experimental_features: super::ray_reflections::experimental_features(rays),
         ..Default::default()
     }))
-    .map_err(|e| RenderError::Device(e.to_string()))
+    .map_err(|e| RenderError::Device(e.to_string()))?;
+    // Everything asked of a lost device fails without saying why; the reason comes only here.
+    device.set_device_lost_callback(|reason, message| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            log::error!("the graphics device was lost: {message}");
+        }
+    });
+    Ok((device, queue))
 }
 
 /// Sampled textures per stage that the materials with their receiver groups need: more than wgpu's default of 16.
