@@ -134,6 +134,13 @@ pub(super) fn initialize(lab: &mut GraphicsLab, settings: &Settings) {
     refresh(lab);
 }
 
+/// Another panel wrote `changes` to the settings file: what is saved has them too.
+pub(super) fn saved_elsewhere(lab: &mut GraphicsLab, changes: &crate::settings::Partial) {
+    if let Some(startup) = lab.disk.startup.take() {
+        lab.disk.startup = Some(changes.or(startup));
+    }
+}
+
 /// Whether the graphics differ from what the next start will use.
 pub(super) fn unsaved(lab: &GraphicsLab, settings: &Settings) -> bool {
     lab.disk.startup.as_ref() != Some(&snapshot(settings))

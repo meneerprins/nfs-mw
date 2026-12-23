@@ -9,8 +9,8 @@ macro_rules! tabs {
         pub(super) enum Tab { $($(#[$meta])* $name),* }
 
         impl Tab {
-            pub(super) const ALL: [Self; 13] = [$(Self::$name),*];
-            pub(super) const LABELS: [&str; 13] = [$(stringify!($name)),*];
+            pub(super) const ALL: [Self; 12] = [$(Self::$name),*];
+            pub(super) const LABELS: [&str; 12] = [$(stringify!($name)),*];
         }
     };
 }
@@ -26,9 +26,8 @@ tabs!(
     Roads,
     Reflections,
     Detail,
-    Traffic,
     Effects,
-    Weather,
+    Sky,
     Diagnostics,
 );
 
@@ -37,10 +36,10 @@ impl Tab {
         Self::LABELS[self as usize]
     }
 
-    /// The page called `name`, in any case; `environment` is what the weather page was called before.
+    /// The page called `name`, in any case; the sky's page was called `weather` and `environment` before.
     pub(super) fn parse(name: &str) -> Option<Self> {
         match name {
-            "environment" => Some(Self::Weather),
+            "environment" | "weather" => Some(Self::Sky),
             _ => Self::ALL.into_iter().find(|tab| tab.label().eq_ignore_ascii_case(name)),
         }
     }
@@ -52,7 +51,7 @@ macro_rules! copy {
 }
 
 pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
-    let everywhere = matches!(lab.tab, Tab::Video | Tab::Detail | Tab::Traffic | Tab::Weather);
+    let everywhere = matches!(lab.tab, Tab::Video | Tab::Detail | Tab::Sky);
     if !everywhere && !super::view::blackbox(lab, settings) {
         super::bevy::reset(lab.tab, settings);
         return;
@@ -81,16 +80,9 @@ pub(super) fn reset(lab: &mut GraphicsLab, settings: &mut Settings) {
             copy!(from => to; ray_texture_quality, car_night_reflections, car_light_strength, car_rt_lamp_lighting);
             copy!(from => to; car_lamp_size);
         }
-        Tab::Traffic => {
-            settings.traffic = crate::settings::DEFAULT_TRAFFIC;
-            settings.traffic_policy = Default::default();
-            settings.pursuit_options = Default::default();
-            settings.cop_share = crate::settings::DEFAULT_COP_SHARE;
-            settings.traffic_lights = crate::settings::DEFAULT_TRAFFIC_LIGHTS;
-        }
         Tab::Detail => settings.detail = d.detail,
         Tab::Effects => super::effects::reset(settings, &d),
-        Tab::Weather => {
+        Tab::Sky => {
             super::environment::set_full_cycle(lab, from.full_day_night);
             let to = &mut lab.options;
             copy!(from => to; enhanced_sky, cloud_shadows, sky_wind_speed, sky_brightness, sky_sun_size);

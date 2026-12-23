@@ -15,7 +15,6 @@ mod reflections;
 mod roads;
 mod saved;
 mod startup_weather;
-mod traffic;
 mod video;
 mod view;
 #[cfg(test)]
@@ -62,7 +61,6 @@ pub struct GraphicsLab {
     environment_change: Option<crate::viewer::Environment>,
     /// Local lamp options as they were before the full day/night cycle switched them on, restored when it ends.
     cycle_lamp_restore: Option<environment::LampOptions>,
-    traffic_status: Option<String>,
     /// `NFSMW_LAB_WEATHER`, applied once when the world is up.
     startup_weather: Option<String>,
 }
@@ -115,7 +113,6 @@ impl Default for GraphicsLab {
             environment: None,
             environment_change: None,
             cycle_lamp_restore: None,
-            traffic_status: None,
             startup_weather: std::env::var("NFSMW_LAB_WEATHER").ok(),
         }
     }
@@ -206,6 +203,12 @@ fn sync(mut lab: ResMut<GraphicsLab>, mut capture: ResMut<MouseCapture>, mut foc
 }
 
 impl GraphicsLab {
+    /// One that keeps its settings in this file, for the tests of the other panels.
+    #[cfg(test)]
+    pub(super) fn saving_to(path: std::path::PathBuf) -> Self {
+        Self { profile_path: Some(path), ..Default::default() }
+    }
+
     /// Show the page called `name`; `None` when there is none.
     pub(super) fn go_to(&mut self, name: &str) -> Option<()> {
         self.tab = profiles::Tab::parse(name)?;
@@ -268,7 +271,6 @@ pub fn show_world(
 ) {
     startup_weather::apply(&mut lab.startup_weather, settings, scene);
     read_environment(lab, scene);
-    lab.traffic_status = (lab.open && lab.tab == profiles::Tab::Traffic).then(|| scene.traffic_status()).flatten();
     show(ctx, lab, settings, metrics);
     if let Some(value) = lab.environment_change.take() {
         scene.set_environment(value);
@@ -292,6 +294,13 @@ pub(super) fn weather_page(
     environment::now(ui, lab, settings);
     settings.appearance.lighting = lab.options.sanitized();
     lab.environment_change.take()
+}
+
+/// Write `changes` of another panel to the settings file now. The graphics never count them as unsaved.
+pub(super) fn save_elsewhere(lab: &mut GraphicsLab, changes: &crate::settings::Partial) -> anyhow::Result<()> {
+    saved::saved_elsewhere(lab, changes);
+    let Some(path) = lab.profile_path.as_deref() else { anyhow::bail!("there is no settings folder") };
+    crate::settings::write_file(path, changes)
 }
 
 /// What the scene says of its time and weather, for the pages that show them.

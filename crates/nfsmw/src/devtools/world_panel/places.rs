@@ -58,7 +58,7 @@ fn places(ui: &mut egui::Ui, state: &State, actions: &mut Vec<Action>) {
             actions.push(Action::Teleport(place.position, Some(place.heading)));
         }
         Some(Asked::Remove(at)) => actions.push(Action::DeleteLocation(at)),
-        None => {}
+        Some(Asked::Vary { .. }) | None => {}
     }
 }
 
@@ -90,6 +90,6 @@ fn views(ui: &mut egui::Ui, state: &State, actions: &mut Vec<Action>) {
     match kit::list(ui, "views", &entries, "Shows the game from there.") {
         Some(Asked::Take(at)) => actions.push(Action::LoadBookmark(at)),
         Some(Asked::Remove(at)) => actions.push(Action::DeleteBookmark(at)),
-        None => {}
+        Some(Asked::Vary { .. }) | None => {}
     }
 }

@@ -31,7 +31,7 @@ pub(super) fn show(
     let mut at = lab.tab as usize;
     let mut asked = None;
     let stored = lab.saved.is_some();
-    let resets = !matches!(lab.tab, Tab::Overview | Tab::Diagnostics);
+    let resets = !matches!(lab.tab, Tab::Overview | Tab::Diagnostics) && !kit::searching(ctx);
     let unsaved = saved::unsaved(lab, settings);
     let strip = |ui: &mut egui::Ui| asked = self::strip(ui, unsaved, stored, resets);
     let page = |ui: &mut egui::Ui, at: usize| {
@@ -89,8 +89,7 @@ fn strip(ui: &mut egui::Ui, unsaved: bool, stored: bool, resets: bool) -> Option
 }
 
 fn show_page(ui: &mut egui::Ui, tab: Tab, lab: &mut GraphicsLab, settings: &mut Settings) {
-    let everywhere =
-        matches!(tab, Tab::Overview | Tab::Video | Tab::Weather | Tab::Diagnostics | Tab::Detail | Tab::Traffic);
+    let everywhere = matches!(tab, Tab::Overview | Tab::Video | Tab::Sky | Tab::Diagnostics | Tab::Detail);
     if !everywhere && !blackbox(lab, settings) {
         super::bevy::show(ui, tab, lab, settings);
         return;
@@ -105,9 +104,8 @@ fn show_page(ui: &mut egui::Ui, tab: Tab, lab: &mut GraphicsLab, settings: &mut 
         Tab::Roads => roads::show(ui, lab, settings),
         Tab::Reflections => reflections::show(ui, lab, settings),
         Tab::Detail => detail::show(ui, settings),
-        Tab::Traffic => traffic::show(ui, settings, lab.traffic_status.as_deref()),
         Tab::Effects => effects::show(ui, settings, &mut lab.tail_preview),
-        Tab::Weather => environment::show(ui, lab, settings),
+        Tab::Sky => environment::sky(ui, lab, settings),
         Tab::Diagnostics => diagnostics::show(ui, lab, settings),
     }
 }

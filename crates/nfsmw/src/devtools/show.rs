@@ -117,6 +117,8 @@ impl Panels<'_> {
             self.dev.spawner.load(dir, &names.unwrap_or_default());
         }
         graphics_lab::read_environment(self.lab, self.host.scene.as_ref());
+        let traffic =
+            world_panel::shows_traffic(self.dev.world_page).then(|| self.host.scene.traffic_status()).flatten();
         let view = world_panel::View {
             state: self.host.scene.extra_options(),
             lab: self.lab,
@@ -124,6 +126,7 @@ impl Panels<'_> {
             prefs: &mut self.dev.prefs,
             spawner: &mut self.dev.spawner,
             shot: self.shot,
+            traffic,
             status: self.metrics.short_line(),
         };
         let asks = world_panel::show(self.ctx, &mut self.dev.world_page, view);

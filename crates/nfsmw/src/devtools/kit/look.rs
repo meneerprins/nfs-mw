@@ -17,6 +17,12 @@ pub(crate) struct Look {
     pub line: Color32,
 }
 
+/// A field for one line of text. Up and down leave it for the row above or below, which is all a controller can do there.
+pub(super) fn field(text: &mut String) -> egui::TextEdit<'_> {
+    let keys = egui::EventFilter { horizontal_arrows: true, ..Default::default() };
+    egui::TextEdit::singleline(text).event_filter(keys)
+}
+
 /// A cross, `size` points wide: egui's fonts have no sign for it.
 pub(super) fn cross(ui: &Ui, center: egui::Pos2, size: f32, ink: Color32) {
     let (half, stroke) = (size / 2.0, egui::Stroke::new(1.5, ink));

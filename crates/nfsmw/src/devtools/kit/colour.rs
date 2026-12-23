@@ -97,7 +97,8 @@ fn mix(ui: &mut Ui, row: &Row, value: &mut [u8; 3]) -> bool {
         [hsv.h * 360.0, hsv.s * 100.0, hsv.v * 100.0]
     });
     let [mut hue, mut strength, mut light] = current;
-    let scope = with(ui.ctx(), |state| state.scope.replace(row.id));
+    let (scope, within) =
+        with(ui.ctx(), |state| (state.scope.replace(row.id), std::mem::replace(&mut state.within, true)));
     let changed = ui
         .indent(row.id.with("sliders"), |ui| {
             let hue = slider(ui, "Hue", &mut hue, 0.0..=360.0, None, Fmt::unit("°"), "");
@@ -106,7 +107,7 @@ fn mix(ui: &mut Ui, row: &Row, value: &mut [u8; 3]) -> bool {
             hue || strength || light
         })
         .inner;
-    with(ui.ctx(), |state| state.scope = scope);
+    with(ui.ctx(), |state| (state.scope, state.within) = (scope, within));
     if changed {
         *value = rgb([hue, strength, light]);
     }

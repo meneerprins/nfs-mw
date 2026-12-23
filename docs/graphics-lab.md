@@ -16,10 +16,12 @@
 | **Roads** | asphalt, wear, paint, puddles and road reflections |
 | **Reflections** | the reflections on cars |
 | **Detail** | world and car models, draw distance, replacement content |
-| **Traffic** | how much, how far away, traffic lights, and the police limits |
 | **Effects** | smoke, marks, sparks, exhaust, blur, trails, markers |
-| **Weather** | time, clouds, rain, sky and night |
+| **Sky** | the sky and its clouds, day and night, how dark the night is, rain on the lens |
 | **Diagnostics** | the performance trace, what the renderer runs with, one part of the light on its own, the cost of the shadows, how much of the original's look is covered |
+
+The hour, the weather, the traffic and the police are in the [World panel](extra-options.md) (F5). The traffic and police numbers are saved
+as they are changed; a graphics preset still carries them.
 
 Above the pages: **Save** (Ctrl+S) makes the current graphics the startup default, **Revert** goes back to the saved ones, **Reset page** puts
 one page back to the defaults of the style and quality, **Store A** and **Swap A/B** compare two sets. Every row also has its own way back
@@ -232,7 +234,7 @@ developer switches do not extend the saved settings schema.
 
 ## Time and weather
 
-F8 offers Original cycle, Fixed phase and Custom clock. The ordinary original
+World → Weather offers Original cycle, Fixed phase and Custom clock. The ordinary original
 sun traverses phases .05 to .95 in 18 minutes each way and never sets. Fixed
 phase locks its raw input for comparisons. Custom clock retains hour shortcuts
 and rate control; **Custom night (dusk lighting)** is an optional clock extension.
@@ -259,7 +261,7 @@ Original PC profile. This restores distinct ordinary world, tree, unfogged and
 prelit shading. Native Vulkan/DX12 also restore normal-mapped/reflective dry-road
 lighting and architectural glass with its stock global reflection texture, plus the camera-centered
 three-layer PC sky. Enhanced shares the world materials and uses a separate
-[procedural sky](enhanced-sky.md). F8 Weather switches Enhanced sky independently;
+[procedural sky](enhanced-sky.md). F8 Sky switches Enhanced sky independently;
 cloud coverage follows the existing weather controls.
 World atmosphere now reads authored fog scalars and spatial cloud blending.
 Wet-road projected capture/history, complete projected shadow classification/filtering, scripted weather and full scene equivalence remain

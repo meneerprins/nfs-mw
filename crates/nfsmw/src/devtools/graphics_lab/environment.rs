@@ -1,26 +1,15 @@
-//! The time of day, the weather and the sky. The same page serves F8 and F5.
+//! The time of day and the weather, a page of the World panel (F5); and how the sky and the night look, a page of Graphics (F8).
 use super::kit::{self, Fmt};
 use super::*;
+use crate::devtools::panels::{Panel, Request};
 use crate::viewer::{Environment, SunMode};
 
 /// The hours the time row jumps to.
 const HOURS: [(&str, f32); 5] = [("Dawn", 6.0), ("Day", 9.0), ("Noon", 12.0), ("Dusk", 18.0), ("Night", 22.0)];
 
-/// Time and weather, then the sky's own settings.
-pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
-    now(ui, lab, settings);
-    sky(ui, lab, settings);
-}
-
 /// The time and the weather of the running world: for this session only.
 pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     kit::heading(ui, "Time");
-    let d = profiles::defaults(settings).appearance.lighting;
-    let mut cycle = lab.options.full_day_night;
-    let help = "Real nights with a moon, and lamps that come on by themselves.";
-    if kit::toggle(ui, "Day and night", &mut cycle, d.full_day_night, help) {
-        set_full_cycle(lab, cycle);
-    }
     let Some(before) = lab.environment else {
         kit::note(ui, "Start driving to change the time and the weather.");
         return;
@@ -29,6 +18,14 @@ pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, setting
     time(ui, lab, &mut value);
     let help = "Holds the sun where it is. Clouds still drift.";
     kit::toggle(ui, "Stop the clock", &mut lab.options.freeze_sun, false, help);
+    let nights = match lab.options.full_day_night {
+        true => "On",
+        false => "Off",
+    };
+    let help = "Real nights with a moon. Set in Graphics, Sky.";
+    if kit::link(ui, "Day and night", nights, help) {
+        kit::request(ui.ctx(), Request::Page { panel: Panel::GraphicsLab, page: "sky" });
+    }
     weather(ui, &mut value, settings);
     if value != before {
         lab.environment = Some(value);
@@ -136,9 +133,14 @@ fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) 
     }
 }
 
-fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
+/// How the sky and the night look.
+pub(super) fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
     let d = profiles::defaults(settings).appearance.lighting;
     kit::heading(ui, "Sky");
+    let help = "The hour, the clouds and the rain are in World, Weather.";
+    if kit::link(ui, "Time and weather", "World", help) {
+        kit::request(ui.ctx(), Request::Page { panel: Panel::ExtraOptions, page: "weather" });
+    }
     let o = &mut lab.options;
     let help =
         "Sky colours by the sun, a sun disk and clouds that move with the wind. Off: the original's painted sky.";
@@ -161,6 +163,12 @@ fn sky(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Settings) {
         });
     });
     kit::heading(ui, "Night");
+    let mut cycle = lab.options.full_day_night;
+    let help = "Real nights with a moon, and lamps that come on by themselves. Without it, dusk is as dark as it gets.";
+    if kit::toggle(ui, "Day and night", &mut cycle, d.full_day_night, help) {
+        set_full_cycle(lab, cycle);
+    }
+    let o = &lab.options;
     let mut night = o.experimental_night;
     let help = "Night at any hour, to look at. Day and night replaces it.";
     let changed = kit::toggle(ui, "Always night", &mut night, d.experimental_night, help);

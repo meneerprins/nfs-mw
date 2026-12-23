@@ -1,7 +1,7 @@
 //! The widgets through real egui passes: what the keys, the pointer and the search do to a page of rows.
 use egui::{Event, Key, Modifiers, epaint::ClippedShape};
 
-use super::{Dock, Fmt, Shell, driver, keys};
+use super::{Asked, Dock, Entry, Fmt, Shell, driver, keys};
 use crate::devtools::panels::{Panel, Request};
 
 const WORDS: [&str; 8] = ["one", "two", "three", "four", "five", "six", "seven", "eight"];
@@ -168,6 +168,23 @@ fn searching_finds_rows_on_every_page_under_their_headings() {
 }
 
 #[test]
+fn the_page_of_the_changes_keeps_a_row_that_was_put_back() {
+    let mut bench = Bench { on: true, twins: [false, true], ..Default::default() };
+    bench.click("Changed");
+    assert!(bench.reads("Switch") && bench.reads("First things") && bench.reads("Folded"));
+    assert!(!bench.reads("Amount") && !bench.reads("Do") && !bench.reads("Second things"));
+    bench.keys(&[Key::ArrowDown, Key::Backspace]);
+    assert!(!bench.on);
+    assert!(bench.reads("Switch"), "it stays until the page is left");
+    bench.click("Values");
+    assert!(bench.reads("Amount"));
+    bench.click("Changed");
+    assert!(!bench.reads("Switch") && bench.reads("Twin"));
+    bench.search("amount");
+    assert!(bench.reads("Amount") && !bench.reads("Twin"), "a search looks at everything again");
+}
+
+#[test]
 fn rows_with_the_same_label_are_still_two_rows() {
     let mut bench = Bench { page: 1, ..Default::default() };
     bench.click("Folded");
@@ -182,8 +199,42 @@ fn the_bumpers_turn_the_page_and_the_triggers_ask_for_the_next_panel() {
     bench.press(keys::NEXT_SECTION);
     assert_eq!(bench.page, 1);
     bench.press(keys::NEXT_SECTION);
+    assert!(bench.reads("Everything is at its default."), "the page of the changes comes last");
+    bench.press(keys::NEXT_SECTION);
     assert_eq!(bench.page, 0, "round the end");
+    assert!(bench.reads("Switch"));
     assert_eq!(super::take_request(&bench.ctx), None);
     bench.press(keys::NEXT_PANEL);
     assert_eq!(super::take_request(&bench.ctx), Some(Request::Open { panel: Panel::Garage, from_menu: false }));
+}
+
+#[test]
+fn the_arrows_go_past_the_filter_of_a_long_list_and_come_back() {
+    let ctx = egui::Context::default();
+    let entries: Vec<Entry> =
+        (0..20).map(|at| Entry { name: format!("Car {at}"), varies: at == 1, ..Default::default() }).collect();
+    let mut asked = Vec::new();
+    let mut on = false;
+    let mut press = |key: Key| {
+        let event =
+            |pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers: Modifiers::NONE };
+        for events in [vec![event(true), event(false)], Vec::new()] {
+            driver::pass(&ctx, events, |ctx| {
+                egui::Area::new("page".into()).show(ctx, |ui| {
+                    super::toggle(ui, "Switch", &mut on, false, "");
+                    asked.extend(super::list(ui, "cars", &entries, ""));
+                });
+            });
+        }
+    };
+    // egui only measures an area in its first pass.
+    press(Key::F1);
+    for key in [Key::Tab, Key::ArrowDown, Key::ArrowDown, Key::ArrowDown, Key::ArrowRight, Key::Enter] {
+        press(key);
+    }
+    for key in [Key::ArrowUp, Key::ArrowUp, Key::ArrowUp, Key::Enter] {
+        press(key);
+    }
+    assert_eq!(asked, [Asked::Vary { at: 1, forward: true }, Asked::Take(1)]);
+    assert!(on, "up again, past the filter");
 }

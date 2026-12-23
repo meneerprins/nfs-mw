@@ -1,5 +1,5 @@
 use super::kit::driver;
-use super::tests::{choose, click, pass, slide};
+use super::tests::{choose, click, pass};
 use super::*;
 use crate::settings::{GraphicsQuality, Partial, RendererKind, TextureFiltering, VisualStyle};
 
@@ -198,32 +198,14 @@ fn new_ao_defaults_and_explicit_saved_overrides_are_distinct() {
 }
 
 #[test]
-fn bevy_retains_shared_detail_and_traffic_tabs_and_resets() {
+fn bevy_retains_the_shared_detail_page_and_its_reset() {
     let ctx = egui::Context::default();
     let mut settings = Settings::from(Partial::default());
     settings.renderer = RendererKind::Bevy;
     let mut lab = GraphicsLab { open: true, ..Default::default() };
-    click(&ctx, &mut lab, &mut settings, "Traffic");
-    slide(&ctx, &mut lab, &mut settings, "Density", 0.3);
-    assert_eq!(settings.traffic_policy.density_percent, 30);
-    click(&ctx, &mut lab, &mut settings, "Reset page");
-    assert_eq!(settings.traffic_policy, crate::settings::TrafficPolicy::default());
     click(&ctx, &mut lab, &mut settings, "Detail");
     choose(&ctx, &mut lab, &mut settings, "Draw distance", "Full");
     assert!(settings.detail.highest_world);
     click(&ctx, &mut lab, &mut settings, "Reset page");
     assert_eq!(settings.detail, profiles::defaults(&settings).detail);
-}
-
-#[test]
-fn police_limit_controls_are_explicitly_enabled_and_traffic_reset_restores_reference() {
-    let ctx = egui::Context::default();
-    let mut settings = Settings::from(Partial::default());
-    let mut lab = GraphicsLab { open: true, ..Default::default() };
-    click(&ctx, &mut lab, &mut settings, "Traffic");
-    assert!(!settings.pursuit_options.enhanced);
-    click(&ctx, &mut lab, &mut settings, "Bigger pursuits");
-    assert!(settings.pursuit_options.enhanced);
-    click(&ctx, &mut lab, &mut settings, "Reset page");
-    assert_eq!(settings.pursuit_options, Default::default());
 }

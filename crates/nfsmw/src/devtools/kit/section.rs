@@ -97,7 +97,10 @@ pub(crate) fn warn(ui: &mut Ui, text: &str) {
 }
 
 fn line(ui: &mut Ui, rich: RichText, plain: &str) {
-    let query = with(ui.ctx(), |state| state.query.clone());
+    let (query, changed) = with(ui.ctx(), |state| (state.query.clone(), state.changed.is_some()));
+    if changed {
+        return;
+    }
     if !query.is_empty() && !row::matches(&query, &[plain]) {
         return;
     }

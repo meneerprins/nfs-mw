@@ -1,11 +1,22 @@
-//! Traffic and police numbers, independent of mesh detail and graphics quality presets.
+//! How busy the roads are and how many police there are. These are settings: they are kept for the next start as soon as they are
+//! changed, and graphics presets carry them too.
 use super::kit::{self, Fmt};
+use crate::devtools::graphics_lab::{self, GraphicsLab};
+use crate::extra_options::State;
 use crate::settings::pursuit_options::{MAX_ACTIVE_COPS, MAX_WAVE_PERCENT};
-use crate::settings::{PopulationPreset, PursuitOptions, Settings, TrafficPreset};
+use crate::settings::{self, Partial, PopulationPreset, PursuitOptions, Settings, TrafficPolicy, TrafficPreset};
+
+/// The traffic of the world that is loaded, on or off.
+pub(super) fn on_the_road(ui: &mut egui::Ui, state: &mut State) {
+    kit::heading(ui, "Now");
+    let mut traffic = !state.testing.traffic_off;
+    if kit::toggle(ui, "Traffic", &mut traffic, true, "Off empties the roads at once, until you leave.") {
+        state.testing.traffic_off = !traffic;
+    }
+}
 
 pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&str>) {
-    let all = super::profiles::defaults(settings);
-    let d = all.traffic_policy;
+    let d = TrafficPolicy::default();
     kit::heading(ui, "Amount");
     let mut preset = settings.population_preset();
     let help = "Higher fills empty places with common cars, and faster. Rare cars stay rare.";
@@ -14,7 +25,7 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&s
         settings.select_population_preset(preset);
     }
     let help = "Cars at once, with you, the police and trailers. 0 turns traffic off.";
-    kit::slider(ui, "Most cars", &mut settings.traffic, 0..=64, all.traffic, Fmt::NUMBER, help);
+    kit::slider(ui, "Most cars", &mut settings.traffic, 0..=64, settings::DEFAULT_TRAFFIC, Fmt::NUMBER, help);
     let policy = &mut settings.traffic_policy;
     let help = "Share of the normal number of cars. Lower it and cars leave as you drive on.";
     kit::slider(ui, "Density", &mut policy.density_percent, 0..=100, d.density_percent, Fmt::PERCENT, help);
@@ -50,17 +61,24 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut Settings, status: Option<&s
     if before != settings.traffic_policy.range_only() {
         settings.traffic_policy.custom = true;
     }
-    kit::toggle(ui, "Obey traffic lights", &mut settings.traffic_lights, all.traffic_lights, "Not in the original.");
-    police(ui, settings, &all);
+    let lights = &mut settings.traffic_lights;
+    kit::toggle(ui, "Obey traffic lights", lights, settings::DEFAULT_TRAFFIC_LIGHTS, "Not in the original.");
+    if kit::action(ui, "All of the above", "Reset", "The amount, the range and the lights back to their defaults.") {
+        settings.traffic = settings::DEFAULT_TRAFFIC;
+        settings.traffic_policy = Default::default();
+        settings.traffic_lights = settings::DEFAULT_TRAFFIC_LIGHTS;
+    }
     if let Some(status) = status {
         kit::group(ui, "What the traffic does now", |ui| kit::note(ui, status));
     }
 }
 
-fn police(ui: &mut egui::Ui, settings: &mut Settings, all: &Settings) {
-    kit::heading(ui, "Police");
+/// How many police cars there are, and what a pursuit allows.
+pub(super) fn police(ui: &mut egui::Ui, settings: &mut Settings) {
+    kit::heading(ui, "Numbers");
     let help = "The share of patrol cars in traffic.";
-    kit::slider(ui, "Patrols", &mut settings.cop_share.0, 0..=100, all.cop_share.0, Fmt::PERCENT, help);
+    let share = settings::DEFAULT_COP_SHARE.0;
+    kit::slider(ui, "Patrols", &mut settings.cop_share.0, 0..=100, share, Fmt::PERCENT, help);
     let options = &mut settings.pursuit_options;
     let d = PursuitOptions::default();
     let help = "Heat 10 takedowns and helicopters pay, and combos last 10 s. Off keeps the original's bugs.";
@@ -89,4 +107,35 @@ fn police(ui: &mut egui::Ui, settings: &mut Settings, all: &Settings) {
         shown,
         "The last pursuit stays at heat 6.",
     );
+}
+
+/// Keep what was changed, once the mouse is let go. `before`: the settings at the start of this pass.
+pub(super) fn keep(ctx: &egui::Context, lab: &mut GraphicsLab, before: &Settings, now: &Settings) {
+    let id = egui::Id::new("devtools_traffic_before");
+    let from: Option<Settings> = ctx.data(|data| data.get_temp(id));
+    let Some(changes) = changes(&from.unwrap_or(*before), now) else {
+        ctx.data_mut(|data| data.remove::<Settings>(id));
+        return;
+    };
+    if ctx.input(|i| i.pointer.any_down()) {
+        ctx.data_mut(|data| data.insert_temp(id, from.unwrap_or(*before)));
+        return;
+    }
+    ctx.data_mut(|data| data.remove::<Settings>(id));
+    if let Err(error) = graphics_lab::save_elsewhere(lab, &changes) {
+        log::warn!("the traffic settings were not saved: {error:#}");
+    }
+}
+
+/// The numbers of these pages that differ, and only those: one that the launch gave stays out of the file.
+fn changes(from: &Settings, to: &Settings) -> Option<Partial> {
+    let changes = Partial {
+        traffic: (from.traffic != to.traffic).then_some(to.traffic),
+        traffic_policy: (from.traffic_policy != to.traffic_policy).then_some(to.traffic_policy),
+        traffic_lights: (from.traffic_lights != to.traffic_lights).then_some(to.traffic_lights),
+        cop_share: (from.cop_share != to.cop_share).then_some(to.cop_share),
+        pursuit_options: (from.pursuit_options != to.pursuit_options).then_some(to.pursuit_options),
+        ..Default::default()
+    };
+    (changes != Partial::default()).then_some(changes)
 }

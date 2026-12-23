@@ -46,7 +46,7 @@ impl Picker {
                     action = Some(Action::Load);
                 }
                 Some(Asked::Remove(at)) => self.delete(&entries[at].name),
-                None => {}
+                Some(Asked::Vary { .. }) | None => {}
             }
         }
         kit::text(ui, "Name", &mut self.name, "New or existing name", "An existing name is replaced.");

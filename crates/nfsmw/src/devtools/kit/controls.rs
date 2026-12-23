@@ -5,7 +5,7 @@ use egui::emath::Numeric;
 use egui::{CornerRadius, EventFilter, Key, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2};
 
 use super::row::{self, Row, Spec};
-use super::with;
+use super::{look, with};
 
 /// A row that is on or off. `default`: the value the row can go back to; `None` for one that has none.
 pub(crate) fn toggle(ui: &mut Ui, label: &str, value: &mut bool, default: impl Into<Option<bool>>, help: &str) -> bool {
@@ -244,7 +244,7 @@ fn typed(ui: &mut Ui, row: &Row, scale: Scale, value: f64, fmt: Fmt) -> Option<f
         }
         return None;
     };
-    let field = ui.put(place, egui::TextEdit::singleline(&mut text).id(id.with("field")).desired_width(place.width()));
+    let field = ui.put(place, look::field(&mut text).id(id.with("field")).desired_width(place.width()));
     let first = id.with("asked");
     if ui.data_mut(|data| std::mem::replace(data.get_temp_mut_or_default::<bool>(first), true)) {
         if field.lost_focus() || !field.has_focus() {
@@ -266,7 +266,7 @@ fn typed(ui: &mut Ui, row: &Row, scale: Scale, value: f64, fmt: Fmt) -> Option<f
 pub(crate) fn text(ui: &mut Ui, label: &str, value: &mut String, hint: &str, help: &str) -> bool {
     let spec = Spec { label, help, changed: false, focusable: false };
     let Some(row) = row::begin(ui, &spec) else { return false };
-    let edit = egui::TextEdit::singleline(value).id(row.id.with("field")).hint_text(hint);
+    let edit = look::field(value).id(row.id.with("field")).hint_text(hint);
     let field = ui.put(row.control, edit.desired_width(row.control.width()).vertical_align(egui::Align::Center));
     field.lost_focus()
 }

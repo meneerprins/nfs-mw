@@ -6,7 +6,7 @@ tabs, each panel's pages are listed at its left, and every row has its name at t
 | Panel | Key | What is in it |
 |---|---|---|
 | **Home** | L3 + R3 | what is wanted most: overlays, free camera, pause, time of day, repair; and the way to every panel |
-| **World** | F5 | weather, camera, places, police, traffic and cars to put on the road, testing, overlays ([extra-options.md](extra-options.md)) |
+| **World** | F5 | weather, camera, places, traffic, police, cars to put on the road, testing, overlays ([extra-options.md](extra-options.md)) |
 | **Cars** | F6 | the car to drive, the exhaust flames every car shares ([garage-overlay.md](garage-overlay.md)) |
 | **Graphics** | F8 | everything about the picture ([graphics-lab.md](graphics-lab.md)) |
 | **Vehicle** | F11 | parts, paint, performance, tuning, lamps, setups, rider gear ([devtools-vehicle.md](devtools-vehicle.md)) |
@@ -33,6 +33,9 @@ What a row does is said at the bottom while the row is under the pointer or in f
 why. An accent-coloured `↺` beside a control means the value is not the default. The right edge of the panel drags to another width; a
 double click puts the first one back.
 
+**Changed**, under a panel's own pages, lists every row of the panel that is not at its default, each with its `↺`. A row that was put back
+stays until the page is left, so it can be changed again.
+
 **The game does not read the controller while a panel is up**, and the mouse is free. L3 + R3 is read from the controller directly, so it
 works whatever is rebound, and it closes whatever is open. A shop's own transaction owns its input and is never touched by these tools.
 The controller cannot type: names and console lines need a keyboard.
@@ -42,9 +45,10 @@ The controller cannot type: names and console lines need a keyboard.
 World → Overlays (and Home for the first two). Where each stands, what it says and how large everything is drawn are kept in
 `devtools.toml` beside `config.toml`.
 
-- **Performance**: Small is the frame rate; Detailed adds the frame-time graph with the slowest frames, the CPU and GPU times and the memory.
+- **Performance**: Small is the frame rate; Detailed adds the frame-time graph with the slowest frames, the CPU and GPU times and the memory. Beside an
+  open panel it moves down, clear of the pursuit bar.
 - **Shot info**: one line that holds the picture, below.
-- **Car readout**: speed, gear and what the driving model does.
+- **Car readout**: the car and its place, or also its speed, gear and what the driving model does. The place is left out while Shot info says it.
 
 The panels and overlays grow with the height of the picture, so they read as well at 3840x2160 as at 1920x1080. *Panel size* multiplies that.
 
@@ -94,7 +98,9 @@ what is done often:
 | `shot [parts]` | says this view, or goes back to one |
 | `screenshot [file] [all]` | takes a picture, without or with the panels |
 | `shot <file.png>` | goes back to the view of a picture |
-| `spawn <car> [metres] [oncoming\|same]` | puts a car on the road ahead; a police car joins a running pursuit |
+| `spawn <car> [metres] [parked\|oncoming] [colour]` | puts a car on the road ahead, or parks it there; a colour is `red`, `blue`, … or `#RRGGBB`; a police car that drives joins a running pursuit |
+| `traffic hold`, `traffic hold off` | stops the cars put there by name, or lets them drive |
+| `traffic remove [all]` | takes the last of them away, or all |
 | `time <0-24\|dawn\|noon\|dusk\|night>` | the hour |
 | `weather <clear\|cloudy\|rain\|location>` | clouds, rain and wet roads together |
 | `heat <1-10\|off>` | holds the pursuit heat |
@@ -106,7 +112,7 @@ what is done often:
 
 | What | Where (`crates/nfsmw/src/devtools/`) |
 |---|---|
-| The widgets every panel is made of | `kit/` (`shell.rs` the frame, `row.rs` a row, `controls.rs`, `pick.rs`, `buttons.rs`, `list.rs`, `colour.rs`) |
+| The widgets every panel is made of | `kit/` (`shell.rs` the frame, `row.rs` a row, `controls.rs`, `pick.rs`, `buttons.rs`, `list.rs`, `colour.rs`, `changed.rs`) |
 | Which panel is up, and the keys | `panels.rs`, `show.rs`, `ui_gate.rs` |
 | Home, World | `menu.rs`, `world_panel/` |
 | Graphics, Vehicle, Console | `graphics_lab/`, `vehicle/`, `console/`; the Cars panel is `../garage/view.rs` |

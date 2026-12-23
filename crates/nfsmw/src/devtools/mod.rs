@@ -40,6 +40,9 @@ pub use readout::ShowReadout;
 
 pub use console::{Console, start as start_console};
 
+/// How much of the screen's height the pursuit bar takes at the top, in the middle, where an overlay beside a panel would stand.
+const PURSUIT_BAR: f32 = 0.14;
+
 /// This view as the line `shot` takes back.
 pub(crate) fn shot_line(scene: &mut dyn crate::viewer::Scene) -> String {
     shot::Shot::of(scene).line()
@@ -208,6 +211,15 @@ fn run_ui(
             shot: shown_shot.as_ref(),
             net: net.as_deref(),
             left: kit::inset(ctx).max(left),
+            top: match kit::inset(ctx) > 0.0 {
+                true => ctx.content_rect().height() * PURSUIT_BAR,
+                false => 0.0,
+            },
+            // The shot line says where the car is as well.
+            readout: match shown_shot.is_some() && settings.show_readout == ShowReadout::Minimal {
+                true => "",
+                false => &metrics.hud,
+            },
             trace: trace::notice(&lab.recorder),
             testing: testing && !extra.open,
         };

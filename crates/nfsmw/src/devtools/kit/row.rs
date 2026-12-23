@@ -37,9 +37,13 @@ pub(super) struct Row {
 
 impl State {
     /// Whether a row with these words belongs on the page, and the heading that waited for it.
-    fn admit(&mut self, label: &str, help: &str) -> (bool, Option<String>) {
+    fn admit(&mut self, spec: &Spec<'_>) -> (bool, Option<String>) {
         let waiting = self.heading.clone().unwrap_or_default();
-        if !matches(&self.query, &[label, help, &waiting]) {
+        let wanted = match &mut self.changed {
+            Some(page) => page.admit(&waiting, spec),
+            None => matches(&self.query, &[spec.label, spec.help, &waiting]),
+        };
+        if !wanted && !self.within {
             return (false, None);
         }
         self.rows += 1;
@@ -55,7 +59,7 @@ pub(super) fn matches(query: &str, texts: &[&str]) -> bool {
 /// Place a row and draw its label. `None`: the search leaves it out.
 pub(super) fn begin(ui: &mut Ui, spec: &Spec<'_>) -> Option<Row> {
     let ctx = ui.ctx().clone();
-    let (shown, heading) = with(&ctx, |state| state.admit(spec.label, spec.help));
+    let (shown, heading) = with(&ctx, |state| state.admit(spec));
     if !shown {
         return None;
     }

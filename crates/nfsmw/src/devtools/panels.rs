@@ -118,6 +118,8 @@ impl VehiclePage {
 pub(crate) enum Request {
     /// Open a panel and close the others; `from_menu`: back returns to the menu.
     Open { panel: Panel, from_menu: bool },
+    /// Open a panel at the page of this name.
+    Page { panel: Panel, page: &'static str },
     /// Close every panel.
     CloseAll,
     /// The controller's chord: close everything if anything is up, else open the menu.
@@ -294,6 +296,10 @@ impl Panels<'_> {
             }
             match request {
                 Request::Open { panel, from_menu } => self.open(panel, from_menu),
+                Request::Page { panel, page } => {
+                    self.state.go_to = Some((panel, page.to_owned()));
+                    self.open(panel, false);
+                }
                 Request::CloseAll => self.close_all(),
                 Request::Toggle => match self.which() {
                     Some(_) => self.close_all(),

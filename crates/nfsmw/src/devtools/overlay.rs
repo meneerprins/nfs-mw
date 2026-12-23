@@ -32,6 +32,10 @@ pub(super) struct View<'a> {
     pub net: Option<&'a str>,
     /// How far in the left corners start: beside a docked panel.
     pub left: f32,
+    /// How far down the top left corner starts: under the pursuit bar, where a docked panel pushes the corner below it.
+    pub top: f32,
+    /// The car's own line (`Scene::readout`); empty for none.
+    pub readout: &'a str,
     /// What the trace recorder does, and whether it records.
     pub trace: Option<(String, bool)>,
     /// A testing option of the World panel is on.
@@ -50,7 +54,8 @@ pub(super) fn show(ctx: &egui::Context, view: &View) {
             false => MARGIN + view.left,
         };
         let y = match corner {
-            Corner::TopLeft | Corner::TopRight => MARGIN,
+            Corner::TopLeft => MARGIN + view.top,
+            Corner::TopRight => MARGIN,
             _ => -MARGIN,
         };
         let align = match right {
@@ -82,6 +87,8 @@ pub(super) fn shot_only(ctx: &egui::Context, prefs: &Prefs, shot: &Shot) {
         shot: Some(shot),
         net: None,
         left: 0.0,
+        top: 0.0,
+        readout: "",
         trace: None,
         testing: false,
     };
@@ -96,7 +103,7 @@ impl View<'_> {
     fn any_in(&self, corner: Corner) -> bool {
         (corner == self.prefs.metrics_corner && self.metrics_up())
             || (corner == self.prefs.shot_corner && self.shot.is_some())
-            || (corner == Corner::BottomLeft && !self.metrics.hud.is_empty())
+            || (corner == Corner::BottomLeft && !self.readout.is_empty())
             || (corner == Corner::TopRight && (self.trace.is_some() || self.testing))
     }
 
@@ -107,9 +114,9 @@ impl View<'_> {
         if corner == self.prefs.metrics_corner && self.metrics_up() {
             card(ui, |ui| self.performance(ui));
         }
-        if corner == Corner::BottomLeft && !self.metrics.hud.is_empty() {
+        if corner == Corner::BottomLeft && !self.readout.is_empty() {
             card(ui, |ui| {
-                for line in self.metrics.hud.lines() {
+                for line in self.readout.lines() {
                     ui.label(RichText::new(line).monospace().size(16.0));
                 }
             });
@@ -158,11 +165,22 @@ impl View<'_> {
         pair(ui, "waiting", &format!("{wait:.1} ms"), "picture", &picture([rw, rh], [ow, oh]), &look);
         pair(ui, "meshes", &m.meshes.to_string(), "textures", &m.textures.to_string(), &look);
         // The scene's own lines can be long: they do not make the card wider.
-        for line in std::iter::once(m.adapter.as_str()).chain(m.status.lines()).filter(|line| !line.is_empty()) {
-            let wrap = ui.painter().layout(line.to_owned(), FontId::monospace(11.5), look.faint, FACTS);
+        let lines = std::iter::once(m.adapter.clone()).chain(m.status.lines().filter_map(without_place));
+        for line in lines.filter(|line| !line.is_empty()) {
+            let wrap = ui.painter().layout(line, FontId::monospace(11.5), look.faint, FACTS);
             ui.label(wrap);
         }
     }
+}
+
+/// A line of the scene's status without the place in it, which the shot line says; `None` for one that says nothing else.
+fn without_place(line: &str) -> Option<String> {
+    if line.starts_with("cam ") {
+        return None;
+    }
+    let Some((before, after)) = line.split_once(", at (") else { return Some(line.to_owned()) };
+    let after = after.split_once(')').map_or("", |(_, after)| after);
+    Some(format!("{before}{after}"))
 }
 
 fn picture([rw, rh]: [u32; 2], [ow, oh]: [u32; 2]) -> String {
@@ -299,6 +317,14 @@ mod tests {
     }
 
     #[test]
+    fn the_performance_card_leaves_the_place_to_the_shot_line() {
+        let line = "zone C6, 12 props (0 knocked over), at (1, -2, 3), 4 contacts";
+        assert_eq!(without_place(line).unwrap(), "zone C6, 12 props (0 knocked over), 4 contacts");
+        assert_eq!(without_place("cam 1 2 3"), None);
+        assert_eq!(without_place("menu").unwrap(), "menu");
+    }
+
+    #[test]
     fn a_corner_with_nothing_in_it_is_left_alone() {
         let (metrics, prefs) = (Metrics::default(), Prefs::default());
         let mut view = View {
@@ -308,6 +334,8 @@ mod tests {
             shot: None,
             net: None,
             left: 0.0,
+            top: 0.0,
+            readout: "",
             trace: None,
             testing: false,
         };

@@ -3,7 +3,7 @@
 use egui::{Context, FontId, Id, Key, Modifiers, Order, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 
 use super::look::{self, Look};
-use super::{Help, keys, with};
+use super::{Help, State, changed, keys, with};
 use crate::devtools::panels::{Panel, Request};
 
 /// The tabs, in the order the triggers walk them.
@@ -64,6 +64,15 @@ pub(in crate::devtools) fn begin_pass(ctx: &Context, pad: bool) {
     });
 }
 
+impl State {
+    /// Leave what was picked from all pages: another page or panel comes up.
+    fn turn(&mut self) {
+        self.query.clear();
+        self.typed.clear();
+        self.changed = None;
+    }
+}
+
 impl Shell<'_> {
     /// Draw the panel. `section` is the page on show; `strip` draws over the rows and stays while they scroll.
     pub(crate) fn show(
@@ -121,8 +130,7 @@ impl Shell<'_> {
         with(ctx, |state| {
             if state.panel.0 != Some(self.panel) && state.panel.1 != Some(self.panel) {
                 state.focus_first = state.pad;
-                state.query.clear();
-                state.typed.clear();
+                state.turn();
             }
             state.panel.0 = Some(self.panel);
             state.scope = Some(Id::new(self.panel.word()));
@@ -147,14 +155,17 @@ impl Shell<'_> {
         if let Some(panel) = step(TABS.iter().position(|tab| *tab == self.panel), TABS.len(), panels) {
             with(ctx, |state| state.request = Some(Request::Open { panel: TABS[panel], from_menu: false }));
         }
-        if let Some(page) = step(Some(*section), self.sections.len(), pages) {
-            *section = page;
+        // The page of the changes comes after the panel's own.
+        let own = self.sections.len();
+        let at = match super::only_changed(ctx) {
+            true => own,
+            false => *section,
+        };
+        let count = own + usize::from(own > 1);
+        if let Some(page) = step(Some(at), count, pages) {
             leave_focus(ctx);
-            with(ctx, |state| {
-                state.focus_first = true;
-                state.query.clear();
-                state.typed.clear();
-            });
+            self.turn(ctx, section, page);
+            with(ctx, |state| state.focus_first = true);
         }
         if search && !self.sections.is_empty() {
             ctx.memory_mut(|memory| memory.request_focus(search_id()));
@@ -165,6 +176,18 @@ impl Shell<'_> {
             // egui would step on from the first row in the same pass.
             ctx.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
         }
+    }
+
+    /// Go to a page: one of the panel's own, or the one of the changes after them.
+    fn turn(&self, ctx: &Context, section: &mut usize, page: usize) {
+        let changes = page >= self.sections.len();
+        if !changes {
+            *section = page;
+        }
+        with(ctx, |state| {
+            state.turn();
+            state.changed = changes.then(Default::default);
+        });
     }
 
     /// The right edge drags to a new width; a double click puts the first one back.
@@ -249,7 +272,7 @@ impl Shell<'_> {
         }
         let mut typed = with(ui.ctx(), |state| state.typed.clone());
         let field = Rect::from_min_max(rect.min, pos2((edge - 16.0).min(rect.left() + 300.0), rect.bottom()));
-        let edit = egui::TextEdit::singleline(&mut typed)
+        let edit = look::field(&mut typed)
             .id(search_id())
             .hint_text(format!("Search {}", self.panel.label().to_lowercase()))
             .vertical_align(egui::Align::Center)
@@ -262,6 +285,9 @@ impl Shell<'_> {
         }
         with(ui.ctx(), |state| {
             state.query = typed.trim().to_lowercase();
+            if !state.query.is_empty() {
+                state.changed = None;
+            }
             state.typed = typed;
         });
     }
@@ -275,18 +301,25 @@ impl Shell<'_> {
         strip: impl FnOnce(&mut Ui),
         rows: impl FnOnce(&mut Ui, usize),
     ) {
-        let searching = super::searching(ui.ctx());
+        let changes = super::only_changed(ui.ctx());
+        let searching = super::searching(ui.ctx()) && !changes;
         let mut left = rect.left();
         if self.sections.len() > 1 {
             let rail = Rect::from_min_size(rect.min, vec2(RAIL, rect.height()));
-            self.rail(ui, rail, section, look, searching);
+            self.rail(ui, rail, section, look, searching || changes);
             left = rail.right() + 10.0;
             ui.painter().vline(left - 5.0, rect.y_range(), Stroke::new(1.0, look.line));
         }
         let page = *section;
+        // The place in the kit's memory: the picked rows of all pages are a page of their own.
+        let place = match (changes, searching) {
+            (true, _) => usize::MAX,
+            (_, true) => 0,
+            (false, false) => page,
+        };
         let rect = Rect::from_min_max(pos2(left, rect.top()), rect.max);
         with(ui.ctx(), |state| {
-            let scope = Some(Id::new((self.panel.word(), page * usize::from(!searching))));
+            let scope = Some(Id::new((self.panel.word(), place)));
             state.scope = scope;
             // Another page, however it came up: the controller starts at its first row.
             if state.page != scope {
@@ -301,7 +334,7 @@ impl Shell<'_> {
                 rows(ui, page);
                 return;
             }
-            let id = Id::new((self.panel.word(), page, searching));
+            let id = Id::new((self.panel.word(), place, searching));
             let area = egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]);
             crate::devtools::pad_nav::scrolled(area, ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
@@ -310,28 +343,35 @@ impl Shell<'_> {
                     ui.scroll_with_delta(vec2(0.0, scroll));
                 }
                 rows(ui, page);
-                if searching && with(ui.ctx(), |state| state.rows) == 0 {
+                if (searching || changes) && with(ui.ctx(), |state| state.rows) == 0 {
+                    let empty = match changes {
+                        true => "Everything is at its default.",
+                        false => "Nothing matches.",
+                    };
                     ui.add_space(12.0);
-                    ui.vertical_centered(|ui| ui.weak("Nothing matches."));
+                    ui.vertical_centered(|ui| ui.weak(empty));
                 }
                 ui.add_space(8.0);
             });
         });
     }
 
-    fn rail(&self, ui: &Ui, rect: Rect, section: &mut usize, look: &Look, searching: bool) {
+    fn rail(&self, ui: &Ui, rect: Rect, section: &mut usize, look: &Look, picked: bool) {
         let height = look::row_height(ui) * 1.08;
-        for (at, name) in self.sections.iter().enumerate() {
-            let entry = Rect::from_min_size(rect.min + vec2(0.0, at as f32 * height), vec2(rect.width(), height - 2.0));
+        let changes = super::only_changed(ui.ctx());
+        let own = self.sections.len();
+        for (at, name) in self.sections.iter().copied().chain([changed::NAME]).enumerate() {
+            let gap = height * 0.4 * f32::from(u8::from(at == own));
+            let entry =
+                Rect::from_min_size(rect.min + vec2(0.0, at as f32 * height + gap), vec2(rect.width(), height - 2.0));
             let response = ui.interact(entry, Id::new(("devtools_page", self.panel.word(), at)), Sense::CLICK);
             if response.clicked() {
-                *section = at;
-                with(ui.ctx(), |state| {
-                    state.query.clear();
-                    state.typed.clear();
-                });
+                self.turn(ui.ctx(), section, at);
             }
-            let on = at == *section && !searching;
+            let on = match at == own {
+                true => changes,
+                false => at == *section && !picked,
+            };
             let radius = ui.visuals().widgets.inactive.corner_radius;
             if on || response.hovered() {
                 let fill = match on {

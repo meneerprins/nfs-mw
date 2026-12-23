@@ -15,6 +15,10 @@ pub(crate) struct Entry {
     pub chosen: bool,
     /// The entry can be deleted.
     pub removable: bool,
+    /// The entry comes in several kinds, and `detail` names the one that is up: left and right ask for another.
+    pub varies: bool,
+    /// Searched, not shown.
+    pub words: String,
 }
 
 /// What was asked of a list.
@@ -22,15 +26,23 @@ pub(crate) struct Entry {
 pub(crate) enum Asked {
     Take(usize),
     Remove(usize),
+    /// The next kind of the entry, or the one before.
+    Vary {
+        at: usize,
+        forward: bool,
+    },
 }
 
 /// A list with a search field over it when it is long. Only the entries in view are drawn in full.
 pub(crate) fn list(ui: &mut Ui, id: &str, entries: &[Entry], help: &str) -> Option<Asked> {
     const SEARCH_ABOVE: usize = 12;
+    if super::only_changed(ui.ctx()) {
+        return None;
+    }
     let scope = with(ui.ctx(), |state| state.scope).unwrap_or(Id::NULL).with(("list", id));
     let mut query: String = ui.data(|data| data.get_temp(scope)).unwrap_or_default();
     if entries.len() > SEARCH_ABOVE {
-        let field = egui::TextEdit::singleline(&mut query).id(scope.with("field")).hint_text("Filter");
+        let field = look::field(&mut query).id(scope.with("field")).hint_text("Filter");
         ui.add_sized(vec2(ui.available_width(), look::row_height(ui)), field.vertical_align(egui::Align::Center));
         ui.data_mut(|data| data.insert_temp(scope, query.clone()));
     }
@@ -40,7 +52,7 @@ pub(crate) fn list(ui: &mut Ui, id: &str, entries: &[Entry], help: &str) -> Opti
     let mut tag = "";
     let mut shown = 0;
     for (at, entry) in entries.iter().enumerate() {
-        let texts = [entry.name.as_str(), entry.detail.as_str(), entry.tag];
+        let texts = [entry.name.as_str(), entry.detail.as_str(), entry.tag, entry.words.as_str()];
         if !matches(&query, &texts) || !matches(&global, &texts) {
             continue;
         }
@@ -107,13 +119,36 @@ fn line(ui: &mut Ui, id: Id, at: usize, entry: &Entry, help: &str) -> Option<Ask
         }
         right -= 28.0;
     }
+    if entry.varies {
+        let filter = egui::EventFilter { horizontal_arrows: true, ..Default::default() };
+        if focused {
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+        }
+        let keys = ui.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
+        let room = elided(ui, &entry.detail, look::small(ui), look.muted, rect.width() * 0.45).size().x;
+        let places = [(right - room - 28.0, "‹", false, keys.0), (right - 6.0, "›", true, keys.1)];
+        for (x, sign, forward, key) in places {
+            let place = Rect::from_center_size(pos2(x, rect.center().y), vec2(22.0, rect.height()));
+            let arrow = ui.interact(place, id.with(sign), Sense::CLICK);
+            let ink = match arrow.hovered() {
+                true => look.text,
+                false => look.muted,
+            };
+            ui.painter().text(place.center(), egui::Align2::CENTER_CENTER, sign, look::body(ui), ink);
+            if arrow.clicked() || (focused && key) {
+                asked = Some(Asked::Vary { at, forward });
+            }
+        }
+        right -= 17.0;
+    }
     let detail = elided(ui, &entry.detail, look::small(ui), look.muted, rect.width() * 0.45);
     ui.painter().galley(
         pos2(right - detail.size().x, rect.center().y - detail.size().y / 2.0),
         detail.clone(),
         look.muted,
     );
-    let room = right - detail.size().x - rect.left() - 20.0;
+    let arrow = 22.0 * f32::from(u8::from(entry.varies));
+    let room = right - detail.size().x - arrow - rect.left() - 20.0;
     let name = elided(ui, &entry.name, look::body(ui), ink, room);
     ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - name.size().y / 2.0), name, ink);
     asked

@@ -3,9 +3,11 @@
 //!
 //! A row is one stop for the keyboard and the controller: up and down walk the rows, left and right change the value, Enter (A)
 //! presses, Backspace (X) puts the default back. What a row does is said in the footer while the row is under the pointer or has
-//! the focus, so the page itself stays short. While something is searched, a row draws only when its words match.
+//! the focus, so the page itself stays short. While something is searched, a row draws only when its words match; the page Changed, which the
+//! shell adds after a panel's own, draws the rows that are not at their default (`changed`).
 
 mod buttons;
+mod changed;
 mod colour;
 mod controls;
 #[cfg(test)]
@@ -20,6 +22,7 @@ mod shell;
 mod tests;
 
 pub(crate) use buttons::{action, buttons, link};
+use changed::only_changed;
 pub(crate) use colour::{colour, colour_or};
 pub(crate) use controls::{Fmt, slider, text, toggle};
 pub(crate) use list::{Asked, Entry, list};
@@ -55,6 +58,10 @@ pub(super) struct State {
     query: String,
     /// The heading waiting for a matching row, while something is searched.
     heading: Option<String>,
+    /// The page of what is not at its default, while it is open.
+    changed: Option<changed::Page>,
+    /// The rows that follow belong to one that is shown already, so they are shown too.
+    within: bool,
     /// The rows drawn since the page began.
     rows: usize,
     /// The help of the row under the pointer, and of the row with the focus: this pass's.
@@ -108,7 +115,7 @@ pub(super) fn with<R>(ctx: &Context, f: impl FnOnce(&mut State) -> R) -> R {
     ctx.data_mut(|data| f(data.get_temp_mut_or_default(Id::new("devtools_kit"))))
 }
 
-/// Whether something is searched: a page then draws all its sections, open.
+/// Whether rows are picked from every page, by a search or for being changed: a panel then draws all its sections, open.
 pub(crate) fn searching(ctx: &Context) -> bool {
-    with(ctx, |state| !state.query.is_empty())
+    with(ctx, |state| !state.query.is_empty() || state.changed.is_some())
 }

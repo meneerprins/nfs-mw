@@ -26,37 +26,6 @@ fn section_resets_keep_optional_render_paths_in_their_own_sections() {
 }
 
 #[test]
-fn traffic_tab_previews_range_and_density_independently_and_reset_restores_defaults() {
-    let ctx = egui::Context::default();
-    let mut lab = GraphicsLab { open: true, tab: profiles::Tab::Traffic, ..Default::default() };
-    let mut settings = Settings::from(crate::settings::Partial::default());
-    settings.traffic = 28;
-    choose(&ctx, &mut lab, &mut settings, "Traffic range", "Extended");
-    assert_eq!(settings.traffic_policy.spawn_min, 450);
-    assert_eq!(settings.traffic, 28);
-    slide(&ctx, &mut lab, &mut settings, "Density", 0.3);
-    assert_eq!(settings.traffic_policy.density_percent, 30);
-    choose(&ctx, &mut lab, &mut settings, "Traffic range", "Reference");
-    assert_eq!(settings.traffic_policy.density_percent, 30);
-    assert_eq!(settings.traffic, 28);
-    choose(&ctx, &mut lab, &mut settings, "Traffic amount", "Very High");
-    assert_eq!(settings.population_preset(), crate::settings::PopulationPreset::VeryHigh);
-    assert_eq!(settings.traffic_preset(), crate::settings::TrafficPreset::Reference);
-    assert_eq!(settings.traffic_policy.density_percent, 30);
-    click(&ctx, &mut lab, &mut settings, "Store A");
-    choose(&ctx, &mut lab, &mut settings, "Traffic amount", "High");
-    assert_eq!(settings.population_preset(), crate::settings::PopulationPreset::High);
-    choose(&ctx, &mut lab, &mut settings, "Traffic range", "Extended");
-    assert_eq!(settings.population_preset(), crate::settings::PopulationPreset::High);
-    click(&ctx, &mut lab, &mut settings, "Swap A/B");
-    assert_eq!(settings.population_preset(), crate::settings::PopulationPreset::VeryHigh);
-    assert_eq!(settings.traffic_preset(), crate::settings::TrafficPreset::Reference);
-    click(&ctx, &mut lab, &mut settings, "Reset page");
-    assert_eq!(settings.traffic, crate::settings::DEFAULT_TRAFFIC);
-    assert_eq!(settings.traffic_policy, crate::settings::TrafficPolicy::default());
-}
-
-#[test]
 fn panel_stays_interactive_when_renderer_requests_mouse_capture_after_startup() {
     let mut lab = GraphicsLab { open: true, ..Default::default() };
     let mut capture = MouseCapture(false);
@@ -149,10 +118,6 @@ pub(super) fn click(ctx: &egui::Context, lab: &mut GraphicsLab, settings: &mut S
 
 pub(super) fn choose(ctx: &egui::Context, lab: &mut GraphicsLab, settings: &mut Settings, row: &str, choice: &str) {
     driver::choose(&mut |events| pass(ctx, lab, settings, events), row, choice);
-}
-
-pub(super) fn slide(ctx: &egui::Context, lab: &mut GraphicsLab, settings: &mut Settings, row: &str, place: f32) {
-    driver::slide(&mut |events| pass(ctx, lab, settings, events), row, place);
 }
 
 #[test]
@@ -253,15 +218,14 @@ fn environment_buttons_select_time_rain_and_freeze_without_resetting_gameplay() 
     let mut settings = Settings::from(crate::settings::Partial::default());
     settings.rain_amount.0 = 0;
     let camera = settings.camera_mode;
-    click(&ctx, &mut lab, &mut settings, "Weather");
-    choose(&ctx, &mut lab, &mut settings, "Time of day", "Dusk");
+    on_weather(&ctx, &mut lab, &mut settings, "Time of day", "Dusk");
     assert_eq!(lab.environment_change.unwrap().hour, 18.0);
-    click(&ctx, &mut lab, &mut settings, "Stop the clock");
+    on_weather(&ctx, &mut lab, &mut settings, "Stop the clock", "");
     assert!(lab.options.freeze_sun);
-    choose(&ctx, &mut lab, &mut settings, "Rain", "Heavy");
+    on_weather(&ctx, &mut lab, &mut settings, "Rain", "Heavy");
     assert!(settings.always_rain);
     assert_eq!(settings.rain_amount.0, 100);
-    choose(&ctx, &mut lab, &mut settings, "Rain", "By place");
+    on_weather(&ctx, &mut lab, &mut settings, "Rain", "By place");
     assert!(!settings.always_rain);
     assert_eq!(settings.camera_mode, camera);
     assert_eq!(lab.environment.unwrap().hour, 18.0);
@@ -349,27 +313,48 @@ fn section_resets_and_lighting_presets_keep_material_selection_independent() {
     assert!(s.appearance.lighting.original_world_materials);
 }
 
+/// Take `choice` on a row of the weather page, or press the row when there is none to take.
+fn on_weather(ctx: &egui::Context, lab: &mut GraphicsLab, settings: &mut Settings, row: &str, choice: &str) {
+    let mut asked = lab.environment_change;
+    let mut pass = |events| {
+        driver::pass(ctx, events, |ctx| {
+            let shell = kit::Shell {
+                panel: crate::devtools::panels::Panel::ExtraOptions,
+                sections: &[],
+                status: String::new(),
+                message: None,
+                dock: kit::Dock::Left,
+            };
+            shell.show(ctx, &mut 0, |_| {}, |ui, _| asked = weather_page(ui, lab, settings).or(asked));
+        })
+    };
+    match choice {
+        "" => driver::click(&mut pass, row),
+        choice => driver::choose(&mut pass, row, choice),
+    }
+    lab.environment_change = asked;
+}
+
 #[test]
 fn environment_comparison_presets_are_independent_and_session_local() {
     use crate::viewer::{Environment, SunMode};
     let ctx = egui::Context::default();
     let mut lab = GraphicsLab { open: true, environment: Some(Environment::default()), ..Default::default() };
     let mut settings = Settings::from(crate::settings::Partial::default());
-    click(&ctx, &mut lab, &mut settings, "Weather");
-    choose(&ctx, &mut lab, &mut settings, "Clouds", "Overcast");
+    on_weather(&ctx, &mut lab, &mut settings, "Clouds", "Overcast");
     assert_eq!(lab.environment_change.unwrap().cloud_override, Some(1.0));
     assert!(lab.environment_change.unwrap().settle_clouds, "the sky changes at once");
     assert!(!settings.always_rain, "overcast is a cloud comparison, not a rain storm");
-    choose(&ctx, &mut lab, &mut settings, "Clouds", "Cloudy");
+    on_weather(&ctx, &mut lab, &mut settings, "Clouds", "Cloudy");
     assert_eq!(lab.environment_change.unwrap().cloud_override, Some(0.5));
-    choose(&ctx, &mut lab, &mut settings, "Clouds", "Clear");
+    on_weather(&ctx, &mut lab, &mut settings, "Clouds", "Clear");
     assert_eq!(lab.environment_change.unwrap().cloud_override, Some(0.0));
-    choose(&ctx, &mut lab, &mut settings, "Clouds", "By place");
+    on_weather(&ctx, &mut lab, &mut settings, "Clouds", "By place");
     assert_eq!(lab.environment_change.unwrap().cloud_override, None);
-    click(&ctx, &mut lab, &mut settings, "Clock details");
-    choose(&ctx, &mut lab, &mut settings, "Sun", "Original");
+    on_weather(&ctx, &mut lab, &mut settings, "Clock details", "");
+    on_weather(&ctx, &mut lab, &mut settings, "Sun", "Original");
     assert_eq!(lab.environment_change.unwrap().sun_mode, SunMode::OriginalCycle);
-    choose(&ctx, &mut lab, &mut settings, "Sun", "Fixed");
+    on_weather(&ctx, &mut lab, &mut settings, "Sun", "Fixed");
     assert_eq!(lab.environment_change.unwrap().sun_mode, SunMode::FixedPhase);
 }
 
