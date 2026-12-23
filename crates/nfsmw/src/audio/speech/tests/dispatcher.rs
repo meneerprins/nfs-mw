@@ -445,3 +445,19 @@ fn a_shared_number_belongs_to_the_event_its_sentence_is_for() {
         assert_eq!(d.find("anytimeevents_collworld_spin").unwrap().id, 98, "its name still finds the number");
     }
 }
+
+#[test]
+fn clearing_waiting_calls_keeps_the_current_voice_and_its_completion() {
+    let mut d = dispatcher(vec![event(1, |_| {}), event(2, |e| e.init_delay = 9.0)]);
+    let mut voice = FakeVoice::default();
+    ask(&mut d, 1);
+    run(&mut d, &mut voice, 0.5);
+    ask(&mut d, 2);
+    assert!(d.is_queued(2));
+    d.clear_pending();
+    assert_eq!(d.waiting(), 0);
+    assert_eq!(d.playing().map(|(event, _)| event), Some(1));
+    voice.busy = false;
+    run(&mut d, &mut voice, 0.1);
+    assert_eq!(d.take_finished().len(), 1);
+}

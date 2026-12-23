@@ -30,14 +30,17 @@ impl WorldScene {
         if !self.career.handle.is_active() {
             return false;
         }
-        self.career_visit_zone(kind, name);
-        match kind {
+        let entered = match kind {
             ZoneKind::SafeHouse => self.career_enter_safe_house(name),
             ZoneKind::CarLot => self.career_enter_car_lot(name),
             ZoneKind::AutoShop => self.career_enter_auto_shop(name),
             // A race is not the career's.
             ZoneKind::Race => false,
+        };
+        if entered {
+            self.career_visit_zone(kind, name);
         }
+        entered
     }
 
     /// An auto shop entry in career mode: the garage is asked for (`CareerRequest::AutoShop`), and the front end opens it

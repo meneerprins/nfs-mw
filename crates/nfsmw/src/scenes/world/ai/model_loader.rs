@@ -295,6 +295,22 @@ impl Worker {
 
     /// The car folder of `lookup` (the first that loads), with its folder name.
     fn car(&self, lookup: &Lookup) -> Result<(String, CarModel), String> {
+        if let Some((base, group)) = super::super::racer_appearance::variant(&lookup.vehicle) {
+            let cars = nfsmw_data::car::list(&self.dir);
+            for folder in folders(&cars, base, &lookup.lineage) {
+                if !cars.contains(&folder) {
+                    continue;
+                }
+                match super::super::racer_appearance::assemble(&self.dir, &folder, group) {
+                    Ok(model) => return Ok((folder, model)),
+                    Err(error) => log::warn!("race: {folder} keeps its stock appearance: {error:#}"),
+                }
+                if let Ok(car) = load_car(&self.dir, &folder) {
+                    return Ok(car);
+                }
+            }
+            return Err(format!("no car folder for {base}"));
+        }
         if let Some((_, name)) = lookup.vehicle.split_once(':') {
             let tables = nfsmw_data::car::CarTables::load(&self.dir).map_err(|error| format!("{error:#}"))?;
             let ride = tables.preset(name).ok_or_else(|| format!("preset {name} missing"))?;

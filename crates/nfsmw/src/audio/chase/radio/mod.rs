@@ -213,12 +213,9 @@ impl ChaseRadio {
                 notices.extend(roam::notices(feed));
             }
             let snap = match (self.running, self.last_snapshot.take()) {
-                // The frame the chase ended: the pursuit is evaded (or gone), once.
-                (true, Some(mut last)) => {
-                    last.pursuit.cooling_down = false;
-                    last.pursuit.evaded = ended == EndReason::Evaded;
-                    last
-                }
+                // A bust needs the arresting unit. An escape must release the pursuit
+                // immediately so a stale sighting cannot restart the chase.
+                (true, Some(last)) if ended == EndReason::Busted => last,
                 _ => roam.as_ref().map_or_else(Snapshot::default, |feed| roam::snapshot(feed, level)),
             };
             self.running = false;
@@ -298,6 +295,7 @@ impl ChaseRadio {
         for effect in out.effects {
             match effect {
                 Effect::ClearQueue => speech.clear_playback(),
+                Effect::ClearWaiting => speech.dispatcher_mut().clear_pending(),
                 Effect::ResetHistory => speech.dispatcher_mut().clear_history(),
                 Effect::Recall(line) => {
                     if let Some(id) = self.ids.as_ref().and_then(|ids| ids.id(line)) {

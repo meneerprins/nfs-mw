@@ -22,10 +22,7 @@ impl WorldScene {
     pub(in crate::scenes::world) fn leave_garage_at_exit(&mut self) {
         let Some(marker) = self.garage_exit.take() else { return };
         if let Some(drive) = self.players.lead_mut() {
-            drive.respawn_at(super::super::road::Spawn {
-                position: super::super::space::to_render(marker.position.to_array()),
-                heading: marker.heading_deg.to_radians(),
-            });
+            drive.respawn_at(super::super::entry_zones::exit_spawn(marker));
         }
         self.career.respawn.guests_behind = true;
     }

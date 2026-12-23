@@ -150,7 +150,8 @@ impl WorldScene {
             let slot = traffic.race_grid_slot(plan.len(), seed);
             grid::move_player(&mut plan, slot);
         }
-        super::names::name_opponents(&mut plan, &self.dir, race.key ^ self.rules.name_seed());
+        let seed = race.key ^ self.rules.name_seed();
+        super::names::name_opponents(&mut plan, &self.dir, seed);
         if let Some(setup) = &split {
             if plan.len() < 2 {
                 return Err("a split-screen race needs the road network of the track".into());
@@ -160,6 +161,13 @@ impl WorldScene {
         }
         if !people.is_empty() {
             self.seat_race_people(&mut plan, &people)?;
+        }
+        let mut looks = blackbox_roads::SplitMix(u64::from(seed));
+        for racer in plan.iter_mut().skip(1) {
+            racer.appearance = racer
+                .model
+                .as_deref()
+                .and_then(|model| super::super::racer_appearance::key(model, racer.person.is_some(), &mut looks));
         }
         self.stand_on_intro_grid(&race, &start, options.career, &mut plan);
         for racer in &mut plan {
@@ -331,6 +339,7 @@ pub(super) fn plan_racers(
         bias: 1.0,
         tried: Vec::new(),
         person: None,
+        appearance: None,
     }];
     if !has_road {
         return plan;
@@ -351,6 +360,7 @@ pub(super) fn plan_racers(
             bias: opponent.bias,
             tried: Vec::new(),
             person: None,
+            appearance: None,
         });
     }
     plan

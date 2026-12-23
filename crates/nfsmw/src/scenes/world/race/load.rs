@@ -44,16 +44,18 @@ impl WorldScene {
         let mut dropped = Vec::new();
         for (i, plan) in session.plan.iter_mut().enumerate().skip(1) {
             let Some(model) = plan.model.clone() else { continue };
-            match traffic.racer_model_state(&model) {
+            let key = plan.appearance.as_deref().unwrap_or(&model);
+            match traffic.racer_model_state(key) {
                 ModelState::Loaded => {}
                 ModelState::Pending => {
-                    traffic.request_racer_model(&model);
+                    traffic.request_racer_model(key);
                     ready = false;
                     if give_up {
                         dropped.push(i);
                     }
                 }
                 ModelState::Failed => {
+                    plan.appearance = None;
                     plan.tried.push(model);
                     let next = session.pool.iter().find(|c| !plan.tried.contains(c)).cloned();
                     match (next, plan.tried.len() <= FALLBACKS) {
@@ -79,11 +81,12 @@ impl WorldScene {
                 self.race_people.remove(i - 1);
             }
             session.plan.remove(i);
-            ready = session
-                .plan
-                .iter()
-                .skip(1)
-                .all(|p| p.model.as_deref().is_none_or(|m| traffic.racer_model_state(m) == ModelState::Loaded));
+            ready = session.plan.iter().skip(1).all(|p| {
+                p.appearance
+                    .as_deref()
+                    .or(p.model.as_deref())
+                    .is_none_or(|m| traffic.racer_model_state(m) == ModelState::Loaded)
+            });
         }
         ready
     }
@@ -133,7 +136,7 @@ impl WorldScene {
                     id: kept.len(),
                     ai: ai_vehicle(self.physics.database(), car_type),
                     physics,
-                    model,
+                    model: plan.appearance.clone().unwrap_or(model),
                     spawn: plan.spawn,
                     player: player_perf,
                     player_nitrous,

@@ -165,7 +165,7 @@ impl Scene for WorldScene {
         Some(self.day.clone())
     }
     fn resume_career_roaming(&mut self) {
-        self.restore_roaming_weather();
+        self.return_from_safe_house();
     }
     fn traffic_status(&self) -> Option<String> {
         self.traffic
