@@ -8,6 +8,25 @@ mod poles;
 mod sawhorse;
 
 #[test]
+fn traffic_sliding_along_a_prop_needs_normal_speed_to_trigger_it() {
+    use crate::scenes::world::drive::walls::Impact;
+    use blackbox_vehicle::{Vehicle, VehicleSpec};
+
+    for (normal, triggered) in [(0.25, false), (2.0, true)] {
+        let mut placed = super::super::tests::placement(7, Vec3::ZERO, 100.0, false, 0.0);
+        let mut world = PropWorld::default();
+        world.add_tile(0, std::slice::from_mut(&mut placed));
+        let mut car = Vehicle::new(VehicleSpec::example());
+        car.body_mut().place(Vec3::NEG_Z * 2.5, glam::Quat::IDENTITY);
+        car.body_mut().linear_velocity = Vec3::new(15.0, 0.0, normal);
+        let mut impact = Impact::default();
+        world.collide_vehicle(&mut car, None, &mut impact);
+        assert!(!impact.contacts.is_empty());
+        assert_eq!(world.scenery.models[&placed.prop_id].triggered, triggered);
+    }
+}
+
+#[test]
 fn fixture_power_follows_damage_and_restoration() {
     let mut placed = vec![super::super::tests::placement(7, Vec3::Y, 100.0, false, 0.0)];
     let mut world = PropWorld::default();
