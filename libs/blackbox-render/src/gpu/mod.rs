@@ -5,6 +5,7 @@ mod activity;
 mod adapters;
 pub(crate) mod ao;
 mod backend_impl;
+mod bounce;
 mod capture;
 mod clip_variant;
 mod contact;
@@ -148,6 +149,7 @@ pub struct Renderer {
     effect_motion: Option<temporal::EffectMotion>,
     contact: Option<contact::Contact>,
     ray_shadows: Option<ray_shadows::RayShadows>,
+    bounce: Option<bounce::BounceLight>,
     cascade_resolve: Option<shadow_resolve::Resolve>,
     lamp_glare: lamp_glare::Pass,
     sun_glare: Option<sun_glare::Pass>,

@@ -214,7 +214,7 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     if globals.fog_range.w>2.5 && in.receives_shadow != 0u { q = capture_sun_visibility(in.world,plane); }
     var ao = 1.0;
     q *= cloud_visibility(in.world);
-    if receive_ao && globals.fog_range.w<0.5 { ao = ambient_visibility(in.clip.xy); }
+    if receive_ao && globals.fog_range.w<0.5 { ao = ambient_visibility(in.clip.xy); take_bounce_light(in.clip.xy); }
     let ambient = in.ambient.rgb*world_environment(world_ambient_normal(shading_normal,in.clip.xy,ao));
     // The legacy capture is a dry road's broad reflection: the rough end of the wet road's range (0.32).
     reflected *= specular_occlusion(ao,dot(n,v),0.32);

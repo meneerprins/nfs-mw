@@ -149,6 +149,14 @@ pub struct RenderExperiments {
     pub ray_reconstruction: bool,
     /// Sun rays per pixel under Ray Reconstruction.
     pub ray_reconstruction_rays: u32,
+    /// Trace the light surfaces send to each other in place of an even ambient light (Vulkan ray tracing).
+    pub bounce_light: bool,
+    /// How much of the traced light replaces the even one, 0 to 1.
+    pub bounce_light_strength: f32,
+    /// Gain on the sun and lamp light that surfaces pass on.
+    pub bounce_light_sun: f32,
+    /// The darkest a closed-in surface gets, as a share of its even ambient light.
+    pub bounce_light_floor: f32,
     pub ray_shadow_filter: f32,
     pub ray_shadow_range: f32,
     pub ray_shadow_length: f32,
@@ -291,6 +299,10 @@ impl Default for RenderExperiments {
             ray_shadow_temporal: false,
             ray_shadow_adaptive: true,
             ray_shadow_cycle: true,
+            bounce_light: false,
+            bounce_light_strength: 1.0,
+            bounce_light_sun: 3.0,
+            bounce_light_floor: 0.5,
             ray_reconstruction: false,
             ray_reconstruction_rays: 2,
             ray_shadow_filter: 0.75,

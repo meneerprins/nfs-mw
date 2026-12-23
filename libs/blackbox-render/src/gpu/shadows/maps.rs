@@ -16,6 +16,7 @@ pub(in crate::gpu) struct Maps {
     pub ambient: wgpu::TextureView,
     pub cloud: wgpu::TextureView,
     pub local: wgpu::TextureView,
+    pub bounce: wgpu::TextureView,
     pub(super) dummy: wgpu::Buffer,
 }
 
@@ -71,6 +72,7 @@ impl Maps {
             }
         };
         let local = atlas(device, 1, 4).0;
+        let bounce = crate::gpu::bounce::placeholder(device);
         let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("shadow receiver data"),
             contents: &vec![0; size_of::<Params>() + size_of::<super::local::Params>()],
@@ -88,8 +90,8 @@ impl Maps {
             contents: &[0; 80],
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        let fallback =
-            group(device, layout, &dummy, &buffer, (&view, &detail), &sampler, (&contact, &ambient, &cloud, &local));
+        let masks = [&contact, &ambient, &cloud, &local, &bounce];
+        let fallback = group(device, layout, &dummy, &buffer, (&view, &detail), &sampler, masks);
         Self {
             resolution,
             detail_resolution,
@@ -104,6 +106,7 @@ impl Maps {
             ambient,
             cloud,
             local,
+            bounce,
             dummy,
         }
     }
@@ -121,7 +124,7 @@ impl Maps {
             &self.buffer,
             (&self.view, &self.detail),
             &self.sampler,
-            (&self.contact, &self.ambient, &self.cloud, &self.local),
+            [&self.contact, &self.ambient, &self.cloud, &self.local, &self.bounce],
         )
     }
     pub(in crate::gpu) fn set_ambient(
@@ -142,6 +145,15 @@ impl Maps {
         self.contact = contact;
         self.fallback = self.material_group(device, layout, &self.dummy);
     }
+    pub(in crate::gpu) fn set_bounce(
+        &mut self,
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        bounce: wgpu::TextureView,
+    ) {
+        self.bounce = bounce;
+        self.fallback = self.material_group(device, layout, &self.dummy);
+    }
 }
 
 fn group(
@@ -151,7 +163,7 @@ fn group(
     buffer: &wgpu::Buffer,
     views: (&wgpu::TextureView, &wgpu::TextureView),
     sampler: &wgpu::Sampler,
-    masks: (&wgpu::TextureView, &wgpu::TextureView, &wgpu::TextureView, &wgpu::TextureView),
+    [contact, ambient, cloud, local, bounce]: [&wgpu::TextureView; 5],
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("material and shadow receivers"),
@@ -161,11 +173,12 @@ fn group(
             wgpu::BindGroupEntry { binding: 1, resource: buffer.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(views.0) },
             wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(sampler) },
-            wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(masks.0) },
-            wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(masks.1) },
+            wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(contact) },
+            wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(ambient) },
             wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(views.1) },
-            wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(masks.2) },
-            wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(masks.3) },
+            wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(cloud) },
+            wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(local) },
+            wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::TextureView(bounce) },
         ],
     })
 }

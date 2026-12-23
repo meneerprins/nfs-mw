@@ -165,6 +165,7 @@ impl Renderer {
         if (self.experiments.ray_road_reflections && self.road_reflections_active(frame, false))
             || self.ray_cars_active(frame)
             || self.ray_shadows_active(frame)
+            || self.bounce_light_active(frame)
         {
             let _trace = blackbox_trace::scope("Renderer CPU: ray scene");
             self.prepare_ray_reflections(encoder, instances, frame);
@@ -217,6 +218,9 @@ impl Renderer {
             self.encode_ambient(encoder, frame);
             self.time(encoder, pair::AMBIENT, false);
         }
+        self.time(encoder, pair::BOUNCE, true);
+        self.encode_bounce_light(encoder, frame, targets.is_some());
+        self.time(encoder, pair::BOUNCE, false);
         // The colour pass holds most of the frame's draws. Workers finish what comes before it and its first half, up to
         // where the material reflections break it (`encode_scene_mode`); the frame thread finishes the rest itself.
         self.split_frame(encoder);

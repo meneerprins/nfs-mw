@@ -52,7 +52,7 @@ fn world_pixel(in: VsOut, texel: vec4<f32>, receive_ao: bool) -> vec4<f32> {
         return vec4<f32>(lighting_debug_colour(in.world, receiver, in.clip.xy), 1.0);
     }
     var ao = 1.0;
-    if receive_ao && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); }
+    if receive_ao && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); take_bounce_light(in.clip.xy); }
     var visibility = 1.0;
     if WORLD_KIND != 2u || shadow_data.projected.x < 0.5 {
         visibility = scene_visibility(in.world, receiver, in.clip.xy, in.receives_shadow);

@@ -416,6 +416,10 @@ fn enhanced_water_tuning_round_trips_and_original_style_stays_unchanged() {
     s.appearance.lighting.ray_shadow_adaptive = false;
     s.appearance.lighting.ray_shadow_cycle = false;
     s.appearance.lighting.ray_reconstruction = true;
+    s.appearance.lighting.bounce_light = true;
+    s.appearance.lighting.bounce_light_strength = 0.5;
+    s.appearance.lighting.bounce_light_sun = 1.5;
+    s.appearance.lighting.bounce_light_floor = 0.2;
     s.appearance.lighting.ray_reconstruction_rays = 4;
     s.appearance.lighting.ray_shadow_samples = 16;
     s.appearance.lighting.ray_shadow_resolution = 100;

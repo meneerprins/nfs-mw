@@ -181,7 +181,7 @@ fn shade(in: VsOut, receive_ao: bool) -> vec4<f32> {
     }
     var lit: vec3<f32>;
     var ao = 1.0;
-    if receive_ao && FOG && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); }
+    if receive_ao && FOG && globals.fog_range.w < 0.5 { ao = ambient_visibility(in.clip.xy); take_bounce_light(in.clip.xy); }
     if PRELIT {
         lit = min(base.rgb * 2.0, vec3<f32>(1.0));
         if FOG { lit *= prelit_illumination(in.color.rgb, world_ambient_normal(receiver,in.clip.xy,ao), ao, scene_visibility(in.world, receiver, in.clip.xy, in.receives_shadow) * cloud_visibility(in.world)); }

@@ -56,6 +56,7 @@ impl Renderer {
             || !(self.contact_active(frame)
                 || self.ray_shadows_active(frame)
                 || self.cascade_history_active(frame)
+                || self.bounce_light_active(frame)
                 || self.graphics.ao.active())
         {
             self.surfaces = None;

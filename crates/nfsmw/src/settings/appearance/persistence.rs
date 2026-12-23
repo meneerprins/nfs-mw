@@ -52,6 +52,7 @@ lighting! {
     ray_texture_quality: u32,
     ray_soft_shadows: bool, ray_shadow_samples: u32, ray_shadow_resolution: u32, ray_shadow_temporal: bool, ray_shadow_filter: f32,
     ray_shadow_adaptive: bool, ray_shadow_cycle: bool, ray_reconstruction: bool, ray_reconstruction_rays: u32,
+    bounce_light: bool, bounce_light_strength: f32, bounce_light_sun: f32, bounce_light_floor: f32,
     ray_shadow_atlas_budget: bool, ray_sun_shadows: bool, ray_shadow_range: f32, ray_shadow_length: f32, ray_shadow_bias: f32,
     ray_car_reflections: bool, ray_car_range: f32, ray_car_blend: f32,
     ray_road_reflections: bool, ray_road_blend: f32, ray_road_screen_reuse: f32,
