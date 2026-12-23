@@ -7,34 +7,47 @@ use super::drive::Strict;
 use super::road::Spawn;
 use super::{FLOWN_AWAY, View, WorldScene, ground, road};
 
-/// How long a car may wait for its surroundings to load before it is placed on the nearest road anyway.
-const ROAD_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-/// The same wait in a session, counted in ticks (`SessionRules::lockstep_streaming`): the wall clock would make the
+/// How long the loading around a waiting car may stand still before the car is placed on the nearest road anyway. Loading
+/// that still moves is waited for, however long it takes: the first start of a new build compiles its pipelines and reads
+/// from a cold disk, and a car given up on then leaves the free camera over an empty map.
+const ROAD_STALL: std::time::Duration = std::time::Duration::from_secs(30);
+/// The most one update adds to that: a frame that compiled pipelines for half a minute is not half a minute of loading
+/// that stood still.
+const STALL_STEP: std::time::Duration = std::time::Duration::from_millis(250);
+/// The wait in a session, counted in ticks (`SessionRules::lockstep_streaming`): the wall clock would make the
 /// moment the car is placed depend on how fast this machine loads (`docs/specs/multiplayer/determinism.md`, D2).
 const ROAD_WAIT_TICKS: u32 = 600;
 
-/// How long a car has waited for the road: the wall clock, and the updates that passed.
+/// How long a car has waited for the road: the wall clock, the updates that passed, and how long the loading stood still.
 #[derive(Debug)]
 pub(super) struct RoadWait {
     since: std::time::Instant,
     ticks: u32,
+    /// `Residency::progress` at the last update, when that was, and the time since the progress last changed.
+    progress: u64,
+    updated: std::time::Instant,
+    stalled: std::time::Duration,
 }
 
 impl RoadWait {
     fn new() -> Self {
-        Self { since: std::time::Instant::now(), ticks: 0 }
+        let now = std::time::Instant::now();
+        Self { since: now, ticks: 0, progress: 0, updated: now, stalled: std::time::Duration::ZERO }
     }
 
-    /// Counts one more update; the time waited so far in seconds, and whether the wait is over. A session counts ticks,
-    /// single player the wall clock. Initial career loads also need time to process streamed tiles:
-    /// one slow upload can otherwise exhaust the clock and abandon the car for the free camera.
-    fn tick(&mut self, by_ticks: bool, initial_career: bool) -> (f32, bool) {
+    /// Counts one more update; the time waited so far in seconds, and whether the wait is over. A session counts ticks;
+    /// single player waits for as long as the loading's `progress` moves.
+    fn tick(&mut self, by_ticks: bool, progress: u64) -> (f32, bool) {
         self.ticks = self.ticks.saturating_add(1);
-        let elapsed = self.since.elapsed();
-        let tick_limit = self.ticks > ROAD_WAIT_TICKS;
+        let step = std::mem::replace(&mut self.updated, std::time::Instant::now()).elapsed().min(STALL_STEP);
+        self.stalled += step;
+        if self.progress != progress {
+            self.progress = progress;
+            self.stalled = std::time::Duration::ZERO;
+        }
         match by_ticks {
-            true => (self.ticks as f32 / 60.0, tick_limit),
-            false => (elapsed.as_secs_f32(), elapsed > ROAD_WAIT && (!initial_career || tick_limit)),
+            true => (self.ticks as f32 / 60.0, self.ticks > ROAD_WAIT_TICKS),
+            false => (self.since.elapsed().as_secs_f32(), self.stalled > ROAD_STALL),
         }
     }
 }
@@ -91,9 +104,10 @@ impl WorldScene {
             return;
         };
         let loaded = self.residency.complete();
-        let initial_career = !loaded && !request.strict && !drive.has_sim() && self.career.handle.is_active();
-        let (waited, timed_out) =
-            self.waiting_since.get_or_insert_with(RoadWait::new).tick(self.rules.lockstep_streaming, initial_career);
+        let (waited, timed_out) = self
+            .waiting_since
+            .get_or_insert_with(RoadWait::new)
+            .tick(self.rules.lockstep_streaming, self.residency.progress());
         if !loaded && !timed_out {
             return;
         }
@@ -265,16 +279,22 @@ mod reset_snap_tests {
     }
 
     #[test]
-    fn a_slow_first_upload_does_not_cancel_the_career_car() {
+    fn a_slow_load_keeps_the_car_waiting_while_it_moves() {
+        let long = ROAD_STALL + std::time::Duration::from_secs(1);
         let mut wait = RoadWait::new();
-        wait.since -= ROAD_WAIT + std::time::Duration::from_secs(1);
-        assert!(!wait.tick(false, true).1);
-        assert!(wait.tick(false, false).1, "ordinary placement still has the wall-clock limit");
-        wait.ticks = ROAD_WAIT_TICKS;
-        assert!(wait.tick(false, true).1, "a missing road still has a bounded fallback");
+        (wait.since, wait.stalled) = (wait.since - long, long);
+        assert!(!wait.tick(false, 1).1, "a tile arrived: the wait goes on, however long it has taken");
+        wait.updated -= long;
+        assert!(!wait.tick(false, 1).1, "one long frame is not loading that stands still");
+        wait.stalled = long;
+        assert!(wait.tick(false, 1).1, "loading that stands still has a bounded fallback");
+    }
+
+    #[test]
+    fn a_session_counts_its_wait_in_ticks() {
         let mut session = RoadWait::new();
         session.ticks = ROAD_WAIT_TICKS;
-        assert!(session.tick(true, true).1, "lockstep ignores the wall clock");
+        assert!(session.tick(true, 1).1, "progress differs between machines, so lockstep ignores it");
     }
 
     #[test]

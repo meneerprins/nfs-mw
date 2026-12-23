@@ -64,6 +64,10 @@ script of 2400 ticks. The original bar is therefore a looping animation, not a p
     readiness is the streamer's residency state (`residency.complete()`), which Bevy does not see; using Bevy's would
     need a second signal that mirrors it. This was judged from the codebase, not from the Bevy 0.20 release notes
     (not checked in this pass).
+- **A slow load.** The car waits for the road under it for as long as loading moves (`RoadWait` in `drive_input.rs`):
+  sections arrive or go to the GPU. The first start of a new build compiles its pipelines and can take half a minute.
+  Only when nothing moved for 30 s is the car put on the nearest road, and with no road in reach the free camera
+  takes over. A session counts ticks instead, so that every machine places the car on the same one.
 - **Concealment.** The world is still updated while loading, so it streams. `Pausable` (`scene.rs`) conceals it while the
   flag is set: the frame is computed (camera and physics read the aspect) but not drawn, the HUD is hidden, the engine
   and traffic sounds are dropped, and the mouse is not captured. The black frame behind the loading package is the
