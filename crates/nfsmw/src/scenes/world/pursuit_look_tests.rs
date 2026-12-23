@@ -154,3 +154,12 @@ fn a_frame_with_no_effect_is_not_changed_by_the_share() {
     assert_eq!(quiet.scaled(HELMET_SHARE), quiet);
     assert_eq!(quiet.scaled(1.0), quiet, "a full share is the frame itself");
 }
+
+#[test]
+fn a_scripted_pulse_uses_the_effect_curve_without_starting_a_pursuit() {
+    let mut look = fixture();
+    look.hold();
+    assert_eq!(look.photo_brightness(0.0), 3.0);
+    assert_eq!(look.photo_brightness(0.6), 1.0);
+    assert_eq!(look.update(3.0, true, 0.1, 0.1).look.brightness, 1.0);
+}

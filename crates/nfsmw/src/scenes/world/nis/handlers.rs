@@ -23,6 +23,7 @@ pub const BLACK_FADE_PACKAGE: &str = "BLACK_FADE_OUT.fng";
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct NisScreen {
     flash: Option<Flash>,
+    photo_age: Option<f32>,
     overlay: Option<Overlay>,
     fade: Option<Fade>,
     /// The scene ended black, and the world has not taken the black over yet.
@@ -109,6 +110,9 @@ impl NisScreen {
 
     /// Runs `dt` seconds of scene time: the flash fades, and it ends when its length has passed.
     pub fn advance(&mut self, dt: f32) {
+        if let Some(age) = &mut self.photo_age {
+            *age += dt.max(0.0);
+        }
         if let Some(fade) = self.fade.as_mut() {
             fade.elapsed += dt.max(0.0);
         }
@@ -117,6 +121,16 @@ impl NisScreen {
         if flash.elapsed >= flash.length {
             self.flash = None;
         }
+    }
+
+    fn camera_photo(&mut self, racers: usize) {
+        if racers == 2 {
+            self.photo_age = Some(0.0);
+        }
+    }
+
+    pub fn photo_age(&self) -> Option<f32> {
+        self.photo_age
     }
 
     /// The flash's white now: 1 at its start, falling to 0 at its end. `None` when no flash shows.
@@ -187,10 +201,14 @@ impl NisScreen {
 pub(super) enum Request {
     /// Queue the phone call or message `id` through the career phone.
     Call(u32),
+    DDaySpeech,
     Rain(f32),
     Lighting(super::SceneLighting),
     /// Play a named effect at a point of the scene.
     Effect(EffectRequest),
+    Geometry(String, bool),
+    Object(u32, nfsmw_data::world::sequences::WorldEvent),
+    PhotoPulse,
     /// End every particle effect now.
     StopEffects,
 }
@@ -243,14 +261,10 @@ pub(super) fn dispatch(event: NisEvent, screen: &mut NisScreen) -> Option<Reques
             log::debug!("NIS aerodynamics {factor}: the scene's free cars have no downforce of their own here");
             None
         }
-        NisEvent::PhotoFinish => {
-            log::debug!("NIS photo finish: its flash pulse and sound pause are not drawn");
-            None
-        }
-        NisEvent::DDaySpeech => {
-            log::debug!("NIS D-Day speech: no speech line is played");
-            None
-        }
+        NisEvent::Geometry { name, enabled } => Some(Request::Geometry(name, enabled)),
+        NisEvent::Object { system, cue } => Some(Request::Object(system, cue)),
+        NisEvent::PhotoFinish => Some(Request::PhotoPulse),
+        NisEvent::DDaySpeech => Some(Request::DDaySpeech),
         NisEvent::RoadNoise(off) => {
             log::debug!("NIS road noise off {off}: the cars' road noise is not changed");
             None
@@ -268,6 +282,18 @@ impl WorldScene {
     pub(in crate::scenes::world) fn apply_nis_events(&mut self, events: Vec<NisEvent>) {
         for event in events {
             match dispatch(event, self.nis.screen_mut()) {
+                Some(Request::DDaySpeech) => crate::audio::nis::note_dday_speech(),
+                Some(Request::Object(system, cue)) => self.nis.object_cues.push((system, cue)),
+                Some(Request::Geometry(name, enabled)) => {
+                    let Some(group) = self.scenery_groups.named(&name).map(|g| g.number) else { continue };
+                    self.nis.group_states.entry(group).or_insert_with(|| self.scenery_groups.state(group));
+                    self.switch_scenery_group(group, enabled.then_some(false));
+                }
+                Some(Request::PhotoPulse) => {
+                    if let Some(race) = &self.race {
+                        self.nis.screen_mut().camera_photo(race.plan.len());
+                    }
+                }
                 Some(Request::Rain(amount)) => self.rain.set_nis_override(amount),
                 Some(Request::Lighting(light)) => {
                     self.nis_lighting(light);

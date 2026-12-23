@@ -147,6 +147,10 @@ impl WorldScene {
             if self.nis.screen_mut().take_held_black() {
                 self.screen_fade.set_black();
             }
+            self.nis.object_cues.clear();
+            for (group, state) in std::mem::take(&mut self.nis.group_states) {
+                self.switch_scenery_group(group, state);
+            }
             self.finish_nis_cars();
             if let Some(name) = ending.filter(|_| crate::parity::nis_capture::enabled()) {
                 self.note_nis_capture_end(&name);

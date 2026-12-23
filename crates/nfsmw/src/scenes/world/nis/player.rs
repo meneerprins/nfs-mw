@@ -140,6 +140,8 @@ pub struct NisPlayer {
     /// A start scene's stream continues through 3–2–1 after its camera ends.
     countdown_audio: Option<NisAudioRequest>,
     audio_serial: u32,
+    pub(super) object_cues: Vec<(u32, nfsmw_data::world::sequences::WorldEvent)>,
+    pub(super) group_states: std::collections::BTreeMap<u16, Option<bool>>,
 }
 
 impl NisPlayer {
@@ -296,6 +298,9 @@ impl NisPlayer {
             }
             false
         });
+        for motion in &mut playing.motion {
+            motion.advance_rev(step);
+        }
         self.screen.advance(dt);
         if finished {
             self.end(NisOutcome::Completed);
@@ -403,19 +408,6 @@ impl NisPlayer {
 
     pub fn end_countdown_audio(&mut self) {
         self.countdown_audio = None;
-    }
-
-    /// The linked player's engine curve, or the primary race-start cue for a custom grid slot with no authored curve.
-    pub fn player_rev(&self) -> Option<nfsmw_data::sound::NisRev> {
-        let playing = self.play.as_ref()?;
-        let revs = playing.revs.as_ref()?;
-        let time = playing.run.elapsed();
-        let slot =
-            playing.links.as_ref()?.iter().find(|(_, target)| *target == super::cars::Target::Player).map(|p| p.0);
-        if let Some(curve) = slot.and_then(|slot| revs.sample(slot, time)) {
-            return Some(curve);
-        }
-        self.player_stays.then(|| revs.sample(0, time)).flatten()
     }
 
     /// Records whether the playing scene's voice plays, as the audio plugin reports it each frame. A voice that stops

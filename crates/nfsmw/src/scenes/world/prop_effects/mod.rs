@@ -153,8 +153,12 @@ impl ObjectFx {
     }
 
     pub fn step(&mut self, props: &super::props::PropWorld, dt: f32) {
+        self.step_with(dt, |source| props.effect_frame(source.id, source.effect.position));
+    }
+
+    pub fn step_with(&mut self, dt: f32, mut frame: impl FnMut(&Source) -> Option<Frame>) {
         for live in &mut self.live {
-            live.step(props, dt);
+            live.step(dt, &mut frame);
         }
         self.live.retain(|live| live.emitters.iter().any(|(_, e)| !e.is_empty() || !e.finished_spawning()));
     }

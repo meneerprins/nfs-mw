@@ -358,29 +358,8 @@ fn the_audio_request_is_the_playing_scene_until_it_ends() {
     assert_eq!(nis.audio_request(), None);
 }
 
-#[test]
-fn custom_grid_slots_retain_the_primary_intro_engine_cue() {
-    let mut bytes = Vec::new();
-    for slot in 0..16 {
-        bytes.extend_from_slice(&(2 * u32::from(slot == 0)).to_le_bytes());
-        if slot == 0 {
-            for time in [0.0_f32, 1.0] {
-                bytes.extend_from_slice(&time.to_le_bytes());
-                bytes.extend_from_slice(&4200_i32.to_le_bytes());
-                bytes.extend_from_slice(&70_i32.to_le_bytes());
-            }
-        }
-    }
-    for links in [vec![(3, Target::Player)], Vec::new()] {
-        let mut nis = NisPlayer::default();
-        nis.start(plan("IntroNis04", NisKind::Intro)).unwrap();
-        nis.play.as_mut().unwrap().revs = Some(nfsmw_data::sound::NisRevs::parse(&bytes).unwrap());
-        nis.set_links(links);
-        assert_eq!(nis.player_rev(), None, "other scenes must not borrow the primary cue");
-        nis.keep_player_in_place();
-        assert_eq!(nis.player_rev().unwrap().rpm, 4200.0);
-    }
-}
+#[path = "player_actor_tests.rs"]
+mod actors;
 
 #[test]
 fn completed_and_skipped_race_intros_select_the_countdown_section() {

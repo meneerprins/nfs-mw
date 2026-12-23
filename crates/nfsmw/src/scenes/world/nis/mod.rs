@@ -32,6 +32,7 @@ mod intro_grid;
 mod kind;
 mod light;
 mod loading;
+mod object_cues;
 mod opening_crash;
 mod player;
 mod race_grid;
@@ -41,7 +42,6 @@ mod scene_list;
 mod skin;
 mod world;
 
-#[cfg(test)]
 pub(super) use cars::Target;
 pub(super) use command::nis_command;
 pub(super) use kind::NisKind;
