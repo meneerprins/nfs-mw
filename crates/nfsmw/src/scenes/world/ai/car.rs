@@ -359,9 +359,11 @@ impl AiCar {
 
     /// The think of the car's role: traffic follows its lane, a cop chases the player.
     fn think<R: RandomSource>(&mut self, ctx: &mut Ctx<'_, R>, collision: &blackbox_collision::CollisionWorld) {
-        self.think_delta = match self.has_thought {
-            true => self.think_elapsed,
-            false => self.think_steps() as f32 * self.step_delta,
+        self.think_delta = match self.role {
+            Role::Cop(_) => cop::think_delta(self.step_delta),
+            Role::Traffic if self.patrol => cop::think_delta(self.step_delta),
+            _ if self.has_thought => self.think_elapsed,
+            _ => self.think_steps() as f32 * self.step_delta,
         };
         self.think_elapsed = 0.0;
         self.has_thought = true;

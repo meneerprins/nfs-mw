@@ -24,14 +24,6 @@ impl AiCar {
         &mut self.sim
     }
 
-    /// Simulation time covered by the next staggered pursuit decision.
-    pub(in crate::scenes::world::ai) fn next_think_delta(&self, dt: f32) -> f32 {
-        match self.has_thought {
-            true => self.think_elapsed + dt,
-            false => super::cop::THINK_STEPS as f32 * dt,
-        }
-    }
-
     /// Makes this car a roadblock car: it stays where it was placed with the brakes on.
     pub fn set_roadblock(&mut self) {
         self.roadblock = true;
