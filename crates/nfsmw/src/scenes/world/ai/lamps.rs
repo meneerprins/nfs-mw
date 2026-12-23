@@ -158,7 +158,8 @@ impl TrafficWorld {
         props: &'a PropWorld,
     ) -> impl Iterator<Item = (super::signal_props::Lamp, Light, f32)> + 'a {
         self.signal_lamps.lights().filter_map(move |(index, lamp)| {
-            if !near(lamp.position, camera) || lamp.prop.is_some_and(|id| props.hidden(id)) {
+            // A released head can still be drawn as debris away from the cached signal position.
+            if !near(lamp.position, camera) || lamp.prop.is_some_and(|id| !props.fixture_powered(id)) {
                 return None;
             }
             let cosine = lamp.forward.dot((camera - lamp.position).normalize_or_zero());
