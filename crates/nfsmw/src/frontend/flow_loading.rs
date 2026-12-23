@@ -180,7 +180,7 @@ impl Frontend {
         }
         if std::mem::take(&mut self.safe_house_start.pending) {
             let zone = self.safe_house_start.start_zone();
-            world.start_at_safe_house(zone.as_deref());
+            world.start_at_safe_house(zone.as_deref(), self.safe_house_start.zone.as_deref());
         }
         if let Some(point) = self.jump_start.take() {
             world.start_at_point(point);
