@@ -415,6 +415,7 @@ fn assemble(
         screen_control_off: true,
         queued_captures: Default::default(),
         surface_missed: false,
+        spare_output: None,
         reuse: Default::default(),
     };
     let white = [255u8; 4];

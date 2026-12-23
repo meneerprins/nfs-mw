@@ -13,6 +13,7 @@ mod cull;
 #[cfg(test)]
 mod cull_tests;
 mod display;
+mod display_power;
 #[cfg(all(windows, feature = "streamline", streamline_sdk))]
 mod dlss;
 mod draw_list;
@@ -78,6 +79,7 @@ mod shadows;
 mod sized;
 mod sky;
 mod slots;
+mod spare_output;
 mod spatial_aa;
 mod sun_glare;
 mod surface;
@@ -202,6 +204,8 @@ pub struct Renderer {
     queued_captures: queued::QueuedCaptures,
     /// The window had no image for the last frame (minimised, resized): the next one acquires before recording.
     surface_missed: bool,
+    /// Where frames go while the display is off.
+    spare_output: Option<spare_output::SpareOutput>,
     /// The kept scene image a still frame shows again (`reuse.rs`).
     reuse: reuse::Reuse,
 }
