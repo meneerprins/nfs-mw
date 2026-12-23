@@ -12,20 +12,27 @@ struct Slide {
     locked: (bool, bool),
     burnout: f32,
     velocity: Vec3,
+    yaw_rate: f32,
+    steer: f32,
 }
 
 impl Slide {
     fn contacts(self, spot: CarSpot, treads: [Vec3; 4]) -> [Option<Contact>; 4] {
         let normal = spot.rotation * Vec3::Z;
-        let forward = spot.rotation * Vec3::X;
-        let road_speed = self.velocity.reject_from_normalized(normal).length();
+        let local = spot.rotation.inverse() * self.velocity;
         std::array::from_fn(|i| {
+            let angle = if i < 2 { self.steer } else { 0.0 };
+            let (sin, cos) = angle.sin_cos();
+            let rolling = Vec3::new(cos, sin, 0.0);
+            let forward = spot.rotation * rolling;
+            let velocity = local + self.yaw_rate * Vec3::Z.cross(treads[i]);
             let locked = if i < 2 { self.locked.0 } else { self.locked.1 };
-            let slip = match (locked, self.driven[i]) {
-                (true, _) => road_speed,
+            let longitudinal = match (locked, self.driven[i]) {
+                (true, _) => velocity.dot(rolling),
                 (false, true) => self.burnout.abs(),
                 _ => 0.0,
             };
+            let slip = longitudinal.hypot(velocity.dot(Vec3::Z.cross(rolling)));
             let smoke = ((slip - SMOKE_RANGE.0) / (SMOKE_RANGE.1 - SMOKE_RANGE.0)).clamp(0.0, 1.0);
             (smoke > 0.0).then(|| Contact {
                 point: spot.position + spot.rotation * treads[i],
@@ -43,22 +50,35 @@ impl Slide {
 }
 
 impl WorldScene {
-    /// Called before the scene records the new wheel positions. No streak across a camera cut.
-    pub(super) fn nis_tyre_smoke(&mut self, slot: usize, target: Target, spot: CarSpot, travel: [f32; 4], dt: f32) {
+    /// Use the displayed steering and suspension at the end of the step, with motion from the previous pose.
+    pub(super) fn nis_tyre_smoke(
+        &mut self,
+        slot: usize,
+        target: Target,
+        spot: CarSpot,
+        travel: [f32; 4],
+        dt: f32,
+        (velocity, yaw_rate): (Vec3, f32),
+    ) {
         let Some((motion, _)) = self.nis.car_motion(target) else { return };
         let locked = motion.brake_lock;
-        if !motion.attached || (motion.burnout == 0.0 && !locked.0 && !locked.1) {
+        if !motion.attached
+            || velocity.length() > 120.0
+            || (yaw_rate * dt).abs() > std::f32::consts::FRAC_PI_2
+            || self.nis.car_memory().is_some_and(|memory| memory.airborne(target))
+        {
             return;
         }
-        let Some(velocity) = self.nis.car_memory().and_then(|m| m.velocity(target, spot.position, dt)) else { return };
         let Some((treads, scale, _)) = self.target_treads(target) else { return };
         let treads = std::array::from_fn(|i| treads[i] + Vec3::Z * (travel[i] * scale));
         let geometry = match target {
-            Target::Player => self.players.lead().and_then(|p| p.sim()).map(|s| s.nis_geometry()),
-            Target::Traffic(i) | Target::Spawned(i) => self.traffic.as_ref().and_then(|t| t.nis_geometry(i)),
+            Target::Player => self.players.lead().and_then(|p| Some((p.sim()?.nis_geometry(), p.render_pose()))),
+            Target::Traffic(i) | Target::Spawned(i) => {
+                self.traffic.as_ref().and_then(|t| t.nis_geometry(i).zip(t.car_render_pose(i)))
+            }
         };
-        let Some((_, _, driven)) = geometry else { return };
-        let slide = Slide { driven, locked, burnout: motion.burnout, velocity };
+        let Some(((_, _, driven), pose)) = geometry else { return };
+        let slide = Slide { driven, locked, burnout: motion.burnout, velocity, yaw_rate, steer: pose.wheels[0].steer };
         if let Some(player) = self.players.lead_mut() {
             player.effects.actor_smoke(slot, slide.contacts(spot, treads), velocity, dt);
         }
@@ -71,14 +91,38 @@ mod tests {
     use glam::Quat;
 
     #[test]
+    fn lateral_slip_depends_on_steering_and_the_velocity_at_each_axle() {
+        let spot = CarSpot { position: Vec3::ZERO, rotation: Quat::IDENTITY };
+        let treads = [Vec3::X, Vec3::X, -Vec3::X, -Vec3::X];
+        let mut slide = Slide {
+            driven: [false; 4],
+            locked: (false, false),
+            burnout: 0.0,
+            velocity: Vec3::new(10.0, 5.0, 0.0),
+            yaw_rate: 0.0,
+            steer: 0.5_f32.atan(),
+        };
+        assert_eq!(slide.contacts(spot, treads).map(|c| c.is_some()), [false, false, true, true]);
+        slide.steer = 0.0;
+        slide.yaw_rate = 3.0;
+        assert_eq!(slide.contacts(spot, treads).map(|c| c.is_some()), [true, true, false, false]);
+    }
+
+    #[test]
     fn burnout_follows_driven_axles_in_either_direction_and_lock_needs_motion() {
         let spot = CarSpot {
             position: Vec3::new(1.0, 2.0, 3.0),
             rotation: Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
         };
         let treads = [Vec3::X, Vec3::X, -Vec3::X, -Vec3::X];
-        let mut slide =
-            Slide { driven: [false, false, true, true], locked: (false, false), burnout: -20.0, velocity: Vec3::ZERO };
+        let mut slide = Slide {
+            driven: [false, false, true, true],
+            locked: (false, false),
+            burnout: -20.0,
+            velocity: Vec3::ZERO,
+            yaw_rate: 0.0,
+            steer: 0.0,
+        };
         let contacts = slide.contacts(spot, treads);
         assert!(contacts[0].is_none() && contacts[1].is_none());
         assert_eq!(contacts[2].unwrap().smoke, 1.0);

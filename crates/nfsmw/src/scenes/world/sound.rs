@@ -53,17 +53,25 @@ impl WorldScene {
         let pose = self.players.lead()?.render_pose();
         let rev = self.nis.player_rev();
         let mut state = self.players.lead_mut()?.car_sound()?;
-        if let Some(rev) = rev {
-            let apply = |input: &mut blackbox_carsound::CarInput| {
+        let motion = self.nis.car_motion(super::nis::Target::Player).map(|(motion, _)| motion);
+        let apply = |input: &mut blackbox_carsound::CarInput| {
+            if let Some(motion) = motion {
+                input.nos_active = motion.nitro;
+                if let Some((rpm, throttle)) = motion.rev_input() {
+                    input.rpm_pct = rpm;
+                    input.throttle = throttle;
+                }
+            }
+            if let Some(rev) = rev {
                 input.rpm_pct = ((rev.rpm - 1000.0) / 9000.0).clamp(0.0, 1.0);
                 input.scripted_rpm = Some(rev.rpm);
                 input.throttle = rev.torque / 100.0;
                 input.pre_race = true;
-            };
-            apply(&mut state.input);
-            for tick in &mut state.ticks {
-                apply(&mut tick.input);
             }
+        };
+        apply(&mut state.input);
+        for tick in &mut state.ticks {
+            apply(&mut tick.input);
         }
         Some(self.listened_car_state(state, pose))
     }

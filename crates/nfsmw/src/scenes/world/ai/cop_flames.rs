@@ -1,4 +1,4 @@
-//! The nitrous flames of the police cars. Every car's tail-pipe effects play its nitrous group while its nitrous burns
+//! Nitrous flames for police and animated scene vehicles. Every car's tail-pipe effects play its nitrous group while its nitrous burns
 //! (`docs/specs/exhaust-flames.md` section 2); a cop has no shift timing, so it shows no gear-change flame and only the
 //! nitrous one. The flames are the player's [`ExhaustFlames`], one per cop car that has burned nitrous near the camera,
 //! loaded on the frame after its first burn and freed when the car is gone, far away or the setting is off.
@@ -36,10 +36,13 @@ impl TrafficWorld {
         camera: Vec3,
     ) {
         let near = |key: u32| {
-            self.cars
-                .iter()
-                .find(|car| car.render_key() == key)
-                .filter(|car| enabled && car.is_cop() && car.position().distance(camera) < DISTANCE)
+            self.cars.iter().find(|car| car.render_key() == key).filter(|car| {
+                enabled
+                    && car.scene_flames().map_or_else(
+                        || car.is_cop() && car.position().distance(camera) < DISTANCE,
+                        |(at, _)| at.distance(camera) < DISTANCE,
+                    )
+            })
         };
         let (kept, gone): (Vec<_>, Vec<_>) =
             std::mem::take(&mut self.cop_flames.cars).into_iter().partition(|(key, _)| near(*key).is_some());
@@ -57,7 +60,10 @@ impl TrafficWorld {
                 return;
             }
             let key = car.render_key();
-            let wanted = car.is_cop() && car.nitrous_burning() && car.position().distance(camera) < DISTANCE;
+            let wanted = match car.scene_flames() {
+                Some((at, burning)) => burning && at.distance(camera) < DISTANCE,
+                None => car.is_cop() && car.nitrous_burning() && car.position().distance(camera) < DISTANCE,
+            };
             if !wanted || self.cop_flames.cars.iter().any(|(k, _)| *k == key) {
                 continue;
             }
@@ -66,6 +72,16 @@ impl TrafficWorld {
             flames.load(renderer, dir, db, car.model());
             self.cop_flames.cars.push((key, flames));
             loads += 1;
+        }
+    }
+
+    /// During a shot the ordinary simulation is paused. Age unrelated particles without respawning them.
+    pub(in crate::scenes::world) fn step_scene_flames(&mut self, dt: f32) {
+        for (key, flames) in &mut self.cop_flames.cars {
+            match self.cars.iter().find(|car| car.render_key() == *key && car.scene_flames().is_some()) {
+                Some(car) => flames.step(dt, &car.flame_state()),
+                None => flames.age(dt),
+            }
         }
     }
 

@@ -30,6 +30,14 @@ pub(super) fn mapped_ground(at: Vec3, street: Vec3, probe: impl Fn(f32, f32) -> 
     probe(street.z + 2.0, street.z - 2.0)
 }
 
+/// Use the grid deck only near the seated car. Never move an actor sideways.
+pub(super) fn grid_ground(at: Vec3, grid: Vec3, probe: impl Fn(f32, f32) -> Option<f32>) -> Option<f32> {
+    if at.truncate().distance(grid.truncate()) > 16.0 {
+        return None;
+    }
+    probe(grid.z + 2.0, grid.z - 2.0)
+}
+
 /// Sample the tread footprint on the centre's road deck, fit its grade and
 /// bank, then sample at the rotated tyre positions for individual wheel travel.
 pub(super) fn place(

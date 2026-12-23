@@ -17,7 +17,13 @@ use crate::viewer::Scene;
 fn the_nis_shell_scene_drives_its_listed_racers_and_ends_black() {
     let (mut scene, mut renderer) = prologue_world();
     let input = ActionState::default();
-    let mut step = |scene: &mut WorldScene| scene.update(&mut renderer, &input, STEP);
+    let mut step = |scene: &mut WorldScene| {
+        scene.update(&mut renderer, &input, STEP);
+        // Scene traffic is requested after the racers link. A headless replay can outrun the asset worker.
+        if !scene.nis.cop_waiting().is_empty() {
+            super::ai::load_requested(scene, &mut renderer, true, true);
+        }
+    };
     let mut frames = 0;
     // Started directly: the queue would also build the career's car, which needs a loaded profile.
     let started = scene.start_race("16.8.1", RaceOptions { career: true, ..Default::default() });
@@ -45,11 +51,43 @@ fn the_nis_shell_scene_drives_its_listed_racers_and_ends_black() {
             "racer {racer} drives a channel of the scene"
         );
     }
+    let mut braking = false;
+    let mut first = None;
+    let mut last = None;
     while scene.nis.is_playing() {
         step(&mut scene);
         frames += 1;
         assert!(frames < 80_000, "EndingNis03 never ended");
+        let Some(t) = scene.nis.scene_time() else { continue };
+        // Its animation slows and reverses during the release. The car crosses the junction under physics.
+        if (4.4..6.1).contains(&t) {
+            let traffic = scene.traffic.as_ref().unwrap();
+            let wagon = scene
+                .nis
+                .linked_cars()
+                .into_iter()
+                .find(|&i| traffic.scene_model_name(i).is_some_and(|s| s.eq_ignore_ascii_case("trafstwag")))
+                .expect("the released station wagon");
+            let at = traffic.car_render_pose(wagon).unwrap().position;
+            first.get_or_insert(at.x);
+            if let Some(previous) = last {
+                assert!(at.x >= previous - 0.01, "wagon reversed at {t} from {previous} to {}", at.x);
+            }
+            last = Some(at.x);
+        }
+        if !braking && (7.8..8.0).contains(&t) {
+            let drive = scene.players.lead_mut().unwrap();
+            assert!(drive.lamp_source().3.brake_surfaces_on(), "the BMW locks both axles");
+            if drive.effects.can_emit_smoke() {
+                let pose = drive.render_pose();
+                assert!(!drive.effects.build(pose.position, glam::Vec3::X).particles.is_empty());
+            }
+            braking = true;
+        }
     }
+    assert!(braking, "the scene reached the braking shot");
+    let distance = last.unwrap() - first.unwrap();
+    assert!((20.0..32.0).contains(&distance), "wagon travelled {distance} m");
     assert_eq!(scene.screen_fade.alpha(), 1.0, "the scene's fade to black holds after it");
 }
 
