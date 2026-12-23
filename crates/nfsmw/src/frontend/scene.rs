@@ -9,7 +9,6 @@ use blackbox_gfx::{FrameParams, Instance, Projection, RenderBackend};
 use glam::{Mat4, Vec3};
 
 use game_install::GameDir;
-use nfsmw_data::car::{CarModel, LoadOptions};
 
 use super::camera_rig::CameraRig;
 use super::look::Look;
@@ -23,7 +22,8 @@ use crate::settings::CarShading;
 use crate::settings::fe_shadows;
 use crate::viewer::Scene;
 
-use self::build::{Build, Staged};
+use self::build::Build;
+use self::cars::Cars;
 
 /// Seconds the camera takes to settle on the menu pose after the menus come up. The original's camera mover runs
 /// its moves for 0.5 s (a constant read from the executable); its shots are not read yet, so this one shot is ours.
@@ -65,6 +65,8 @@ pub struct MenuScene {
     intro: f32,
     /// The car and the room being read and uploaded (`backdrop_build.rs`); the backdrop is ready when it is done.
     build: Build,
+    /// The cars kept or read beside the one on show (`backdrop_cars.rs`).
+    cars: Cars,
     /// Resolution and quality of the stationary room capture currently submitted to the renderer.
     reflection: Option<(blackbox_gfx::ReflectionQuality, u32)>,
     /// What the shadow casters and the floor capture were last made from (`backdrop_still.rs`).
@@ -95,73 +97,6 @@ impl MenuScene {
     /// Whether the front end's camera, not the orbit camera, shows this backdrop.
     fn uses_rig(&self) -> bool {
         self.look.camera_intro().is_some() && self.rig.pose().is_some()
-    }
-}
-
-impl MenuScene {
-    /// Takes what the worker read: the room is uploaded now, the car on the next update. A worker that panicked, or found
-    /// no car, leaves the flat backdrop.
-    fn staged(&mut self, renderer: &mut dyn RenderBackend, staged: Staged) {
-        let Some((model, options)) = staged.car else { return };
-        if self.room.is_none() {
-            let fx = staged.room.as_ref().zip(self.dir.clone());
-            self.fx = fx.and_then(|(data, dir)| RoomFx::new(dir, data.placements().to_vec()));
-            self.room = staged.room.map(|data| Room::upload(renderer, &data));
-        }
-        self.build = Build::Car(Box::new(model), options);
-    }
-
-    /// Uploads the car and starts its camera.
-    fn upload_car(&mut self, renderer: &mut dyn RenderBackend, model: CarModel, options: LoadOptions) {
-        let Some(dir) = self.dir.clone() else { return };
-        let mut car = CarScene::new(model, 0.0).with_source(dir, options);
-        car.set_car_shading(self.shading);
-        // The room has its own floor at the same height; the car's placeholder floor would z-fight with it.
-        car.placeholder_floor = self.room.is_none();
-        let stand = self.look.stage().car_stand();
-        car.stand_on(stand.yaw, stand.sink);
-        if let Err(e) = car.init(renderer) {
-            log::warn!("the menu backdrop has no car: {e:#}");
-            car.close(renderer);
-            return;
-        }
-        let camera = car.camera_mut();
-        self.rest = (camera.yaw, camera.distance);
-        // With the front end's camera there is no intro of the orbit camera: the camera's own intro is the one.
-        self.intro = if self.uses_rig() { INTRO_SECONDS } else { 0.0 };
-        if let Some(mut previous) = self.car.replace(car) {
-            previous.close(renderer);
-        }
-        self.awaiting_car = false;
-        self.still = None;
-    }
-
-    /// One step of the build, never blocking: takes the worker's result once it is done, then uploads the room, then the
-    /// car, a step a frame.
-    fn advance(&mut self, renderer: &mut dyn RenderBackend) {
-        match std::mem::take(&mut self.build) {
-            Build::Idle => {}
-            Build::Reading(worker) => {
-                if !worker.is_finished() {
-                    self.build = Build::Reading(worker);
-                    return;
-                }
-                match worker.join() {
-                    Ok(staged) => self.staged(renderer, staged),
-                    Err(_) => log::warn!("the menu backdrop worker panicked"),
-                }
-            }
-            Build::Car(model, options) => self.upload_car(renderer, *model, options),
-        }
-    }
-
-    /// Builds the whole backdrop now, waiting for the worker (tests that need the car in place).
-    #[cfg(test)]
-    pub fn settle(&mut self, renderer: &mut dyn RenderBackend) {
-        while self.build.pending() {
-            self.advance(renderer);
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
     }
 }
 
@@ -219,12 +154,23 @@ impl Scene for MenuScene {
         if self.look.stage() != look.stage() {
             return false;
         }
-        let Some(dir) = self.dir.clone() else { return false };
+        if self.dir.is_none() {
+            return false;
+        }
         self.look = look;
-        self.build = Build::start(dir, self.look.clone());
+        self.begin_build();
         self.awaiting_car = true;
         self.still = None;
         true
+    }
+
+    fn prepare_menu(&mut self, looks: Vec<Look>) {
+        self.set_nearby(looks);
+    }
+
+    /// The menus are gone for a while: only the car they come back with stays uploaded.
+    fn parked(&mut self, renderer: &mut dyn RenderBackend) {
+        self.cars.release(renderer);
     }
 
     fn set_car_shading(&mut self, shading: CarShading) {
@@ -252,7 +198,7 @@ impl Scene for MenuScene {
         if let Some(intro) = self.look.camera_intro() {
             self.rig.begin(&dir, self.look.stage(), intro);
         }
-        self.build = Build::start(dir, self.look.clone());
+        self.begin_build();
         Ok(())
     }
 
@@ -264,6 +210,7 @@ impl Scene for MenuScene {
         self.still = None;
         // A worker still reading is left to finish; its result is dropped with the handle.
         self.build = Build::Idle;
+        self.cars.release(renderer);
         if let Some(mut car) = self.car.take() {
             car.close(renderer);
         }
@@ -433,6 +380,8 @@ pub struct Pausable {
 
 #[path = "backdrop_build.rs"]
 mod build;
+#[path = "backdrop_cars.rs"]
+mod cars;
 
 #[path = "garage_backdrop.rs"]
 pub(crate) mod garage;

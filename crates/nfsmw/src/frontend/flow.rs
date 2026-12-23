@@ -184,6 +184,8 @@ pub struct Frontend {
     end_game_shown: Option<String>,
     /// What the menu backdrop shows, in the window or parked while the world has it (`sync_backdrop`).
     pub(super) look: Look,
+    /// The screen the backdrop's neighbours were last asked for (`sync_backdrop`).
+    nearby_for: Option<blackbox_feng::PackageId>,
     /// A look the command line fixed (`view-screen --look`): the screens do not change it.
     pub(super) look_override: Option<Look>,
     /// The camera of the menu backdrops, which the screens move (`camera_rig.rs`).
@@ -272,6 +274,7 @@ impl Frontend {
             in_safe_house: false,
             origin: QuitTo::Main,
             look: Look::Main,
+            nearby_for: None,
             look_override: None,
             camera: CameraRig::default(),
             auto_shop_requested: false,
@@ -395,6 +398,7 @@ impl Frontend {
             return;
         }
         let wanted = self.look_override.clone().or_else(|| self.screens.look());
+        let changed = wanted.as_ref().is_some_and(|look| *look != self.look);
         if let Some(look) = wanted.filter(|look| *look != self.look) {
             log::info!("menu backdrop: {look:?}");
             self.look = look;
@@ -404,6 +408,12 @@ impl Frontend {
                 self.replace_scene(host, Box::new(scene), false);
                 self.menu_in_window = true;
             }
+        }
+        // The cars next to the shown one are made ready, on a switch and when a screen that switches cars comes up.
+        let top = self.screens.top_id();
+        if changed || self.nearby_for != top {
+            self.nearby_for = top;
+            host.scene.prepare_menu(self.screens.nearby_looks());
         }
         // The screen on top moves the camera to its pose, also when it comes back to the top as the one above closes.
         if let Some(pose) = self.screens.pose() {

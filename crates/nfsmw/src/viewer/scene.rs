@@ -170,10 +170,10 @@ pub trait Scene {
     fn title(&self) -> String;
     /// Upload the initial resources.
     fn init(&mut self, renderer: &mut dyn RenderBackend) -> Result<()>;
-    /// Release scene-owned resources before replacement; free this scene's GPU resources before it is dropped. The
-    /// host calls it when the scene leaves the window, unless the scene is parked for reuse. Repeated calls must be
-    /// harmless.
+    /// Release this scene's GPU resources before it is dropped, unless it is `parked`. Repeated calls must be harmless.
     fn close(&mut self, _renderer: &mut dyn RenderBackend) {}
+    /// The scene leaves the window but is kept for reuse: it releases what it can build again.
+    fn parked(&mut self, _renderer: &mut dyn RenderBackend) {}
     /// The scene is put back in the window after another scene had it: re-apply the renderer state it relies on.
     fn reattached(&mut self, _renderer: &mut dyn RenderBackend) {}
     /// Advance by `dt` seconds: camera, streaming, uploads.
@@ -389,10 +389,12 @@ pub trait Scene {
     fn retarget_menu(&mut self, _look: crate::frontend::Look) -> bool {
         false
     }
+    /// The menu cars a switch may ask for next, nearest first.
+    fn prepare_menu(&mut self, _looks: Vec<crate::frontend::Look>) {}
     /// A menu is up over this scene (the backdrop, or the frozen world under the pause menu or the loading screen):
     /// nothing in the picture moves unless the camera or the instances do, so the game caps the frame rate there and
-    /// a frame that looks like the last one is not drawn again (`app/render/static_frame.rs`). Anything that
-    /// animates by itself, or changes the renderer's state while running, must answer `false`.
+    /// a frame that looks like the last one is not drawn again (`app/render/static_frame.rs`). A scene that animates
+    /// by itself, or changes the renderer's state while running, must answer `false`.
     fn menu_frame(&self) -> bool {
         false
     }

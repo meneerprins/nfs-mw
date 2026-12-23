@@ -151,7 +151,10 @@ impl Host {
     /// Like [`Host::replace_scene`], but the scene it replaces is parked for [`Host::restore_parked_menu`] instead of
     /// closed. Only one scene is parked: a menu parked before is closed now.
     pub fn replace_scene_parking_old(&mut self, scene: Box<dyn Scene>) -> anyhow::Result<()> {
-        let old = self.install(scene)?;
+        let mut old = self.install(scene)?;
+        if let Some(renderer) = self.renderer.as_mut() {
+            old.parked(renderer.as_mut());
+        }
         let stale = self.parked_menu.replace(old);
         if let Some(mut stale) = stale {
             self.close_scene(stale.as_mut());

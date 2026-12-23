@@ -106,6 +106,11 @@ pub trait ScreenLogic: Send + Sync {
         None
     }
 
+    /// The backdrops one press away from the current one, nearest first: the cars before and after the shown one.
+    fn nearby_looks(&self) -> Vec<crate::frontend::look::Look> {
+        Vec::new()
+    }
+
     /// Override the package's camera collection when this logic selects its context.
     fn pose(&self) -> Option<&'static str> {
         None
