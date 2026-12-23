@@ -316,9 +316,9 @@ The remake limits the HUD failure event to cameras that can still be completed,
 using the same active check as the minimap. Crossing a locked or completed camera leaves any current message
 alone. This deliberately narrows the original script's feedback in free roam. **[ours]**
 
-Every pass is written to the game's log, which the console shows, in the units the player chose (`speed_units`):
-`speed camera: too slow, 143 km/h, target 180 km/h`, `speed camera: passed, 214 km/h, target 180 km/h`, and for a trap that cannot
-complete a reason: `(not armed: bin 9 is not entered yet)` or `(already done)`. [ours]
+Only an active pass is logged. Completed and locked cameras do not start a report,
+send feedback or interrupt music. A successful pass uses the installed
+[photo camera](roaming-presentation.md).
 
 On Continue from the free-roam speed camera photo the game resumes driving and requests a profile autosave. The normal
 autosave gate applies. One PC capture wrote the completed camera, recorded speed and bin counter as the photo closed.

@@ -99,7 +99,7 @@ The camera uses the human car's transform at the cut and ends with the race.
   comparison with the original's picture of a track with an eye to the right **[unconfirmed]**.
 - **Keys 2 and above and the smoothing** of ICE keys are not applied (`docs/formats/animation.md`).
 - **`PHOTOFINISH_RIVAL`** is never chosen (section 2).
-- **The speed trap's camera** (`DefaultSpeed`) is in the pack but the trap's photo still shows the frozen game camera.
+- **Speed cameras.** Free-roam photos now use `DefaultSpeed`. See [the presentation rules](roaming-presentation.md).
 
 ## 5. Offscreen check
 
