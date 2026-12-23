@@ -149,6 +149,11 @@ impl CarTables {
         Ok(Self { types, stock: tables_for(stock, &mod_types) })
     }
 
+    /// Whether both were made from the same read of the same files, with the same mod cars published.
+    pub(super) fn is_same_read(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.stock, &other.stock)
+    }
+
     /// The car type whose geometry lives in `CARS/<folder>/`, or whose type name is `folder`.
     pub fn car_type_for_folder(&self, folder: &str) -> Option<&CarTypeInfo> {
         let in_folder = |t: &&CarTypeInfo| {

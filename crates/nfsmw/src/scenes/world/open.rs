@@ -199,7 +199,6 @@ impl WorldScene {
             let mut scene = Self {
                 detail: Default::default(),
                 garage: garage_catalog,
-                garage_parts: None,
                 garage_open: false,
                 overlay_open: false,
                 garage_backdrop: None,

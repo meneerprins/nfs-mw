@@ -160,12 +160,7 @@ impl WorldScene {
         if car.parts.is_some() {
             return Ok(());
         }
-        // A mod car published after the inventory was read is not in its tables: read it again.
-        if self.garage_parts.as_ref().is_none_or(|inventory| !inventory.knows(folder)) {
-            self.garage_parts = Some(customization::Inventory::load(&self.dir)?);
-        }
-        let mut catalog =
-            self.garage_parts.as_ref().context("part inventory unavailable")?.catalog(&self.dir, folder)?;
+        let mut catalog = customization::Inventory::shared(&self.dir)?.catalog(&self.dir, folder)?;
         crate::garage::listing::arrange(&mut catalog, &crate::i18n::game);
         car.parts = Some(catalog.into());
         Ok(())

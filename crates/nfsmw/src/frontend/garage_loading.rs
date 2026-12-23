@@ -7,7 +7,7 @@ pub(super) fn load(dir: &GameDir) -> Result<Loaded> {
     let mut model = crate::scenes::world::garage_catalog(dir, &physics)?;
     model.cars.retain(|car| car.category == crate::garage::Category::Racing);
     ensure!(!model.cars.is_empty(), "No installed racing cars are available");
-    let inventory = Arc::new(customization::Inventory::load(dir)?);
+    let inventory = customization::Inventory::shared(dir)?;
     // Warm the shared reader off-thread; preview validation retains its existing error reporting.
     let _ = nfsmw_data::car::shop_unlocks::load(dir);
     unlocks::gate_cars(dir, &mut model);
