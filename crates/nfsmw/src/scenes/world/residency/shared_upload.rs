@@ -39,6 +39,8 @@ pub(super) struct SharedUpload {
     sky: Option<super::super::sky::Sky>,
     placed: Vec<Placed>,
     unresolved: usize,
+    /// The mods' variation maps and decals, being read.
+    layers: Option<crate::modding::content::surfaces::Loading>,
 }
 
 /// A finished shared upload.
@@ -60,6 +62,7 @@ impl SharedUpload {
             sky: None,
             placed: Vec::new(),
             unresolved: 0,
+            layers: crate::modding::content::surfaces::start(),
         }
     }
 
@@ -118,6 +121,9 @@ impl SharedUpload {
                 // Before any road material is made (`Stage::Meshes`): the asphalt detail field (`road_surface`).
                 if let Some(field) = super::super::materials::road_surface::detail_field() {
                     renderer.set_surface_detail(field);
+                }
+                if let Some(Ok(Some(layers))) = self.layers.take().map(|loading| loading.join()) {
+                    renderer.set_surface_layers(&layers);
                 }
                 let anims = std::mem::take(&mut self.globals.anims);
                 self.shared.anims.extend(anims);

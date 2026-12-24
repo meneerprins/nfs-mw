@@ -24,6 +24,7 @@ when the module is new.
 |---|---|
 | [api.md](api.md) | How to read the catalogue, shared types, lifecycle, events, commands, hotkeys and abilities, time of day |
 | [api-world.md](api-world.md) | Map blips and the world map, menus, game interaction (vehicles, player, HUD, audio, camera, world) |
+| [api-surfaces.md](api-surfaces.md) | Variation maps and decals (`surfaces/`): walls that differ from place to place, graffiti, posters and dirt |
 | [api-config.md](api-config.md) | Configuration (`bb.config`): a mod's settings from its own file, from the game's main config, or both; the `config` key of `mod.toml`; the `[mods.<id>]` table; the merge rules |
 | [api-settings.md](api-settings.md) | Settings (`bb.settings`): add an option to the gameplay settings or values to the game's own, the merge rules, when a list is hidden |
 | [api-replace.md](api-replace.md) | Replace or add models and textures of the world by sets (`replace/<id>.toml`, `bb.content` 1.2): kinds and their options, fits, textures, conflicts, how to add a kind; world patches |

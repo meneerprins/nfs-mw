@@ -39,6 +39,8 @@ pub(super) fn run(
             then.push(spawn(&car, &place, host));
             Ok(String::new())
         }
+        // `exec` answers it: the switches are settings.
+        DevCommand::Surfaces { .. } => Ok(String::new()),
         DevCommand::Lines(lines) => {
             then.extend(lines);
             Ok(String::new())

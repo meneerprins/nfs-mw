@@ -5,6 +5,7 @@ use bevy_ecs::prelude::*;
 use bevy_time::Time;
 use bevy_window::{PrimaryWindow, Window};
 
+use super::dev_parse::DevCommand;
 use super::parse::{self, Command};
 use super::{Console, dev_cmd, gfx_cmd, net_cmd, settings_cmd};
 use crate::app::Host;
@@ -90,6 +91,11 @@ pub fn execute(
             }
             Ok(Some(Command::Bindings { name, args })) => {
                 crate::input::commands::run(&mut bindings, &settings, &name, &args)
+            }
+            Ok(Some(Command::Dev(DevCommand::Surfaces { walls, decals }))) => {
+                let lighting = &mut settings.appearance.lighting;
+                (lighting.surface_variation, lighting.surface_decals) = (walls, decals);
+                Ok(format!("varied surfaces {walls}, decals {decals}"))
             }
             Ok(Some(Command::Dev(command))) => {
                 let mut then = Vec::new();

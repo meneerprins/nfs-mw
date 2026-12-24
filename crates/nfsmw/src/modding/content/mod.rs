@@ -18,6 +18,7 @@ mod music;
 mod racers;
 pub(crate) mod replace;
 pub mod scenery;
+pub(crate) mod surfaces;
 pub mod worlds;
 
 pub(crate) use worlds::WORLD_CAPABILITIES;
@@ -62,6 +63,7 @@ pub fn register(dir: &GameDir, mods: &[ModDir]) {
     cars::register(dir, mods);
     music::register(mods);
     racers::register(mods);
+    surfaces::register(dir);
     if MODS.set(mods.to_vec()).is_err() {
         log::warn!("mod content was already registered for this run; the first list is kept");
     }
