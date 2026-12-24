@@ -49,7 +49,7 @@ config (`NFS_XtendedInput.default.ini`), so the remake and the original play ali
 | Engage event | D-pad up (A also does, and skips a cutscene) |
 | World map | D-pad left |
 | HUD map mode / orientation | D-pad down / D-pad right |
-| Next song | Right stick click |
+| Next song | Right stick click (both sticks together open the developer tools and leave the song alone) |
 | Pause | Start |
 | Free camera (remake only) | Y |
 | Menus | D-pad or left stick, A accept, B back; X, LB, RB are post-race, race stats and showcase buttons; LT / RT page through racers |
