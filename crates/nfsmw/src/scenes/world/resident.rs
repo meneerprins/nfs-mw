@@ -172,7 +172,7 @@ impl SectionResources {
                 if self.masked_fixture_texture.is_none() {
                     self.masked_fixture_texture = super::local_lights::lantern::upload(renderer, t, pixels, discard);
                 }
-                if let Some(variation) = super::materials::variation::of(&t.name) {
+                if let Some(variation) = super::materials::variation::of_upload(&t.name, blend_mode(Some(t))) {
                     renderer.set_texture_variation(handle, variation);
                 }
                 if t.name == "ROAD_STUD_OPTICS" {

@@ -140,6 +140,10 @@ fn material_emission(shaded: vec4<f32>, source: vec4<f32>, in: VsOut) -> vec4<f3
 // reads use the pixel's own (biased) gradients, so they match the single read in mip level. Off, or unflagged: the one
 // authored read.
 fn sample_diffuse(uv: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
+    let layers = min(texture_scroll.w, 0.0);
+    if layer_varies(texture_scroll.z, layers) || (takes_decals(layers) && globals.fog_range.w < 0.5) {
+        return layered_diffuse(diffuse, diffuse_sampler, uv, world, globals.camera_pos.xyz, globals.fog_range.z, texture_scroll.z, layers);
+    }
     let bias = exp2(globals.fog_range.z);
     let gx = dpdx(uv) * bias;
     let gy = dpdy(uv) * bias;

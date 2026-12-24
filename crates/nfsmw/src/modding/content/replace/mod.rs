@@ -50,7 +50,7 @@ mod settle;
 pub(crate) mod tests;
 #[cfg(test)]
 mod texture_real_tests;
-mod textures;
+pub(super) mod textures;
 
 use std::sync::{Arc, RwLock};
 

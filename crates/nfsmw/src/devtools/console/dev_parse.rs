@@ -26,6 +26,11 @@ pub enum DevCommand {
         /// The metres ahead and the way it drives, as `traffic spawn` takes them.
         place: Vec<String>,
     },
+    /// Switch varied walls and decals, to compare them.
+    Surfaces {
+        walls: bool,
+        decals: bool,
+    },
     /// The lines a shortcut stands for.
     Lines(Vec<String>),
 }
@@ -69,7 +74,8 @@ pub enum DevtoolsCommand {
 }
 
 /// The commands for `help` and Tab: usage and description.
-pub const DEV_COMMANDS: [(&str, &str); 9] = [
+pub const DEV_COMMANDS: [(&str, &str); 10] = [
+    ("surfaces <all|walls|decals|off>", "switch varied surfaces and decals to compare them (F8, Materials)"),
     (
         "vehicle [slots]",
         "the slots of the vehicle on show with their numbered choices, from its own data (components or categories)",
@@ -102,6 +108,7 @@ pub fn parse(name: &str, args: &[&str]) -> Option<Result<DevCommand, String>> {
         "shot" => Some(shot(args)),
         "screenshot" => Some(Ok(picture(args))),
         "spawn" => Some(spawn(args)),
+        "surfaces" => Some(surfaces(args)),
         _ => super::shortcuts::expand(name, args).map(|lines| lines.map(DevCommand::Lines)),
     }
 }
@@ -125,6 +132,17 @@ fn shot(args: &[&str]) -> Result<DevCommand, String> {
     let shot = Shot::parse(args)?;
     crate::devtools::shot::check(&shot)?;
     Ok(DevCommand::Shot(Some(shot)))
+}
+
+fn surfaces(args: &[&str]) -> Result<DevCommand, String> {
+    let (walls, decals) = match args {
+        ["all"] => (true, true),
+        ["walls"] => (true, false),
+        ["decals"] => (false, true),
+        ["off"] => (false, false),
+        _ => return Err("usage: surfaces <all|walls|decals|off>".into()),
+    };
+    Ok(DevCommand::Surfaces { walls, decals })
 }
 
 fn spawn(args: &[&str]) -> Result<DevCommand, String> {
