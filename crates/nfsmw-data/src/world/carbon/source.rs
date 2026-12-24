@@ -44,6 +44,13 @@ impl CarbonSections {
         index >= self.first
     }
 
+    /// Opens the way onto the bridge in the collision of one of Rockport's sections.
+    pub fn open_rockport(&self, packs: &mut [CollisionPack]) {
+        if packs.iter_mut().map(bridge::open_road).filter(|opened| *opened).count() > 0 {
+            log::info!("Carbon: the end of Rockport's closed road is open");
+        }
+    }
+
     fn section(&self, index: usize) -> Result<&StreamingSection> {
         index.checked_sub(self.first).and_then(|i| self.sections.get(i)).context("no such section of Carbon's")
     }

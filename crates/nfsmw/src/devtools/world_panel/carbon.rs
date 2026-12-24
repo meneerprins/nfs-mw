@@ -3,8 +3,8 @@ use super::kit;
 use crate::carbon_city::{self, CarbonCity};
 use crate::extra_options::Action;
 
-/// Where the jumps go: the closed road the bridge starts from, and the middle of Palmont.
-const JUMPS: [(&str, [f32; 2], f32); 2] = [("Bridge", [-1444.0, 2716.0], 48.0), ("Palmont", [-6000.0, 900.0], 0.0)];
+/// Where the jumps go: the closed road the bridge starts from, and Palmont's motorway.
+const JUMPS: [(&str, [f32; 2], f32); 2] = [("Bridge", [-1444.0, 2716.0], 48.0), ("Palmont", [-6154.0, 929.0], 90.0)];
 
 pub(super) fn show(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
     kit::heading(ui, "NFS Carbon's city");

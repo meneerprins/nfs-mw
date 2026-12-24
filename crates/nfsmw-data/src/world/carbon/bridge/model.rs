@@ -160,7 +160,7 @@ fn bounds(vertices: &[Vertex]) -> ([f32; 3], [f32; 3]) {
 /// The models of the bridge and where they stand, as section `number`.
 pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let (solids, placements): (Vec<_>, Vec<_>) =
-        spans().map(span).chain([shore::sea(), shore::bank()]).map(Mesh::finish).unzip();
+        spans().map(span).chain([shore::sea(), shore::bed(), shore::bank()]).map(Mesh::finish).unzip();
     let scenery = section(number, &placements).unwrap_or_else(|e| {
         log::error!("Carbon: the bridge is not drawn: {e:?}");
         ScenerySection { section_number: number, infos: Vec::new(), instances: Vec::new(), override_hooks: Vec::new() }

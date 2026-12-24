@@ -11,7 +11,7 @@ use crate::world::carbon::place::to_physics;
 
 /// How far to each side of the bridge its zone reaches, metres.
 const ZONE_REACH: f32 = 120.0;
-/// Zones with a border this near to the bridge draw it.
+/// Zones of Rockport with a border this near to the bridge draw it. Palmont's all do, for the floor under them.
 const SEEN_FROM: f32 = 1500.0;
 /// The zones of Palmont this near to the end of the bridge add what they see to what the bridge's zone does.
 const SEEN_BEYOND: f32 = 450.0;
@@ -43,7 +43,7 @@ pub fn join(visible: &mut VisibleSections, roads: Option<&mut RoadNetwork>, zone
         .drivable
         .iter()
         .map(|d| d.section)
-        .filter(|&s| visible.boundary(s).is_some_and(|b| distance(b) < SEEN_FROM))
+        .filter(|&s| s >= JOINED || visible.boundary(s).is_some_and(|b| distance(b) < SEEN_FROM))
         .collect();
     // From the bridge both shores are in view, and Palmont's behind the first streets.
     let beyond = visible.drivable.iter().filter(|d| d.section >= JOINED).filter(|d| {

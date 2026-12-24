@@ -199,7 +199,13 @@ impl Reader<'_> {
     fn load(&mut self, index: usize, section: &StreamingSection) -> anyhow::Result<SectionData> {
         match self {
             Reader::File(_, Some(joined)) if joined.holds(index) => joined.load(index),
-            Reader::File(file, _) => load_section(file, index, section),
+            Reader::File(file, joined) => {
+                let mut data = load_section(file, index, section)?;
+                if let Some(joined) = joined {
+                    joined.open_rockport(&mut data.collision);
+                }
+                Ok(data)
+            }
             Reader::Made(make) => {
                 let bytes = (**make)(index).map_err(anyhow::Error::msg)?;
                 parse_section(index, &bytes)
@@ -215,7 +221,13 @@ impl Reader<'_> {
     ) -> anyhow::Result<Vec<blackbox_collision::CollisionPack>> {
         match self {
             Reader::File(_, Some(joined)) if joined.holds(index) => joined.collision(index),
-            Reader::File(file, _) => super::section::load_collision(file, section),
+            Reader::File(file, joined) => {
+                let mut packs = super::section::load_collision(file, section)?;
+                if let Some(joined) = joined {
+                    joined.open_rockport(&mut packs);
+                }
+                Ok(packs)
+            }
             Reader::Made(make) => {
                 let bytes = (**make)(index).map_err(anyhow::Error::msg)?;
                 blackbox_collision::read_collision_packs(&bytes).map_err(anyhow::Error::from)

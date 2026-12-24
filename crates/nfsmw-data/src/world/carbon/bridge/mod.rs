@@ -7,6 +7,7 @@ mod cut;
 mod ground;
 mod join;
 mod model;
+mod open;
 mod path;
 mod shore;
 
@@ -18,6 +19,7 @@ use blackbox_streaming::StreamingSection;
 
 pub use clear::{clear, collision as clear_collision};
 pub use join::{join, zone_number};
+pub use open::open_road;
 
 /// From the middle of the road to the foot of the parapet: three lanes, as wide as the road it continues.
 const HALF_WIDTH: f32 = 10.5;

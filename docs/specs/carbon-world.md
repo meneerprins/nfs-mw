@@ -57,6 +57,10 @@ know as the closed road: over the jump of the broken bridge.
 - **Road.** Nodes every 100 m, with the lanes of Rockport's last node, link the two road networks.
 - **The landing.** Props in the way are hidden. The ground there is cut finely and pressed to 1 m under the deck, drawn and
   collision alike, and the walls across the road are taken out.
+- **The start.** Rockport's collision has a wall, 64 m high and not drawn, across the end of its road. The parts of it on the road
+  are taken out as the section is read; the game's files stay as they are.
+- **The floor.** A dark plane 12 m under the sea lies below the bridge and all of Palmont. Its zones all list the bridge's
+  section for it: without it the sky under the horizon shows through the water, bright orange at night.
 
 ## Not done
 

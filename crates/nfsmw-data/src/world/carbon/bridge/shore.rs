@@ -12,6 +12,13 @@ const TILES: usize = 16;
 const WAVES: f32 = 230.0;
 const DEEP: [u8; 4] = [24, 18, 13, 255];
 
+/// A dark floor under the sea and all of Palmont. Its water lets light through and there are gaps between its shores: with
+/// nothing below, the sky under the horizon shows there, which is bright orange at night.
+const BED: [[f32; 2]; 2] = [[-10_500.0, -4000.0], [-300.0, 6000.0]];
+const BED_LEVEL: f32 = -12.0;
+const BED_LIT: [u8; 4] = [12, 11, 9, 255];
+const BED_REPEAT: f32 = 90.0;
+
 /// The edge of the park from south to north and round to the west, and which way the ground falls there.
 const EDGE: [[f32; 4]; 9] = [
     [-3395.0, 880.0, 1.0, 0.0],
@@ -33,13 +40,24 @@ const GRASS_REPEAT: f32 = 14.0;
 const PARTS: usize = 4;
 
 pub fn sea() -> Mesh {
-    let at = |i: usize, axis: usize| SEA[0][axis] + (SEA[1][axis] - SEA[0][axis]) * i as f32 / TILES as f32;
-    let mut mesh = Mesh::new("CARBON_BRIDGE_SEA".into(), [at(TILES / 2, 0), at(TILES / 2, 1), LEVEL]);
-    for (i, j) in (0..TILES).flat_map(|i| (0..TILES).map(move |j| (i, j))) {
-        let corners = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(|[i, j]| [at(i, 0), at(j, 1), LEVEL]);
-        mesh.quad(corners, corners.map(|[x, y, _]| [x / WAVES, y / WAVES]), DEEP);
-    }
+    let mut mesh = plane("CARBON_BRIDGE_SEA", SEA, LEVEL, WAVES, DEEP);
     mesh.material(0, [WATER; 2]);
+    mesh
+}
+
+pub fn bed() -> Mesh {
+    let mut mesh = plane("CARBON_BRIDGE_BED", BED, BED_LEVEL, BED_REPEAT, BED_LIT);
+    mesh.material(0, [GRASS; 2]);
+    mesh
+}
+
+fn plane(name: &str, [low, high]: [[f32; 2]; 2], level: f32, repeat: f32, color: [u8; 4]) -> Mesh {
+    let at = |i: usize, axis: usize| low[axis] + (high[axis] - low[axis]) * i as f32 / TILES as f32;
+    let mut mesh = Mesh::new(name.into(), [at(TILES / 2, 0), at(TILES / 2, 1), level]);
+    for (i, j) in (0..TILES).flat_map(|i| (0..TILES).map(move |j| (i, j))) {
+        let corners = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(|[i, j]| [at(i, 0), at(j, 1), level]);
+        mesh.quad(corners, corners.map(|[x, y, _]| [x / repeat, y / repeat]), color);
+    }
     mesh
 }
 
