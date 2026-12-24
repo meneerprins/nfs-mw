@@ -7,6 +7,7 @@
 //! other separate areas are left out.
 
 mod backdrop;
+mod backs;
 mod bridge;
 mod install;
 mod model;

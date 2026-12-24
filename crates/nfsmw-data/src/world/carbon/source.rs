@@ -11,7 +11,7 @@ use blackbox_streaming::StreamingSection;
 
 use super::bridge::{self, Bridge};
 use super::part::Part;
-use super::{backdrop, model, parked, place, props};
+use super::{backdrop, backs, model, parked, place, props};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
@@ -103,6 +103,7 @@ impl CarbonSections {
         data.spawners.iter_mut().for_each(|s| place::spawner(s, part));
         data.spawners.iter_mut().for_each(props::react);
         data.solids.iter_mut().for_each(|s| backdrop::cut(s, part));
+        data.solids.iter_mut().for_each(backs::close);
         bridge::clear(&mut data);
         data.collision = self.collision(index)?;
         Ok(data)

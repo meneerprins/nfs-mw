@@ -61,7 +61,7 @@ pub(super) struct Face {
 /// The models and where they stand, as section `number`.
 pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let spans = roads().into_iter().flat_map(|road| road.spans().map(|(index, stations)| span(road, index, &stations)));
-    let shores = [shore::sea(), shore::bed(), shore::bank()];
+    let shores = [shore::sea(), shore::bed(), shore::bank(), shore::flank()];
     let portals = roads().into_iter().flat_map(tunnel::portals);
     let cuttings = roads().into_iter().filter_map(cutting::walls);
     let closed = routes::CLOSED.iter().enumerate().map(|(index, ends)| block(index, *ends));

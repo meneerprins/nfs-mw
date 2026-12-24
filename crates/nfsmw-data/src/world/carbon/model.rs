@@ -22,7 +22,7 @@ const LIT_EFFECTS: [u32; 2] = [1, 3];
 const WATER_COLOR: [u8; 4] = [64, 58, 52, 255];
 /// The frame of the animated water the models name, and the still picture of the same surface.
 const WATER_FRAME: &str = "TRS_WATERA_ANIM001";
-pub const WATER: &str = "TRS_WATERA____D";
+const WATER: &str = "TRS_WATERA____D";
 /// A tangent for the few vertices whose stored one is not a number.
 const ANY_TANGENT: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 

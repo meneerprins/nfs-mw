@@ -62,14 +62,22 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
   behind the parapet.
 - **Section.** The exit and the bridge are one section, made in memory: spans of 60 m with lanes, parapets, piers and the
   walls, ceiling and lamps of the tunnel in Carbon's own textures; a collision instance per span with a wall along each
-  parapet; the sea below; and the hillside under the park, which Carbon leaves open.
+  parapet; the sea below, with the opaque water of Carbon's far ocean; and the hillside under the park, which Carbon
+  leaves open.
 - **Lamps.** Posts every 45 m on the parapets, on alternate sides where the road has two lanes, and lamps every 15 m under
   the ceiling of the tunnel. Their heads carry Carbon's lamp marker, so they light up at night as Palmont's do
   ([props](carbon-props.md)).
 - **The backdrop.** The canyon's distant hills go all round it. What of them comes out west of x -1900, in the sea and in
-  Palmont, is taken out, and so are the two ridges of Palmont's own (`PAN_Mnts_East`) that stand across the bridge.
-- **Zones.** One along the bridge shows what both ends show. One in the tunnel, from 70 m inside it to 60 m past its far
-  mouth, loads both sides, so the change happens where neither is in view. Zones within 1,500 m list the section.
+  Palmont, is taken out, with the ridges that would be cut there bent down into the water instead, and so are the two
+  ridges of Palmont's own (`PAN_Mnts_East`) that stand across the bridge. The last hill beside the canyon road ends in an
+  open edge on its west side, which only the bridge shows: a rock face made here closes it.
+- **Zones.** One along the bridge, from 100 m past its start to 40 m before its end, shows what both ends show. One along the
+  tunnel, from 50 m before it to 60 m past its far mouth, loads both sides. Both come before all others: near-empty zones of
+  the mountains and of Palmont's sea hold the same places. Zones within 1,500 m list the section.
+  The canyon's own zones all count as part of the region: Carbon lists only those its race passes, and the game keeps the
+  old zone where the new one is not listed.
+- **Open backs.** One of Palmont's office blocks (`XBu_OfficeOldB`) has no wall on the side the bridge comes in behind. Its
+  front stands there as well, mirrored.
 - **Track path zone.** The tunnel is one of type 3, as Rockport's are.
 - **Roads.** Nodes every 80 m link the highway, the canyon road and Palmont's streets for traffic and police.
 - **What is in the way.** Props are hidden, walls across the way are taken out, and the ground is cut finely and pressed to
