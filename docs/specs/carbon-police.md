@@ -53,6 +53,8 @@ any unnamed road.
 
 ## Not done
 
+- A chase forced with the console on the bridge does not always get a first cop: it was seen both with and without one.
+  Chases that come from the city keep their cops there.
 - No height sheet for the helicopter over Palmont; it can cut through tall buildings when it turns with the player.
 - No street or district names on the radio in Palmont.
 - No safe houses in Palmont: an arrest there returns the car to Rockport.

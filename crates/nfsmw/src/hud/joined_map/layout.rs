@@ -7,6 +7,10 @@ use blackbox_minimap::Calibration;
 pub const MARGIN_M: f32 = 400.0;
 /// The most tiles the extra picture has along a side.
 pub const MAX_SIDE: i32 = 16;
+/// The hills with the exit and the canyon road: west, south, east and north, metres. The north side falls towards the west
+/// along Rockport's coast road, by so much a metre.
+const BETWEEN: [f32; 4] = [-1300.0, 900.0, -590.0, 2640.0];
+const COAST_SLOPE: f32 = 0.38;
 
 /// A square picture cut into `side` x `side` tiles.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,19 +25,31 @@ pub fn covers(calibration: &Calibration, p: [f32; 2]) -> bool {
     (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)
 }
 
+/// Whether `p` lies in the hills between Rockport's highway and the sea, where the exit and the canyon road run. They are
+/// on Rockport's picture, which has nothing there: its own coast road stays north of them.
+fn between(p: [f32; 2]) -> bool {
+    let [west, south, east, north] = BETWEEN;
+    p[0] > west && p[0] < east && p[1] > south && p[1] < north + (p[0] - east) * COAST_SLOPE
+}
+
+/// Whether Rockport's picture has what there is to show at `p`.
+pub fn rockport_shows(rockport: &Calibration, p: [f32; 2]) -> bool {
+    covers(rockport, p) && !between(p)
+}
+
 /// The world point at picture units `map` of `calibration`: the inverse of `Calibration::to_map`.
 pub fn to_world(calibration: &Calibration, map: [f32; 2]) -> [f32; 2] {
     [calibration.origin[0] + map[0] * calibration.width, calibration.origin[1] + (1.0 - map[1]) * calibration.width]
 }
 
-/// The least box (low, high corners) round the points that lie off Rockport's picture, `None` when every point is on it.
+/// The least box (low, high corners) round the points that Rockport's picture does not show, `None` when it shows them all.
 pub fn outside_box<'a>(
     rockport: &Calibration,
     points: impl IntoIterator<Item = &'a [f32; 2]>,
 ) -> Option<[[f32; 2]; 2]> {
     let mut low = [f32::INFINITY; 2];
     let mut high = [f32::NEG_INFINITY; 2];
-    for p in points.into_iter().filter(|p| !covers(rockport, **p)) {
+    for p in points.into_iter().filter(|p| !rockport_shows(rockport, **p)) {
         low = [low[0].min(p[0]), low[1].min(p[1])];
         high = [high[0].max(p[0]), high[1].max(p[1])];
     }
@@ -68,10 +84,10 @@ pub fn world_square(rockport: &Calibration, extra: &Calibration) -> Calibration 
     Calibration { origin: [centre[0] - width / 2.0, centre[1] - width / 2.0], width }
 }
 
-/// Which picture the minimap shows for a car at `p`: Rockport's wherever it covers the car, else the extra one where
-/// that does, else Rockport's again (the car is off both, and Rockport's is the one the game had).
+/// Which picture the minimap shows for a car at `p`: Rockport's wherever it shows the roads there, else the extra one
+/// where that covers the car, else Rockport's again (the car is off both, and Rockport's is the one the game had).
 pub fn extra_shows(rockport: &Calibration, extra: &Calibration, p: [f32; 2]) -> bool {
-    !covers(rockport, p) && covers(extra, p)
+    !rockport_shows(rockport, p) && covers(extra, p)
 }
 
 /// The centre of a picture, world metres.

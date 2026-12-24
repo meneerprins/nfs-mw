@@ -1,7 +1,7 @@
 //! The maps of a world with NFS: Carbon's city joined to Rockport (`docs/specs/carbon-map.md`). Neither game has a
 //! picture of the other city or of the road between them, so they are painted from the joined road network when the
 //! world opens, on a worker thread: minimap tiles at the scale of Rockport's, shown wherever Rockport's picture does not
-//! reach, and world map pictures with Rockport's own picture in its place and the rest of the roads round it.
+//! have the roads, and world map pictures with Rockport's own picture in its place and the rest of the roads round it.
 //!
 //! Nothing is made when the city is not joined: the maps are then the game's alone.
 //!
@@ -52,7 +52,8 @@ impl JoinedMap {
     /// The world map's first view for a player at `at` (or none): the zoom that shows a square as wide as Rockport's
     /// picture, centred on Rockport, or on the other city's picture when the player is on it.
     pub fn home(&self, at: Option<[f32; 2]>) -> (f32, [f32; 2]) {
-        let elsewhere = at.is_some_and(|p| layout::extra_shows(&self.rockport, &self.extra.calibration, p));
+        let elsewhere =
+            at.is_some_and(|p| !layout::covers(&self.rockport, p) && layout::covers(&self.extra.calibration, p));
         let centre = match elsewhere {
             true => layout::centre(&self.extra.calibration),
             false => layout::centre(&self.rockport),
@@ -123,7 +124,7 @@ impl JoinedMaps {
     }
 
     /// Follows the world (see [`JoinedMaps::update`]) and switches `minimap` to the picture for the car: the joined
-    /// world's own tiles where Rockport's picture does not reach, else the map file `stem` the HUD chose.
+    /// world's own tiles where Rockport's picture does not have the roads, else the map file `stem` the HUD chose.
     pub fn show(&mut self, minimap: &mut MinimapBinding, stem: &str, state: &HudState, assets: &Arc<UiAssets>) {
         self.update(crate::carbon_city::joined(), state.map_roads.as_ref(), Some(minimap.home()), assets);
         let car = state.minimap.map(|at| at.position);
@@ -164,7 +165,7 @@ impl JoinedMaps {
             Err(TryRecvError::Disconnected) => None,
         };
         let Some(built) = built else {
-            log::info!("joined map: no pictures (no road off Rockport's picture)");
+            log::info!("joined map: no pictures (Rockport's picture shows every road)");
             self.state = State::Idle;
             return;
         };
@@ -215,6 +216,7 @@ mod tests {
         let (zoom, rockport) = map.home(Some([2000.0, 2000.0]));
         assert!((zoom - map.world.width / ROCKPORT.width).abs() < 1e-5);
         assert_eq!(map.home(None).1, rockport);
+        assert_eq!(map.home(Some([-854.0, 1886.0])).1, rockport, "the exit road is beside Rockport");
         let (_, palmont) = map.home(Some([-6000.0, 900.0]));
         assert!(palmont[0] < rockport[0], "the other city lies west");
     }

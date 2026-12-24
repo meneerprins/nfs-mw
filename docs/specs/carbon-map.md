@@ -20,8 +20,8 @@ Rockport's alone again. Their look is read off the game's pictures: the ground i
 Rockport's picture, the main roads the brighter tenth of its road pixels and the side roads their median. Paths are half
 way between the side roads and the ground. Roads are 34 m (main), 24 m (side) and 12 m (path) wide, as broad as Rockport's look.
 
-- **Extra minimap tiles** `MINI_MAP_JOINED_CHOP<n>`: a square over every road point that lies off Rockport's minimap
-  picture, with 400 m round it, cut into tiles as wide in metres as Rockport's (832 m), so the minimap keeps its scale;
+- **Extra minimap tiles** `MINI_MAP_JOINED_CHOP<n>`: a square over every road point that Rockport's minimap picture
+  does not show, with 400 m round it, cut into tiles as wide in metres as Rockport's (832 m), so the minimap keeps its scale;
   11 x 11 for Palmont and the bridge. 256 pixels a tile, DXT1 with mip levels, additive like the game's. A tile with no
   road is a plain 4 x 4 texture.
 - **World map pictures** `TRACK_MAP_JOINED`, `TRACK_MAP_UNLOCK_1_JOINED`, `TRACK_MAP_UNLOCK_2_JOINED`: the least square
@@ -30,7 +30,8 @@ way between the side roads and the ground. Roads are 34 m (main), 24 m (side) an
 
 ## Minimap **[built]**
 
-Rockport's picture stays wherever it covers the car. Off it, where the extra picture covers the car, the minimap takes
+Rockport's picture stays wherever it has the roads round the car. It also covers the hills with the exit and the canyon
+road (x -1300..-590, y 900..2640, south of Rockport's coast road) but shows nothing there. In those hills and off it, where the extra picture covers the car, the minimap takes
 the extra tiles and their calibration; the HUD's pieces, masks, blips and arrow work as on Rockport's. A tile is drawn
 128 HUD units wide as the game's are, so the whole extra picture is `side x 128` units wide for the blips. The Custom
 HUD's map draws the same tiles (`MapPicture` with its own number of tiles a side).

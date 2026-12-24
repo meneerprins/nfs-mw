@@ -125,7 +125,7 @@ fn world_picture(
             canvas.rgba[at..at + 4].copy_from_slice(&sample(picture, [u, v]));
         }
     }
-    canvas.paint(roads, None, &look, &|p| !layout::covers(&rockport, p));
+    canvas.paint(roads, None, &look, &|p| !layout::rockport_shows(&rockport, p));
     encode(name, pixels, canvas.rgba, picture.blend)
 }
 

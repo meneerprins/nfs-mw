@@ -57,10 +57,14 @@ fn the_world_square_holds_both_pictures() {
 }
 
 #[test]
-fn the_minimap_keeps_rockports_picture_wherever_it_reaches() {
-    let extra = extra_square(&ROCKPORT, 8, [[-9100.0, -2700.0], [-1440.0, 4300.0]]).unwrap().calibration;
-    assert!(!extra_shows(&ROCKPORT, &extra, [0.0, 0.0]));
-    assert!(!extra_shows(&ROCKPORT, &extra, [-1200.0, 2700.0]), "the bridge's start is on Rockport's picture");
+fn the_minimap_keeps_rockports_picture_wherever_it_has_the_roads() {
+    let extra = extra_square(&ROCKPORT, 8, [[-9100.0, -2700.0], [-590.0, 4300.0]]).unwrap().calibration;
+    for own in [[0.0, 0.0], [-567.0, 2590.0], [-946.0, 2655.0], [-1157.0, 2524.0]] {
+        assert!(!extra_shows(&ROCKPORT, &extra, own), "{own:?} is a road of Rockport's");
+    }
+    for new in [[-620.0, 2529.0], [-680.0, 2303.0], [-854.0, 1886.0], [-1109.0, 1393.0]] {
+        assert!(extra_shows(&ROCKPORT, &extra, new), "{new:?} is on the exit or in the canyon");
+    }
     assert!(extra_shows(&ROCKPORT, &extra, [-1450.0, 2700.0]));
     assert!(extra_shows(&ROCKPORT, &extra, [-6000.0, 900.0]));
     assert!(!extra_shows(&ROCKPORT, &extra, [-30_000.0, 0.0]), "off both pictures");
