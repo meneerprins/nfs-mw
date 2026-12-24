@@ -22,6 +22,9 @@ impl Fixture {
     pub(in crate::scenes::world) fn read(solid: &blackbox_solid::Solid) -> Vec<Self> {
         let name = solid.name.to_ascii_uppercase();
         // Only catalogued models with independently inspected mesh groups are eligible.
+        if let Some(lights) = super::carbon::fixtures(&name, solid) {
+            return lights;
+        }
         let lens_indices = super::catalog::lens_indices(&name);
         let street = lens_indices != 0;
         let lantern = name.starts_with("XO_IRONLAMP") || name.starts_with("XO_PARKLAMPA_");

@@ -180,7 +180,7 @@ pub(super) fn tube(solid: &Solid, base: usize, indices: &[u16], texture: u32) ->
     panes(solid, base, indices, Style::Tube, texture).map(Arc::from)
 }
 
-fn source(style: Style, points: Vec<Vec3>) -> Option<Fixture> {
+pub(super) fn source(style: Style, points: Vec<Vec3>) -> Option<Fixture> {
     let lo = points.iter().copied().reduce(Vec3::min)?;
     let hi = points.iter().copied().reduce(Vec3::max)?;
     if !lo.is_finite() || !hi.is_finite() {

@@ -7,8 +7,13 @@ use blackbox_solid::Solid;
 
 /// Carbon's effects this game has no counterpart of by number, drawn as plain world surfaces: 4 and 5 are its signs
 /// and their backs, 25 lit windows and 26 water. 0, 1 and 3 mean the same in both games.
-const PLAIN_EFFECTS: [u32; 4] = [4, 5, 25, WATER_EFFECT];
+const PLAIN_EFFECTS: [u32; 4] = [SIGN_EFFECT, 5, WINDOW_EFFECT, WATER_EFFECT];
+const SIGN_EFFECT: u32 = 4;
+const WINDOW_EFFECT: u32 = 25;
 const WATER_EFFECT: u32 = 26;
+/// Set in a shading group's flags (which this game's world never reads) where Carbon draws a lit window or a sign: those
+/// glow at night.
+pub const GLOWS_AT_NIGHT: u32 = 1 << 30;
 /// The effects of the roads, the ground and the walls.
 const LIT_EFFECTS: [u32; 2] = [1, 3];
 /// Carbon's water has the waves in the vertex colours; this one stands in for them.
@@ -33,6 +38,9 @@ pub fn adapt(solid: &mut Solid) {
         recolor(solid, first..first + buffer.vertex_count as usize, effect);
     }
     for group in &mut solid.groups {
+        if [SIGN_EFFECT, WINDOW_EFFECT].contains(&group.effect_id) {
+            group.flags |= GLOWS_AT_NIGHT;
+        }
         if PLAIN_EFFECTS.contains(&group.effect_id) {
             group.effect_id = 0;
         }

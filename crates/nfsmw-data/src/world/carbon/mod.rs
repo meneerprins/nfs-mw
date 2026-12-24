@@ -15,6 +15,7 @@ mod source;
 mod track;
 
 pub use install::{SPEC, open_install};
+pub use model::GLOWS_AT_NIGHT;
 pub use source::CarbonSections;
 pub use track::CarbonCity;
 

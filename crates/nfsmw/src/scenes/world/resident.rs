@@ -258,6 +258,13 @@ impl SectionResources {
                     }
                 }
             }
+            for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
+                let opaque =
+                    || group.diffuse_texture(solid).and_then(lookup).is_some_and(|(_, b)| b == BlendMode::Opaque);
+                if super::local_lights::carbon::glows(&name, group) && opaque() {
+                    *material = Some(Shading::WorldEmissive);
+                }
+            }
             if night_building(&name) {
                 for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
                     let opaque = group
