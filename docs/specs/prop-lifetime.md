@@ -74,11 +74,17 @@ When a placed model is released (offscreen expiry, off-world expiry or
 `EKillObject`), compare its placement box with the placement boxes of the other
 placed models. It rests on one when the boxes touch (0.25 m tolerance) and it
 starts at least 0.5 m above that model's base; props standing on the same
-ground beside it never qualify. If at least one model it rests on is hidden
-and none of them is still in place (not hidden and within 0.5 m of its placed
-position), hide it instead of restoring it: it ends drawing and collision like
-`EHideObject`, and the section cache keeps it hidden with the structure, so both
-return together. This covers a stop sign that stood on the booth's lamp after the
+ground beside it never qualify. Where at least one support overlaps the
+footprint, ignore candidates across a horizontal gap. The tolerance still
+covers side-mounted arms without a base underneath. If none of the supports is still in place
+(visible and within 0.5 m of its placed position), suspend the restoration.
+This applies even when the lower object is still moving or has fallen elsewhere.
+Keep the upper object out of drawing and collision until a support returns.
+Resolve pending placements from the bottom up as supports are restored.
+When a structure disappears, wake unattached sleeping objects left on it
+without a second supporting base. Let them fall under their own physics.
+An attached object still needs its own breakaway impulse.
+Sections that unload keep their hidden overrides until the normal reset. This covers a stop sign that stood on the booth's lamp after the
 lamp was knocked off. A placement that also rests on a model still in place (an
 arm reaching the next booth) is restored as before. Installed check: every toll booth on the track, with
 nobody looking, leaves nothing at its original pose over the collapse.

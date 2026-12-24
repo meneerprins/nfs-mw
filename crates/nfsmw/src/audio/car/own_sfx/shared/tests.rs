@@ -45,6 +45,7 @@ fn a_scrape_that_stops_is_released_once_and_a_silent_clock_does_nothing() {
 
 fn hit(kind: EventKind, smackable: bool) -> CarEvent {
     CarEvent {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
         other_body: None,

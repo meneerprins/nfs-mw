@@ -325,3 +325,15 @@ fn knocked_props_are_hidden_for_a_while_and_come_back() {
     world.step(&ground, 1.5);
     assert!(!world.hidden(p.prop_id), "back after REGENERATE_AFTER seconds");
 }
+
+impl PropWorld {
+    /// A vehicle transfers impulses to resident bodies, including previously fallen ones.
+    pub fn collide_vehicle(
+        &mut self,
+        vehicle: &mut Vehicle,
+        geometry: Option<BodyGeometryFrame<'_>>,
+        impact: &mut Impact,
+    ) {
+        self.collide_vehicle_admitted(vehicle, geometry, impact, 0, true, || true);
+    }
+}

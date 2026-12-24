@@ -54,6 +54,7 @@ impl Frame {
 /// A hit on a wall of `magnitude` (0 to 1) at the front of the car.
 pub fn hit(magnitude: f32) -> CarEvent {
     CarEvent {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
         other_body: None,
@@ -70,6 +71,7 @@ pub fn hit(magnitude: f32) -> CarEvent {
 /// A wall the car slides along at 12 m/s, front on.
 pub fn wall_contact() -> CarContact {
     CarContact {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
         audio_zone: None,

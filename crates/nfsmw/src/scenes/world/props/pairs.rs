@@ -110,8 +110,8 @@ impl PropWorld {
                     pa.moved |= !ia;
                     pb.moved |= !ib;
                     let closing = response.reaction.closing_speed.abs();
-                    self.contact_event(a, attached[0], closing);
-                    self.contact_event(b, attached[1], closing);
+                    self.contact_event(a, attached[0], closing, response.notification_delta_v[0], None);
+                    self.contact_event(b, attached[1], closing, response.notification_delta_v[1], None);
                 }
             }
             self.regrid(a);

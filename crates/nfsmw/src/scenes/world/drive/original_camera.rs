@@ -96,6 +96,7 @@ mod tests {
 
     fn contact(source: ContactSource, velocity: Vec3) -> CarContact {
         CarContact {
+            body_pair: None,
             sound_profile: 0,
             vehicle: None,
             audio_zone: None,

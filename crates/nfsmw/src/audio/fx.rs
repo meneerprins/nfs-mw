@@ -159,6 +159,10 @@ impl Audio {
             return;
         };
         let volume = ((sound.volumes[play.level] * 32768.0).round() as i32).clamp(0, 32767);
+        // Stitch selection advances even when the collision manager refuses the voice.
+        if !car.impacts.admit(sound, event, view.car_identity) {
+            return;
+        }
         car.impacts.collision(self, stitch, sound, *event, car.mixer.as_ref(), volume);
         self.play_impact_sweetener(sound, event, *view);
     }

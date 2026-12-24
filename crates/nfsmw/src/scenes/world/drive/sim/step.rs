@@ -123,7 +123,14 @@ impl CarSim {
                     .map(|g| BodyGeometryFrame { geometry: &g.body, previous: self.previous_contact_pose });
                 // The original prunes object pairs before its end-frame world collision callback.
                 let mut objects = Impact::default();
-                props.collide_vehicle_admitted(&mut self.vehicle, frame, &mut objects, || self.reset_collision.admit());
+                props.collide_vehicle_admitted(
+                    &mut self.vehicle,
+                    frame,
+                    &mut objects,
+                    self.sound_identity,
+                    self.collision_role.player,
+                    || self.reset_collision.admit(),
+                );
                 let wall_exclusion = self.terrain_exclusion();
                 let mut impact = walls::resolve_into(
                     &mut self.vehicle,
@@ -175,6 +182,7 @@ impl CarSim {
         impact.sounds.extend(self.vehicle.body_contacts().iter().filter(|c| c.impulse_delta_v > 0.0).map(|c| {
             let bottom = self.wheels_down() > 2 && rotation.y_axis.dot(c.normal) > 0.2;
             crate::audio::CarContact {
+                body_pair: None,
                 sound_profile: 0,
                 vehicle: None,
                 audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(rotation.transpose() * c.normal)),

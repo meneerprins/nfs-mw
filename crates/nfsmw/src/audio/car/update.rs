@@ -125,6 +125,7 @@ impl Audio {
             }
         }
         car.contacts.set_own_scrape(car.own_sfx.as_ref().is_some_and(own_sfx::OwnSfx::has_shared_scrapes));
+        car.impacts.advance_time(frame.sim_dt);
         let hits = car.contacts.observe(self, &car.sound, car.mixer.as_ref(), frame.contacts, frame.sim_dt, &view);
         for event in hits.iter().chain(frame.events) {
             // A body hit the car has its own recording for is played from it, not from the game's collision banks.
