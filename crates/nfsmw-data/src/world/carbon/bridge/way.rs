@@ -23,6 +23,8 @@ const ON_ROAD: f32 = 27.0;
 /// the exit.
 const LEAVING: [f32; 2] = [80.0, 30.0];
 const MEETING: f32 = 60.0;
+/// The last metres of the exit lie wholly under the canyon road and the cliff beside it.
+const UNDER_ROAD: f32 = 20.0;
 /// The metres between the places a stretch is known by.
 const STEP: f32 = 1.0;
 
@@ -82,7 +84,8 @@ static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
     add(exit, LEAVING[1]..tunnel.start, Kind::Beside, MARGIN);
     add(exit, tunnel.clone(), Kind::Bored, BORED);
     add(exit, tunnel.end..end - MEETING, Kind::Beside, MARGIN);
-    add(exit, end - MEETING..end, Kind::Beside, CLOSE);
+    add(exit, end - MEETING..end - UNDER_ROAD, Kind::Beside, CLOSE);
+    add(exit, end - UNDER_ROAD..end, Kind::On, CLOSE);
     add(bridge, 0.0..LEAVING[0], Kind::Beside, CLOSE);
     add(bridge, LEAVING[0]..LAUNCH, Kind::Beside, MARGIN);
     let end = bridge.line.length;
