@@ -112,7 +112,8 @@ fn world_picture(
         return None;
     }
     let pixels = (picture.width as f32 * world.width / rockport.width).min(MAX_WORLD_PIXELS) as u32 / 4 * 4;
-    let look = Look::of([picture.rgba.as_slice()]);
+    let look = Look::of_shown(&picture.rgba);
+    log::info!("joined map: {name} in the look {look:?} (blend {})", picture.blend);
     let mut canvas = Canvas::new(world, pixels, look.ground);
     for y in 0..pixels {
         for x in 0..pixels {

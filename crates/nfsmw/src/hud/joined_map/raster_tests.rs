@@ -75,3 +75,21 @@ fn the_look_is_read_off_a_picture() {
     assert_eq!(look.main, [200, 200, 200, 255]);
     assert_eq!(Look::of([[9u8, 9, 9, 255].as_slice()]).main, Look::default().main, "no roads: the default");
 }
+
+#[test]
+fn a_clear_sea_is_not_the_ground_of_a_picture_drawn_with_its_alpha() {
+    // Mostly empty pixels (clear, or black as on an additive picture), then a dark grey ground with light grey roads.
+    let mut rgba = Vec::new();
+    for i in 0..100u8 {
+        let p = match i {
+            0..30 => [200, 220, 255, 0],
+            30..60 => [0, 0, 0, 255],
+            60..90 => [60, 60, 60, 200],
+            _ => [180, 180, 180, 255],
+        };
+        rgba.extend_from_slice(&p);
+    }
+    let look = Look::of_shown(&rgba);
+    assert_eq!(look.ground, [60, 60, 60, 200]);
+    assert_eq!(look.side, [180, 180, 180, 255]);
+}

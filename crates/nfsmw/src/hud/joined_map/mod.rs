@@ -106,9 +106,13 @@ impl JoinedMaps {
         rockport: Option<(Calibration, i32)>,
         assets: &Arc<UiAssets>,
     ) {
-        let wanted = roads.zip(rockport).filter(|_| joined);
-        let Some((roads, (rockport, side))) = wanted else {
+        if !joined {
             self.release(assets);
+            return;
+        }
+        // A frame without the roads (the HUD hidden: free camera, a cutscene) keeps the pictures for the world map.
+        let Some((roads, (rockport, side))) = roads.zip(rockport) else {
+            self.finish(assets);
             return;
         };
         if self.roads.as_ref() != Some(roads) {
@@ -213,6 +217,20 @@ mod tests {
         assert_eq!(map.home(None).1, rockport);
         let (_, palmont) = map.home(Some([-6000.0, 900.0]));
         assert!(palmont[0] < rockport[0], "the other city lies west");
+    }
+
+    #[test]
+    fn a_hidden_hud_keeps_the_pictures_and_rockport_alone_drops_them() {
+        let assets = Arc::new(UiAssets::empty());
+        let hashes = vec![fe_hash_upper("TRACK_MAP_JOINED")];
+        let mut maps = JoinedMaps {
+            state: State::Ready { map: Arc::new(map()), hashes },
+            roads: Some(crate::hud::MapRoadsHandle::new(Default::default())),
+        };
+        maps.update(true, None, None, &assets);
+        assert!(maps.ready().is_some(), "no roads this frame: the HUD is hidden, the world is the same");
+        maps.update(false, None, None, &assets);
+        assert!(maps.ready().is_none());
     }
 
     #[test]

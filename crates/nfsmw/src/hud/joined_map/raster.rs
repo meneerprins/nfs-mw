@@ -29,6 +29,9 @@ impl Default for Look {
     }
 }
 
+/// The least brightness of a pixel that shows on an additive picture.
+const SHOWN: f32 = 8.0;
+
 fn luminance(p: &[u8; 4]) -> f32 {
     0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2])
 }
@@ -37,11 +40,19 @@ impl Look {
     /// The look of the pictures given (RGBA rows): the ground is their median brightness, the main roads the brighter
     /// tenth of the road pixels and the side roads their median. Pictures with no road pixels keep the default roads.
     pub fn of<'a>(pictures: impl IntoIterator<Item = &'a [u8]>) -> Self {
-        let mut pixels: Vec<(f32, [u8; 4])> = pictures
-            .into_iter()
-            .flat_map(|rgba| rgba.as_chunks::<4>().0)
-            .map(|p| (luminance(p), *p))
-            .collect();
+        Self::of_pixels(pictures.into_iter().flat_map(|rgba| rgba.as_chunks::<4>().0).copied().collect())
+    }
+
+    /// As [`Look::of`], from the pixels of `rgba` that show: at least half opaque and not black. The world map's picture
+    /// leaves the sea and its edges empty (clear, or black where it is drawn additively), which is not its ground.
+    pub fn of_shown(rgba: &[u8]) -> Self {
+        let shown: Vec<[u8; 4]> =
+            rgba.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128 && luminance(p) >= SHOWN).copied().collect();
+        Self::of_pixels(shown)
+    }
+
+    fn of_pixels(pixels: Vec<[u8; 4]>) -> Self {
+        let mut pixels: Vec<(f32, [u8; 4])> = pixels.into_iter().map(|p| (luminance(&p), p)).collect();
         if pixels.is_empty() {
             return Self::default();
         }
