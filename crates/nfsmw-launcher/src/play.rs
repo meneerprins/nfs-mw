@@ -13,6 +13,8 @@ use crate::paths::Paths;
 /// A game that ends with an error this soon did not start.
 const START: Duration = Duration::from_secs(60);
 const SHOWN_LINES: usize = 60;
+/// What the game writes to its output. Not a `.log`: the game clears those it does not know from this folder when it starts.
+const OUTPUT: &str = "launcher-game.txt";
 
 /// The game while it runs.
 pub struct Running {
@@ -54,7 +56,7 @@ pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
         name(&paths.game)
     );
     std::fs::create_dir_all(&paths.logs).with_context(|| format!("making {}", paths.logs.display()))?;
-    let output = paths.logs.join("launcher-game.log");
+    let output = paths.logs.join(OUTPUT);
     let file = File::create(&output).with_context(|| format!("writing {}", output.display()))?;
     let mut command = command(paths, own);
     if hidden {
