@@ -101,6 +101,9 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
     let up = |p: Vec3, by: f32| (p + Vec3::Y * by).to_array();
     let (mut holes, mut blocked, mut steps, mut last) = (Vec::new(), Vec::new(), Vec::new(), None::<Vec3>);
     let mut floors = Vec::new();
+    // The game puts a car back that is far below the last road it was on, and knows a road by its surface.
+    let roads = ["asphalt", "concrete"].map(blackbox_attrib::vlt_hash);
+    let (mut last_road, mut deepest) = (f32::NEG_INFINITY, 0.0f32);
     let lanes = LANES
         .into_iter()
         .flat_map(|right| way.windows(2).map(move |w| w[0] + (w[1] - w[0]).cross(Vec3::Y).normalize_or_zero() * right));
@@ -118,6 +121,10 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
         };
         let floor = Vec3::from_array(hit.point);
         floors.push((floor, owners[&hit.section]));
+        if roads.contains(&hit.surface_hash) || i % (way.len() - 1) == 0 {
+            last_road = floor.y;
+        }
+        deepest = deepest.max(last_road - floor.y);
         if let Some(before) = last {
             let wall = world.ray_cast(up(before, 0.6), up(floor, 0.6), &walls);
             blocked.extend(wall.map(|hit| hit.point));
@@ -137,8 +144,9 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
         let gap = near.iter().find(|(_, owner)| !loaded.contains(owner));
         missing.extend(gap.map(|(gap, owner)| (place, zone, *gap, *owner)));
     }
+    println!("at most {deepest:.1} m below the last road");
     println!("not loaded nearby: {missing:?}");
     println!("no floor: {holes:?}\nblocked: {blocked:?}\nsteps: {steps:?}");
     assert!(way.len() > 2000 && holes.is_empty() && blocked.is_empty() && steps.is_empty());
-    assert!(missing.is_empty());
+    assert!(missing.is_empty() && deepest < 10.0);
 }

@@ -1,6 +1,9 @@
 //! Moving Carbon's data into this world: its sections take the numbers from [`JOINED`] on, and everything with a place in
 //! the world moves by the offset of its [`Part`]: a section and all it holds with the part that lists it. Map space is (x, y, height); physics space is (-y, height, x).
 
+use std::sync::LazyLock;
+
+use blackbox_attrib::vlt_hash;
 use blackbox_collision::CollisionPack;
 use blackbox_scenery::{ObjectSpawner, ScenerySection};
 use blackbox_streaming::visible::{Boundary, DrivableSection, JOINED, LoadingSection};
@@ -119,15 +122,32 @@ pub fn spawner(spawner: &mut ObjectSpawner, part: Part) {
     spawner.override_index |= u32::from(OVERRIDES);
 }
 
+/// Moves the collision of a section that belongs to `part`. Its hills go on over land that is Rockport's: only what stands
+/// where the part is driven is felt.
 pub fn collision(pack: &mut CollisionPack, part: Part) {
     pack.section += JOINED as u32;
     for instance in &mut pack.instances {
         // World to local: the moved world point is taken back before the transform.
         instance.translation = instance.to_local(to_physics(part.offset()).map(|v| -v));
-        if instance.group != 0 {
+        let [x, y, _] = to_map(instance.position());
+        if instance.group != 0 || !part.is_felt_at([x, y]) {
             instance.group = NO_GROUP;
         }
     }
+    let surfaces = pack.articles.iter_mut().flat_map(|article| &mut article.surfaces);
+    surfaces.for_each(|surface| *surface = known_surface(*surface));
+}
+
+/// Carbon's surfaces that this game has no rules for, and the ones of its own they drive like. A car on a surface the game
+/// does not take for a road keeps the height of the last road it was on, and is put back when it is far below that.
+/// The hash is that of a name that is not known: most of Palmont's streets.
+static SURFACES: LazyLock<[[u32; 2]; 3]> = LazyLock::new(|| {
+    let asphalt = vlt_hash("asphalt");
+    [[vlt_hash("asphalt_drift"), asphalt], [vlt_hash("gravel_drift"), vlt_hash("gravel")], [0x3518_7254, asphalt]]
+});
+
+fn known_surface(own: u32) -> u32 {
+    SURFACES.iter().find(|[theirs, _]| *theirs == own).map_or(own, |[_, ours]| *ours)
 }
 
 #[cfg(test)]
@@ -136,20 +156,46 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_moved_collision_instance_stands_at_its_offset() {
-        let instance = Instance {
-            row_x: [0.0, 0.0, 1.0],
+    /// An instance of no size at a place of Carbon's own map, not turned.
+    fn standing(own: [f32; 3], group: u16) -> Instance {
+        Instance {
+            row_x: [1.0, 0.0, 0.0],
             half_width: 1.0,
-            row_z: [-1.0, 0.0, 0.0],
+            row_z: [0.0, 0.0, 1.0],
             half_length: 1.0,
-            translation: [4.0, -2.0, 7.0],
+            translation: to_physics(own).map(|v| -v),
             radius: 1.0,
             half_height: 1.0,
             iter_stamp: 0,
             flags: 0,
-            group: 3,
+            group,
             article: 0,
+        }
+    }
+
+    #[test]
+    fn the_canyons_hills_over_rockport_are_not_felt() {
+        // The bend where the exit comes in, and a hill that lies across Rockport's west highway.
+        let instances = vec![standing([744.0, 11_721.0, 227.0], 0), standing([1414.0, 12_063.0, 197.0], 0)];
+        let mut pack = CollisionPack { section: 1935, instances, articles: Vec::new(), objects: vec![] };
+        collision(&mut pack, Part::Canyon);
+        assert_eq!([pack.instances[0].group, pack.instances[1].group], [0, NO_GROUP]);
+    }
+
+    #[test]
+    fn a_road_of_carbons_is_a_road_here() {
+        assert_eq!(vlt_hash("asphalt_drift"), 0x6D30_229B);
+        assert_eq!(known_surface(0x6D30_229B), vlt_hash("asphalt"));
+        assert_eq!(known_surface(vlt_hash("concrete")), vlt_hash("concrete"));
+    }
+
+    #[test]
+    fn a_moved_collision_instance_stands_at_its_offset() {
+        let instance = Instance {
+            row_x: [0.0, 0.0, 1.0],
+            row_z: [-1.0, 0.0, 0.0],
+            translation: [4.0, -2.0, 7.0],
+            ..standing([0.0; 3], 3)
         };
         let before = instance.position();
         let mut pack = CollisionPack { section: 101, instances: vec![instance], articles: Vec::new(), objects: vec![] };
