@@ -78,6 +78,7 @@ pub(super) fn step(
                     continue;
                 }
                 sounds.push(CarContact {
+                    body_pair: None,
                     sound_profile: spec.sound_profile,
                     vehicle: None,
                     audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(

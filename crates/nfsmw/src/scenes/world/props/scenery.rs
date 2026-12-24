@@ -4,6 +4,7 @@
 pub(in crate::scenes::world) mod breaker_sites;
 mod effects;
 mod explosion;
+mod impacts;
 mod particles;
 #[cfg(test)]
 pub(in crate::scenes::world) mod ram;
@@ -232,7 +233,7 @@ impl PropWorld {
         if self.hidden(id) {
             return false;
         }
-        if self.scenery.models.get(&id).is_some_and(|model| model.hidden || !model.hidden_parts.is_empty()) {
+        if self.scenery.models.get(&id).is_some_and(|model| !model.hidden_parts.is_empty()) {
             return false;
         }
         !self.colliders.get(&id).and_then(|collider| collider.body.as_ref()).is_some_and(|body| body.moved)
@@ -283,31 +284,13 @@ impl PropWorld {
             }
         }
         self.regrid(id);
+        if self.scenery.models.get(&id).is_some_and(SceneryModel::is_placed) {
+            self.wake_above(id);
+        }
     }
 
     fn enqueue(&mut self, id: u32, stimulus: u32) {
         self.scenery.pending.push_back(Stimulus { id, system: None, stimulus, mode: QueueMode::Allow });
-    }
-
-    pub(super) fn contact_event(&mut self, id: u32, was_attached: bool, closing: f32) {
-        let Some(model) = self.scenery.models.get_mut(&id) else {
-            return;
-        };
-        let Some(c) = self.colliders.get(&id) else {
-            return;
-        };
-        let (Some(body), Some(spec)) = (&c.body, &c.shape.dynamics) else {
-            return;
-        };
-        let detached = was_attached && !body.attached;
-        let trigger = !model.triggered && !spec.no_trigger && closing >= 1.0;
-        model.triggered |= trigger;
-        if trigger {
-            self.enqueue(id, vlt_hash("IMPACT_1"));
-        }
-        if detached {
-            self.enqueue(id, vlt_hash("WORLD_DETACHED"));
-        }
     }
 
     #[cfg(test)]

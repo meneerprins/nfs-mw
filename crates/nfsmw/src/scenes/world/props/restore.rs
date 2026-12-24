@@ -22,6 +22,7 @@ impl PropWorld {
             }
             self.regrid(id);
         }
+        self.unsupported.clear();
         self.knocked.clear();
         self.live_lifetimes.clear();
         self.scenery.end_running();

@@ -117,6 +117,8 @@ pub struct PropWorld {
     grid: FastMap<Cell, Vec<u32>>,
     tiles: HashMap<usize, Vec<u32>>,
     streaming: streaming::Streaming,
+    /// Released placements waiting for at least one of their original supports.
+    unsupported: std::collections::BTreeMap<u32, Vec<u32>>,
     next_id: u32,
     alpha: f32,
     fragments: std::collections::BTreeMap<u32, fragments::FragmentVisual>,
@@ -189,12 +191,14 @@ impl PropWorld {
             ids.push(id);
         }
         self.tiles.insert(tile, ids);
+        self.retry_unsupported();
     }
 
     pub fn remove_tile(&mut self, tile: usize) {
         let Some(ids) = self.tiles.remove(&tile) else { return };
         self.remember_streamed(tile, &ids);
         for id in ids {
+            self.unsupported.remove(&id);
             self.scenery.models.remove(&id);
             let Some(c) = self.colliders.remove(&id) else { continue };
             self.remove_cells(id, &c.cells);
@@ -251,9 +255,9 @@ impl PropWorld {
     pub fn len(&self) -> usize {
         self.colliders.len()
     }
-    /// Whether the prop is knocked over and neither drawn nor hit.
+    /// Shared by the main view, shadows and the wet-road pass, which uses the original LOD.
     pub fn hidden(&self, id: u32) -> bool {
-        self.knocked.contains_key(&id)
+        self.knocked.contains_key(&id) || self.scenery.models.get(&id).is_some_and(|model| model.is_hidden())
     }
 
     pub fn knocked_count(&self) -> usize {
@@ -333,23 +337,14 @@ impl PropWorld {
         Some(PropOverlap { id, kind: c.shape.kind, normal, depth })
     }
 
-    /// A vehicle transfers impulses to resident bodies, including previously fallen ones.
-    #[cfg(test)]
-    pub fn collide_vehicle(
-        &mut self,
-        vehicle: &mut Vehicle,
-        geometry: Option<BodyGeometryFrame<'_>>,
-        impact: &mut Impact,
-    ) {
-        self.collide_vehicle_admitted(vehicle, geometry, impact, || true);
-    }
-
     /// Object penetration admission runs only after finding an actual primitive contact.
     pub fn collide_vehicle_admitted(
         &mut self,
         vehicle: &mut Vehicle,
         geometry: Option<BodyGeometryFrame<'_>>,
         impact: &mut Impact,
+        car_id: u64,
+        player: bool,
         mut admit: impl FnMut() -> bool,
     ) {
         let centre = space::to_render(vehicle.position().to_array());
@@ -402,6 +397,7 @@ impl PropWorld {
                     let relative = vehicle.body().point_velocity(hit.point) - p.rigid.point_velocity(hit.point);
                     let rot = vehicle.body().rotation();
                     let sound = CarContact {
+                        body_pair: Some([car_id, u64::from(id)]),
                         sound_profile: 0,
                         vehicle: None,
                         audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(
@@ -490,7 +486,9 @@ impl PropWorld {
                     if response.impulse_delta_v[0] > 0.0 {
                         vehicle.notify_object_collision(response.impulse_delta_v[0]);
                     }
-                    self.contact_event(id, was_attached, response.reaction.closing_speed.abs());
+                    let speed = response.reaction.closing_speed.abs();
+                    let severity = response.notification_delta_v[1];
+                    self.contact_event(id, was_attached, speed, severity, Some(player));
                 }
             }
             self.regrid(id);

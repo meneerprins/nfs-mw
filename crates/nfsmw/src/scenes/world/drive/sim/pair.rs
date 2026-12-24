@@ -74,6 +74,7 @@ impl CarSim {
         let closing = relative.length();
         let mut pair = PairContact::capture(self.body(), other.body(), contact.point, contact.normal, closing);
         let sound = crate::audio::CarContact {
+            body_pair: Some([self.sound_identity, other.sound_identity]),
             sound_profile: 0,
             vehicle: None,
             audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(

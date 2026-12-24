@@ -13,6 +13,7 @@ fn install() -> GameDir {
 
 fn contact() -> CarContact {
     CarContact {
+        body_pair: None,
         sound_profile: 0,
         vehicle: None,
         audio_zone: None,
@@ -308,6 +309,7 @@ fn installed_physical_impact_stitches_render_authored_pieces_and_retire() {
         [(EventKind::HitWorld, "default"), (EventKind::HitObject, "carbody"), (EventKind::BottomOut, "concrete")]
     {
         let event = CarEvent {
+            body_pair: None,
             sound_profile: 0,
             vehicle: None,
             other_body: None,
@@ -396,6 +398,7 @@ fn installed_detaching_props_emit_their_own_profile_effects() {
     let mut feed = contacts::ContactPlayback::default();
     for (profile, name, speed) in candidates.into_iter().take(5) {
         let event = CarContact {
+            body_pair: None,
             sound_profile: profile,
             vehicle: None,
             audio_zone: None,

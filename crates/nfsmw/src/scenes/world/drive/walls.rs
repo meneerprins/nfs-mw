@@ -357,6 +357,7 @@ pub fn resolve_into(
     impact.sounds = contacts
         .iter()
         .map(|c| CarContact {
+            body_pair: None,
             sound_profile: 0,
             vehicle: None,
             audio_zone: Some(nfsmw_data::sound::CollisionZone::from_local_normal(rot.transpose() * c.normal)),

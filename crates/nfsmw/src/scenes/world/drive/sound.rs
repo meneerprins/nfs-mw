@@ -249,6 +249,7 @@ mod tests {
         for identity in [11, 12, 13] {
             feed.append_world_contacts(
                 vec![CarContact {
+                    body_pair: None,
                     sound_profile: 0,
                     vehicle: Some(ContactVehicle { identity, profile: 17 }),
                     audio_zone: None,

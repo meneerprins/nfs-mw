@@ -54,6 +54,8 @@ pub struct CarSoundTick {
 /// A collision the physics reported since the last frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CarEvent {
+    /// Physical endpoints shared by both callbacks. Prop and vehicle IDs occupy distinct ranges.
+    pub(crate) body_pair: Option<[u64; 2]>,
     pub sound_profile: u32,
     pub vehicle: Option<contact::ContactVehicle>,
     /// Sound identity of the other body in an object contact.

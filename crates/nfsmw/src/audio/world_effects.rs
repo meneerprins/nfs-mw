@@ -26,6 +26,7 @@ impl CarEvent {
     #[cfg(test)]
     pub(super) fn test_hit(position: Vec3, magnitude: f32) -> Self {
         Self {
+            body_pair: None,
             sound_profile: 0,
             vehicle: None,
             other_body: None,
@@ -86,6 +87,7 @@ impl Slot {
         let Some(stitch) = stitches.get(sound.levels[level][index] as usize) else { return };
         let mixer = super::mixer::mix_map(&audio.dir).ok().map(CollisionMixer::new);
         let event = CarEvent {
+            body_pair: None,
             sound_profile: 0,
             vehicle: None,
             other_body: None,

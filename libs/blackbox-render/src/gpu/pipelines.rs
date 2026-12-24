@@ -142,7 +142,7 @@ impl Pipelines {
                     instance_view::instance_source(include_str!("../shaders/scene.wgsl"), store.then_some(3)),
                     include_str!("../shaders/world_surface.wgsl"),
                     crate::shadow_receiver_source("2"),
-                    include_str!("../shaders/texture_variation.wgsl")
+                    crate::texture_variation_source(2, crate::LAYER_BINDING)
                 )
                 .into(),
             ),
