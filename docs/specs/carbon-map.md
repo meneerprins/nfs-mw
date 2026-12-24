@@ -17,7 +17,8 @@ both cities and the road between them, wherever that road runs.
 Made once per road network on a worker thread after the HUD has the roads (`HudState::map_roads`), and added to the UI
 textures under their own names. They stay while the HUD is hidden (free camera, a cutscene) and go when the world is
 Rockport's alone again. Their look is read off the game's pictures: the ground is the median brightness of
-Rockport's picture, the main roads the brighter tenth of its road pixels and the side roads their median. Paths are half
+Rockport's picture: the median of its grey road pixels, for main and side roads alike (its blue ones are water). A road that
+ends within 45 m of another is drawn up to it. Paths are half
 way between the side roads and the ground. Roads are 34 m (main), 24 m (side) and 12 m (path) wide, as broad as Rockport's look.
 
 - **Extra minimap tiles** `MINI_MAP_JOINED_CHOP<n>`: a square over every road point that Rockport's minimap picture

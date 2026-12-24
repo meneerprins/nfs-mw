@@ -11,8 +11,13 @@ pub const SIDE_M: f32 = 24.0;
 pub const PATH_M: f32 = 12.0;
 /// The least half width of a painted road, pixels, so a far zoom keeps the road a line.
 const MIN_HALF_PX: f32 = 0.6;
-/// A pixel this much brighter than the ground is a road's.
+/// A pixel this much brighter than the ground is a road's, when its colours differ by no more than this: the game's
+/// roads are grey, and its lakes and rivers blue.
 const ROAD_STEP: f32 = 24.0;
+const GREY: u8 = 24;
+/// The longest gap between the end of a road and the one it runs into that is closed, metres: the network ends a road at
+/// the edge of the junction.
+const GAP_M: f32 = 45.0;
 
 /// The colours of a picture.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,6 +34,11 @@ impl Default for Look {
     }
 }
 
+fn is_grey(p: &[u8; 4]) -> bool {
+    let [r, g, b, _] = *p;
+    r.max(g).max(b) - r.min(g).min(b) <= GREY
+}
+
 /// The least brightness of a pixel that shows on an additive picture.
 const SHOWN: f32 = 8.0;
 
@@ -37,8 +47,8 @@ fn luminance(p: &[u8; 4]) -> f32 {
 }
 
 impl Look {
-    /// The look of the pictures given (RGBA rows): the ground is their median brightness, the main roads the brighter
-    /// tenth of the road pixels and the side roads their median. Pictures with no road pixels keep the default roads.
+    /// The look of the pictures given (RGBA rows): the ground is their median brightness, and all roads that cars use
+    /// have the median of the road pixels, as the game's do. Pictures with no road pixels keep the default roads.
     pub fn of<'a>(pictures: impl IntoIterator<Item = &'a [u8]>) -> Self {
         Self::of_pixels(pictures.into_iter().flat_map(|rgba| rgba.as_chunks::<4>().0).copied().collect())
     }
@@ -58,13 +68,14 @@ impl Look {
         }
         pixels.sort_by(|a, b| a.0.total_cmp(&b.0));
         let ground = pixels[pixels.len() / 2];
-        let roads = &pixels[pixels.partition_point(|p| p.0 <= ground.0 + ROAD_STEP)..];
+        let brighter = pixels[pixels.partition_point(|p| p.0 <= ground.0 + ROAD_STEP)..].iter();
+        let roads: Vec<_> = brighter.filter(|(_, p)| is_grey(p)).collect();
         let mut look = Self { ground: ground.1, ..Self::default() };
         if roads.is_empty() {
             return look;
         }
-        look.main = roads[roads.len() * 9 / 10].1;
-        look.side = roads[roads.len() / 2].1;
+        look.main = roads[roads.len() / 2].1;
+        look.side = look.main;
         look.path = mix(look.ground, look.side, 0.5);
         look
     }
@@ -123,6 +134,10 @@ impl Canvas {
                 &all
             }
         };
+        for [from, to] in ids.iter().flat_map(|&id| gaps(roads, id)) {
+            let half = (SIDE_M / 2.0 / self.metres()).max(MIN_HALF_PX);
+            self.stroke(self.to_pixel(from), self.to_pixel(to), half, look.side, open);
+        }
         for class in [RoadClass::Path, RoadClass::Side, RoadClass::Main] {
             let (colour, width) = look.of_class(class);
             let half = (width / 2.0 / self.metres()).max(MIN_HALF_PX);
@@ -164,15 +179,44 @@ impl Canvas {
     }
 }
 
+/// From each end of road `id` that touches no other road to the nearest place on one, if that is near.
+fn gaps(roads: &MapRoads, id: u32) -> Vec<[[f32; 2]; 2]> {
+    let Some(road) = roads.roads().get(id as usize).filter(|road| road.class != RoadClass::Path) else {
+        return Vec::new();
+    };
+    let ends = [road.points.first(), road.points.last()];
+    ends.into_iter().flatten().filter_map(|&end| Some([end, nearest(roads, id, end)?])).collect()
+}
+
+/// The place nearest to `end` on another road than `id`, within [`GAP_M`]; none when a road is right there.
+fn nearest(roads: &MapRoads, id: u32, end: [f32; 2]) -> Option<[f32; 2]> {
+    let others = roads.near(end, GAP_M).into_iter().filter(|&other| other != id);
+    let pieces = others.filter_map(|other| roads.roads().get(other as usize)).filter(|r| r.class != RoadClass::Path);
+    let (gap, place) = pieces
+        .flat_map(|road| road.points.windows(2))
+        .map(|piece| {
+            let place = closest(end, piece[0], piece[1]);
+            ((end[0] - place[0]).hypot(end[1] - place[1]), place)
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))?;
+    (1.0..GAP_M).contains(&gap).then_some(place)
+}
+
 /// The distance from `p` to the piece from `a` to `b`.
 fn distance(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let place = closest(p, a, b);
+    (p[0] - place[0]).hypot(p[1] - place[1])
+}
+
+/// The place on the piece from `a` to `b` that is nearest to `p`.
+fn closest(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> [f32; 2] {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length = dx * dx + dy * dy;
     let t = match length > 0.0 {
         true => (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length).clamp(0.0, 1.0),
         false => 0.0,
     };
-    (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+    [a[0] + t * dx, a[1] + t * dy]
 }
 
 #[cfg(test)]
