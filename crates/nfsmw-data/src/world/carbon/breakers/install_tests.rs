@@ -1,6 +1,6 @@
 //! Palmont's pursuit breakers from both installs: set `NFSMW_GAME_DIR` and `NFSC_GAME_DIR`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use blackbox_attrib::Database;
 
@@ -99,7 +99,7 @@ fn every_breaker_of_palmont_has_its_engine_parts_and_collision() {
     for site in &sites {
         let at = site.iter().map(|p| glam::Vec3::from_array(p.at)).sum::<glam::Vec3>() / site.len() as f32;
         let icon = icons.iter().map(|m| m.position.truncate().distance(at.truncate())).fold(f32::INFINITY, f32::min);
-        let engines: std::collections::BTreeSet<&str> = site.iter().map(|p| p.engine.as_str()).collect();
+        let engines: BTreeSet<&str> = site.iter().map(|p| p.engine.as_str()).collect();
         println!("  ({:7.0} {:6.0}) icon {icon:5.0} m away: {engines:?}", at.x, at.y);
     }
     // Every icon should stand at a breaker; the Getty statue's is the one Carbon gives no engine (see the spec).
@@ -115,7 +115,7 @@ fn every_breaker_of_palmont_has_its_engine_parts_and_collision() {
     let broken: Vec<_> =
         breakers.iter().filter(|p| p.parts && p.pieces.0 > 0 && p.pieces.1 == 0).map(|p| &p.model).collect();
     assert!(broken.is_empty(), "breakers without a single piece of art and collision: {broken:?}");
-    let partless: std::collections::BTreeSet<_> = breakers.iter().filter(|p| !p.parts).map(|p| &p.model).collect();
+    let partless: BTreeSet<_> = breakers.iter().filter(|p| !p.parts).map(|p| &p.model).collect();
     println!("models without parts (their engine opens the zone, no piece spawns): {partless:?}");
 }
 
@@ -175,6 +175,10 @@ fn carbons_breaker_collections_read_with_their_engines() {
     let station = &breakers.dynamics[&own(blackbox_attrib::vlt_hash("gettystation"))];
     assert_eq!(station.event_sequencer, own(hash("gettystation_seq")));
     assert!(breakers.engines.contains_key(&station.event_sequencer));
+    let events = breakers.engines.values().flat_map(|sequence| sequence.events());
+    let unread: BTreeSet<u32> =
+        events.filter(|event| WorldEvent::decode(event).is_err()).map(|event| event.id).collect();
+    assert!(unread.is_empty(), "events this game cannot read: {unread:X?}");
 }
 
 fn hash(name: &str) -> u32 {

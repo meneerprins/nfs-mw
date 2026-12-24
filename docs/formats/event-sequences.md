@@ -61,6 +61,11 @@ The entry action is set in 2 of the 377 states (the gas pump's flames, one strut
 its meaning is not measured and the reader validates the tag without running it. No filter is set in either
 game. `blackbox_sequence::LAYOUT_2005` and `LAYOUT_2006` select the reader.
 
+One event differs as well. Carbon's `ESpawnExplosion` is 32 bytes: the ID, position node, speed, radius and start
+radius as in 2005, then the five flags one byte each (affect this, damage, include players, exclude vehicles,
+exclude smackables) and padding, where 2005 has a word each. The order is that of 2005: Carbon's billboard and
+donut-shop support explosions carry the speed, radii and flags of this game's engines of the same names.
+
 ## Vehicle fragment events
 
 `ESpawnFragment` has event ID `0x2554C48A`. Its 48-byte static data holds the ID,

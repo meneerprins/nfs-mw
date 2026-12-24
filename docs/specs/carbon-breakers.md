@@ -29,8 +29,12 @@ Carbon smackable stays one of Carbon's [props](carbon-props.md) and reacts as be
 Carbon names its collections and engines with the hash of this game; the same names (`gettystation`, `heavyconcrete_seq`...)
 can name different data in both. Every taken collection and engine is given a new key: the 32-bit hash of the old key's four
 bytes (little-endian) with `0xC0DE2006` as the hash's start value. The fragment events inside Carbon's packages are rewritten
-to the new collection keys, and each taken placement's attributes to its collection's new key. An engine whose new key
-meets one of this game's is left out with a warning; the install test checks that none does, for collections as well.
+to the new collection keys, and each taken placement's attributes to its collection's new key. An engine whose new key meets
+one of this game's is left out with a warning; the install test checks that none does, for collections as well.
+
+Carbon's explosions keep their flags in bytes; they are widened to this game's words when the packages are read
+([the 2006 layout](../formats/event-sequences.md#the-2006-layout-nfs-carbon-verified)). The install test decodes every
+event of the taken engines.
 
 ## Sound **[approximation]**
 
