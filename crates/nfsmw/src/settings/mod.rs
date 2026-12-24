@@ -26,7 +26,7 @@ mod discord_tests;
 pub mod eatrax;
 mod effective;
 mod exhaust_style;
-pub use exhaust_style::ExhaustStyle;
+pub use exhaust_style::{ExhaustStyle, FlameKind};
 mod backfire_style;
 pub use backfire_style::BackfireStyle;
 mod spark_tuning;

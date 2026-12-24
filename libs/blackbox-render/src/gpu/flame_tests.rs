@@ -128,6 +128,29 @@ fn flame_volumes_clip_at_opaque_surfaces_and_change_with_time() {
         shot(&frame, &EffectLayer::default(), None).rgba,
         "cooled gas emits no light"
     );
+    let mut gas_and_ball = layer.clone();
+    let ball = blackbox_gfx::Fireball {
+        nozzle: Vec3::new(4.0, 0.0, 0.0),
+        control: Vec3::Y * 0.5,
+        tip: Vec3::new(0.6, 0.8, 0.0),
+        nozzle_radius: 0.05,
+        radius: 0.4,
+        front: 1.5,
+        back: -1.0,
+        core: 1.0,
+        glow: 1.0,
+    };
+    let volume = &mut gas_and_ball.flames[0];
+    volume.to_world = ball.bounds();
+    volume.appearance.billow = None;
+    volume.appearance.fireball = Some(ball);
+    let burning = shot(&frame, &gas_and_ball, None);
+    assert!(energy(&burning) > 1000, "the fireball must be drawn");
+    assert_eq!(energy(&shot(&frame, &gas_and_ball, Some(2.5))), 0, "and hidden by an opaque surface before it");
+    gas_and_ball.flames[0].time += 0.1;
+    assert_ne!(burning.rgba, shot(&frame, &gas_and_ball, None).rgba, "it must roll");
+    gas_and_ball.flames[0].appearance.fireball = Some(blackbox_gfx::Fireball { back: 1.5, ..ball });
+    assert_eq!(energy(&shot(&frame, &gas_and_ball, None)), 0, "nothing is left once the last gas has gone");
     let gas = layer.flames.pop().unwrap();
     assert_eq!(energy(&shot(&frame, &layer, None)), 0, "clearing must remove uploaded volumes");
     let mut edge_image = |layer: &EffectLayer| {

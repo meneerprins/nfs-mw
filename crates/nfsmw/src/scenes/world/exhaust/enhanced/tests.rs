@@ -342,3 +342,43 @@ fn only_loaded_events_can_throw_embers_and_the_particles_cool_in_flight() {
     loaded.step(0.2, &car, None);
     assert!(frame(&loaded).is_empty());
 }
+
+#[test]
+fn a_fireball_lights_follows_the_look_and_burns_out_after_release() {
+    let pipes = [Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2)];
+    let mut effect = effect();
+    effect.appearance = crate::garage::ExhaustSelection::street();
+    let mut out = Vec::new();
+    let frames = |effect: &mut Enhanced, burning: bool, count: usize| {
+        for _ in 0..count {
+            effect.step(1.0 / 60.0, &state(burning), None);
+            effect.advance_visual(1.0 / 60.0, state(burning).to_world);
+        }
+        let mut out = Vec::new();
+        assert!(effect.geometry(&pipes, &mut out));
+        out
+    };
+    assert!(frames(&mut effect, false, 3).is_empty());
+    let first = frames(&mut effect, true, 1);
+    assert!(first[0].appearance.fireball.unwrap().front < 0.5, "it grows out of the pipe");
+    let steady = frames(&mut effect, true, 60);
+    assert_eq!(steady.len(), 1, "one volume a pipe, without the jet's separate clouds");
+    let ball = steady[0].appearance.fireball.unwrap();
+    assert!(ball.nozzle.abs_diff_eq(state(true).to_world.transform_point3(Vec3::ZERO), 1e-4));
+    assert!(ball.front > 1.2 && ball.back < 0.0 && ball.length() > 0.5);
+    assert_eq!(steady[0].appearance.root_color[2], 1.0);
+    let dying = frames(&mut effect, false, 5);
+    assert!(dying[0].appearance.fireball.unwrap().back > 0.0, "the last gas leaves the pipe");
+    assert!(frames(&mut effect, false, 30).is_empty());
+    frames(&mut effect, true, 10);
+    effect.disconnect();
+    effect.geometry(&pipes, &mut out);
+    assert!(out.is_empty());
+    effect.set_preview(true);
+    effect.geometry(&pipes, &mut out);
+    assert!(out[0].appearance.fireball.is_some(), "the F6 page shows it on a parked car");
+    out.clear();
+    effect.appearance.width = 0;
+    effect.geometry(&pipes, &mut out);
+    assert!(out.is_empty());
+}

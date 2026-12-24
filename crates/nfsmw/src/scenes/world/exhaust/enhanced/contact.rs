@@ -32,16 +32,27 @@ pub(super) fn cast(world: &CollisionWorld, from: Vec3, to: Vec3) -> Option<Hit> 
     Some(Hit { t, ..hit })
 }
 
+/// The world point `offset` radii beside the centreline at `height`.
+fn beside(volume: &FlameVolume, height: f32, offset: Vec3) -> Vec3 {
+    let spread = offset * height.min(1.0);
+    match &volume.appearance.fireball {
+        Some(ball) => ball.nozzle + ball.along(height.min(1.0)) + spread * ball.radius,
+        None => {
+            let radius = 0.7 / (3.4 * volume.appearance.radial_scale);
+            volume.to_world.transform_point3(centre(volume, height) + spread * radius)
+        }
+    }
+}
+
 fn nearest(world: &CollisionWorld, volume: &FlameVolume) -> Option<(Hit, f32)> {
-    let radius = 0.7 / (3.4 * volume.appearance.radial_scale);
-    let offsets = [Vec3::ZERO, Vec3::X * radius, Vec3::NEG_X * radius, Vec3::Z * radius, Vec3::NEG_Z * radius];
+    let offsets = [Vec3::ZERO, Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z];
     for segment in 0..SEGMENTS {
         let from_h = segment as f32 * 1.1 / SEGMENTS as f32;
         let to_h = (segment + 1) as f32 * 1.1 / SEGMENTS as f32;
         let mut nearest: Option<(Hit, f32)> = None;
         for offset in offsets {
-            let from = volume.to_world.transform_point3(centre(volume, from_h) + offset * from_h.min(1.0));
-            let to = volume.to_world.transform_point3(centre(volume, to_h) + offset * to_h.min(1.0));
+            let from = beside(volume, from_h, offset);
+            let to = beside(volume, to_h, offset);
             let Some(hit) = cast(world, from, to) else { continue };
             let height = from_h + (to_h - from_h) * hit.t;
             if nearest.as_ref().is_none_or(|(_, h)| height < *h) {
@@ -87,7 +98,10 @@ pub(super) fn apply(
     }
     let plane = normal.extend(-normal.dot(point));
     // Keep metre distances after transforming the plane into the non-uniform proxy.
-    volume.appearance.contact_plane = volume.to_world.transpose() * plane;
+    volume.appearance.contact_plane = match &volume.appearance.fireball {
+        Some(ball) => normal.extend(normal.dot(ball.nozzle - point)),
+        None => volume.to_world.transpose() * plane,
+    };
     if gas.is_some() {
         return;
     }
@@ -105,7 +119,10 @@ pub(super) fn apply(
     if colour[3] == 0 {
         return;
     }
-    let radius = (0.22 + volume.to_world.transform_vector3(Vec3::Y).length() * 0.25).clamp(0.25, 0.65);
+    let radius = match &volume.appearance.fireball {
+        Some(ball) => (ball.radius * 3.2).clamp(0.3, 0.9),
+        None => (0.22 + volume.to_world.transform_vector3(Vec3::Y).length() * 0.25).clamp(0.25, 0.65),
+    };
     surface_glow(world, point, normal, radius, colour, glows);
 }
 

@@ -73,6 +73,10 @@ fn the_exhaust_page_changes_the_flame_and_not_the_car() {
     assert_eq!(request.car, "RACER");
     assert_eq!(request.exhaust, super::ExhaustSelection::aggressive());
     ui.model.applied = request;
+    let request = ui.drive(|pass| driver::choose(pass, "Flame look", "Street race")).expect("the fireball too");
+    assert_eq!(request.exhaust, super::ExhaustSelection::street());
+    assert_eq!(ui.settings.exhaust_style.kind, crate::settings::FlameKind::Fireball);
+    ui.model.applied = request;
     let back = ui.drive(|pass| driver::choose(pass, "Flame look", "Default")).expect("and so does the way back");
     assert_eq!(back.exhaust, super::ExhaustSelection::default());
 }
