@@ -35,6 +35,9 @@ pub struct InfoLayout {
     pub flags: usize,
     /// `TilableUV` (`u8`): the axes the texture repeats on, bit 0 across and bit 1 down.
     pub tilable_uv: usize,
+    /// How the texture moves (`u8`), and where the `i16` step and the two `i16` speeds of it begin.
+    pub scroll_mode: usize,
+    pub scroll: usize,
 }
 
 /// Everything version-specific about a pack.

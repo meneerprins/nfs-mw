@@ -24,6 +24,8 @@ pub const V5: PackLayout = PackLayout {
         alpha_blend: 0x56,
         flags: 0x57,
         tilable_uv: 0x4F,
+        scroll_mode: 0x52,
+        scroll: 0x58,
     },
     plat_len: 0x20,
     plat_format: 0x14,
