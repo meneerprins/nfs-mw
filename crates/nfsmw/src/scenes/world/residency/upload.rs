@@ -49,18 +49,13 @@ impl Residency {
         resources.emitters = std::mem::take(&mut data.emitters);
         resources.anims = std::mem::take(&mut data.anims);
         resources.scrolls = std::mem::take(&mut data.scrolls);
+        // The loader may have adjusted a row of parked cars in the tile's vertex data.
+        let prepared = take_prepared(&mut data, &self.catalog, &self.override_groups);
         resources.upload_textures(renderer, &data);
         resources.upload_meshes(renderer, &data, &self.shared);
-        // What a loader thread could work out without the meshes is already in `data`; the rest joins it to them.
-        let prepared = take_prepared(&mut data, &self.catalog, &self.override_groups);
         let (mut placed, unresolved) = resolve_placed(&prepared.placed, &resources, &self.shared);
         for (index, object) in placed.iter_mut().enumerate() {
             object.key = keys::tile(data.index, index);
-        }
-        self.props.add_tile(data.index, &mut placed);
-        resources.reflection_placed = resolve_reflections(&prepared.reflections, &resources, &self.shared);
-        for (index, reflected) in resources.reflection_placed.iter_mut().enumerate() {
-            reflected.bind_player(&placed, keys::tile(data.index, index | (1 << 31)));
         }
         let packs = data.collision.iter().map(|p| p.section).collect();
         if !refreshing {
@@ -68,6 +63,14 @@ impl Residency {
             for pack in data.collision {
                 self.insert_collision(pack, data.index);
             }
+        }
+        resources.reflection_placed = resolve_reflections(&prepared.reflections, &resources, &self.shared);
+        if let Some(parking) = prepared.parking {
+            parking.seat(&mut placed, &mut resources, &self.shared, &self.collision);
+        }
+        self.props.add_tile(data.index, &mut placed);
+        for (index, reflected) in resources.reflection_placed.iter_mut().enumerate() {
+            reflected.bind_player(&placed, keys::tile(data.index, index | (1 << 31)));
         }
         let resident = TileState::Resident { resources: Box::new(resources), placed, packs };
         if let Some(TileState::Resident { resources: old, .. }) = self.tiles.insert(data.index, resident) {

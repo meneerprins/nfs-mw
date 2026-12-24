@@ -20,6 +20,7 @@ pub(super) use reflections::{ReflectionPlaced, resolve_reflections};
 mod group_tests;
 #[cfg(test)]
 mod mesh_lifetime_tests;
+pub(super) mod parked;
 mod parked_materials;
 
 /// One placed scenery object: up to four LOD meshes, chosen per frame
@@ -112,6 +113,7 @@ pub struct SectionResources {
     pub(super) reflection_cull: std::cell::OnceCell<super::wet_reflections::cull::RoadCull>,
     pub(super) normal_materials: super::materials::NormalMaterials,
     parked_materials: parked_materials::ParkedMaterials,
+    parked_wheels: HashMap<MeshHandle, [glam::Vec3; 4]>,
     pub(super) window_materials: HashMap<[TextureHandle; 2], blackbox_gfx::WindowMaterialHandle>,
     pub materials: HashMap<u32, (TextureHandle, BlendMode)>,
     masked_fixture_texture: Option<TextureHandle>,
@@ -281,6 +283,9 @@ impl SectionResources {
             let mut draws = solid_mesh(solid, &materials, shading);
             self.parked_materials.apply(renderer, solid, &mut draws);
             if let Some(mesh) = upload_solid_mesh(renderer, solid, draws) {
+                if let Some(wheels) = parked::wheels(solid) {
+                    self.parked_wheels.insert(mesh, wheels);
+                }
                 let mut fixture = super::local_lights::Fixture::read(original_solid);
                 fixture.iter_mut().for_each(|fixture| fixture.glass = use_mask);
                 if !fixture.is_empty() {

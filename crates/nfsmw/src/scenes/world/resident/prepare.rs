@@ -36,6 +36,7 @@ pub struct PreparedInstance {
 /// What a section's placement needs of the catalog and the groups, computed without a renderer. It is what a
 /// loader thread leaves in `SectionData::prepared`.
 pub struct Prepared {
+    pub(in crate::scenes::world) parking: Option<super::parked::Parking>,
     pub(in crate::scenes::world) placed: Vec<PreparedInstance>,
     pub(in crate::scenes::world) reflections: Vec<PreparedReflection>,
 }
@@ -43,7 +44,7 @@ pub struct Prepared {
 /// The renderer-free half of placing `data`'s scenery: the instances the player view draws, and those a scenery group
 /// keeps while hidden (`groups` maps an override index to its group, see `WorldIndex::override_groups`).
 pub fn prepare(data: &SectionData, props: &PropCatalog, groups: &HashMap<u16, u16>) -> Prepared {
-    Prepared { placed: prepare_placed(data, props, groups), reflections: prepare_reflections(data) }
+    Prepared { parking: None, placed: prepare_placed(data, props, groups), reflections: prepare_reflections(data) }
 }
 
 /// The hook a stream loader runs on each section it parses: it leaves [`prepare`]'s result in the section. The loaders
@@ -51,8 +52,10 @@ pub fn prepare(data: &SectionData, props: &PropCatalog, groups: &HashMap<u16, u1
 pub fn worker_hook(catalog: PropCatalog, groups: HashMap<u16, u16>) -> Box<Prepare> {
     let catalog = Mutex::new(catalog);
     Box::new(move |data: &mut SectionData| {
+        let parking = super::parked::prepare(data);
         let catalog = catalog.lock().unwrap_or_else(PoisonError::into_inner);
-        let prepared = prepare(data, &catalog, &groups);
+        let mut prepared = prepare(data, &catalog, &groups);
+        prepared.parking = parking;
         data.prepared = Some(Box::new(prepared));
     })
 }
@@ -62,7 +65,10 @@ pub fn take_prepared(data: &mut SectionData, props: &PropCatalog, groups: &HashM
     let left = data.prepared.take().and_then(|boxed| boxed.downcast::<Prepared>().ok());
     match left {
         Some(prepared) => *prepared,
-        None => prepare(data, props, groups),
+        None => {
+            let parking = super::parked::prepare(data);
+            Prepared { parking, ..prepare(data, props, groups) }
+        }
     }
 }
 
