@@ -62,8 +62,8 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
   behind the parapet.
 - **Section.** The exit and the bridge are one section, made in memory: spans of 60 m with lanes, parapets, piers and the
   walls, ceiling and lamps of the tunnel in Carbon's own textures; a collision instance per span with a wall along each
-  parapet; the sea below, with the opaque water of Carbon's far ocean; and the hillside under the park, which Carbon
-  leaves open.
+  parapet; the sea below, with the opaque water of Carbon's far ocean; and the hillside under the park and the towers
+  east of it, which Carbon leaves open, with a concrete foot under each tower that hangs in the air there.
 - **Lamps.** Posts every 45 m on the parapets, on alternate sides where the road has two lanes, and lamps every 15 m under
   the ceiling of the tunnel. Their heads carry Carbon's lamp marker, so they light up at night as Palmont's do
   ([props](carbon-props.md)).

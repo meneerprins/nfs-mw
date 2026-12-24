@@ -8,7 +8,7 @@ use blackbox_solid::Solid;
 use super::line::Station;
 use super::mesh::Mesh;
 use super::road::{LANE, Road};
-use super::{cutting, lamps, roads, routes, shore, tunnel};
+use super::{cutting, feet, lamps, roads, routes, shore, tunnel};
 
 /// Lane textures from the middle of the road outwards: diffuse and normal map. Their line is on the middle side.
 const LANES: [[&str; 2]; 3] = [
@@ -61,7 +61,7 @@ pub(super) struct Face {
 /// The models and where they stand, as section `number`.
 pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let spans = roads().into_iter().flat_map(|road| road.spans().map(|(index, stations)| span(road, index, &stations)));
-    let shores = [shore::sea(), shore::bed(), shore::bank(), shore::flank()];
+    let shores = [shore::sea(), shore::bed(), shore::bank(), shore::flank(), feet::build()];
     let portals = roads().into_iter().flat_map(tunnel::portals);
     let cuttings = roads().into_iter().filter_map(cutting::walls);
     let closed = routes::CLOSED.iter().enumerate().map(|(index, ends)| block(index, *ends));

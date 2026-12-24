@@ -2,6 +2,8 @@
 //! ends in there, and the west side of the canyon's last hill. The streets and the canyon road show neither open edge, the
 //! bridge shows both.
 
+use std::ops::Range;
+
 use super::mesh::Mesh;
 use super::model::NORMAL_MAPPED;
 
@@ -22,20 +24,55 @@ const BED: [[f32; 2]; 2] = [[-10_500.0, -4000.0], [-300.0, 6000.0]];
 const BED_LEVEL: f32 = -12.0;
 const BED_LIT: [u8; 4] = [30, 26, 22, 255];
 
-/// The edge of the park from south to north and round to the west, and which way the ground falls there.
-const EDGE: [[f32; 4]; 9] = [
-    [-3395.0, 880.0, 1.0, 0.0],
-    [-3418.0, 1060.0, 1.0, 0.1],
-    [-3480.0, 1140.0, 0.9, 0.45],
-    [-3540.0, 1180.0, 1.0, 0.2],
-    [-3552.0, 1290.0, 1.0, 0.0],
-    [-3555.0, 1390.0, 1.0, 0.15],
-    [-3590.0, 1412.0, 0.5, 0.87],
-    [-3650.0, 1412.0, 0.0, 1.0],
-    [-3780.0, 1412.0, 0.0, 1.0],
+/// A place on the edge of the land beside the park, where towers stand on nothing.
+struct Edge {
+    at: [f32; 2],
+    /// Which way the ground falls there, and its height.
+    falls: [f32; 2],
+    height: f32,
+    /// How far behind it the park's own ground ends, and at what height.
+    behind: [f32; 2],
+    /// The height between the two, which the towers there stand on.
+    crown: f32,
+}
+
+const fn edge(at: [f32; 2], falls: [f32; 2], height: f32, behind: [f32; 2], crown: f32) -> Edge {
+    Edge { at, falls, height, behind, crown }
+}
+
+/// From the park's south side round the towers east of it, along the bridge and to the west.
+const EDGE: [Edge; 18] = [
+    edge([-3640.0, 600.0], [0.0, -1.0], 76.0, [18.0, 77.0], 77.0),
+    edge([-3560.0, 560.0], [-0.3, -0.95], 75.0, [150.0, 75.0], 82.0),
+    edge([-3440.0, 470.0], [0.11, -0.99], 74.0, [225.0, 75.0], 92.0),
+    edge([-3330.0, 470.0], [0.45, -0.893], 76.0, [280.0, 76.0], 92.0),
+    edge([-3225.0, 560.0], [0.789, -0.615], 82.0, [293.0, 84.0], 93.0),
+    edge([-3195.0, 680.0], [0.93, -0.367], 86.0, [259.0, 89.0], 93.0),
+    edge([-3190.0, 800.0], [0.999, -0.045], 86.0, [222.0, 95.0], 94.0),
+    edge([-3195.0, 920.0], [0.983, 0.18], 83.0, [223.0, 91.0], 88.0),
+    edge([-3240.0, 1010.0], [0.934, 0.355], 80.0, [197.0, 84.0], 84.0),
+    edge([-3330.0, 1075.0], [0.825, 0.565], 80.0, [115.0, 85.0], 84.0),
+    edge([-3405.0, 1110.0], [0.8, 0.6], 82.0, [50.0, 86.0], 85.0),
+    edge([-3480.0, 1140.0], [0.9, 0.45], 81.5, [12.0, 82.5], 82.0),
+    edge([-3540.0, 1180.0], [1.0, 0.2], 81.5, [12.0, 82.5], 82.0),
+    edge([-3552.0, 1290.0], [1.0, 0.0], 81.5, [12.0, 82.5], 82.0),
+    edge([-3555.0, 1390.0], [1.0, 0.15], 81.5, [12.0, 82.5], 82.0),
+    edge([-3590.0, 1412.0], [0.5, 0.87], 81.5, [12.0, 82.5], 82.0),
+    edge([-3650.0, 1412.0], [0.0, 1.0], 81.5, [12.0, 82.5], 82.0),
+    edge([-3780.0, 1412.0], [0.0, 1.0], 81.5, [12.0, 82.5], 82.0),
 ];
-/// How the ground falls: metres from the edge, and the height. It starts under the park's own ground.
-const FALL: [[f32; 2]; 6] = [[-12.0, 82.5], [0.0, 81.5], [20.0, 77.0], [60.0, 65.0], [100.0, 35.0], [150.0, -6.0]];
+/// Where the crown is, as a part of the way back to the park's ground.
+const CROWN: f32 = 0.6;
+/// How the ground falls from there: metres from the edge, the height as a part of the edge's, and the metres the way out
+/// differs from one place to the next.
+const FALL: [[f32; 3]; 6] =
+    [[0.0, 1.0, 0.0], [12.0, 0.93, 4.0], [32.0, 0.74, 9.0], [58.0, 0.48, 7.0], [92.0, 0.2, 12.0], [125.0, -0.07, 10.0]];
+/// The rows of ground before the fall, which are grass.
+const TOP: usize = 2;
+/// The rocks at the water's edge of Carbon's own distant hills.
+const CLIFF: &str = "PAN_EXCLIFF_01_D";
+const CLIFF_LIT: [u8; 4] = [40, 42, 44, 255];
+const CLIFF_REPEAT: f32 = 144.0;
 const GRASS: &str = "TRN_GRASS_CLEANCUT_01_NG_D";
 const GRASS_LIT: [u8; 4] = [70, 74, 70, 255];
 const GRASS_REPEAT: f32 = 14.0;
@@ -91,23 +128,50 @@ fn plane(name: &str, [low, high]: [[f32; 2]; 2], level: f32, color: [u8; 4]) -> 
 }
 
 pub fn bank() -> Mesh {
-    let count = (EDGE.len() - 1) * PARTS;
-    let edge = |i: usize| {
-        let (at, part) = ((i / PARTS).min(EDGE.len() - 2), i);
-        let t = (part - at * PARTS) as f32 / PARTS as f32;
-        [0, 1, 2, 3].map(|k| EDGE[at][k] + (EDGE[at + 1][k] - EDGE[at][k]) * t)
-    };
-    let place = |i: usize, [out, height]: [f32; 2]| {
-        let [x, y, dx, dy] = edge(i);
-        [x + dx * out, y + dy * out, height]
-    };
-    let mut mesh = Mesh::new("CARBON_BRIDGE_BANK".into(), [-3500.0, 1250.0, 40.0]);
-    for (i, fall) in (0..count).flat_map(|i| FALL.windows(2).map(move |fall| (i, fall))) {
-        let corners = [place(i, fall[0]), place(i, fall[1]), place(i + 1, fall[0]), place(i + 1, fall[1])];
-        mesh.quad(corners, corners.map(|[x, y, z]| [(x + z) / GRASS_REPEAT, y / GRASS_REPEAT]), GRASS_LIT);
-    }
+    let mut mesh = Mesh::new("CARBON_BRIDGE_BANK".into(), [-3400.0, 1000.0, 40.0]);
+    let grass = |_: f32, [x, y, z]: [f32; 3]| [(x + z) / GRASS_REPEAT, y / GRASS_REPEAT];
+    strips(&mut mesh, 1..TOP + 1, GRASS_LIT, grass);
     mesh.material(0, [GRASS; 2]);
+    let rock = |along: f32, [_, _, z]: [f32; 3]| [along / CLIFF_REPEAT, -z / CLIFF_REPEAT];
+    strips(&mut mesh, TOP + 1..ROWS, CLIFF_LIT, rock);
+    mesh.material(0, [CLIFF; 2]);
     mesh
+}
+
+/// Adds the ground between each of the `rows` and the one before it, all along the edge.
+fn strips(mesh: &mut Mesh, rows: Range<usize>, lit: [u8; 4], uv: impl Fn(f32, [f32; 3]) -> [f32; 2]) {
+    let mut along = 0.0;
+    for i in 0..(EDGE.len() - 1) * PARTS {
+        let [from, to] = [down(i), down(i + 1)];
+        let next = along + (to[TOP][0] - from[TOP][0]).hypot(to[TOP][1] - from[TOP][1]);
+        for row in rows.clone() {
+            let corners = [from[row - 1], from[row], to[row - 1], to[row]];
+            let uvs = [(along, corners[0]), (along, corners[1]), (next, corners[2]), (next, corners[3])];
+            mesh.quad(corners, uvs.map(|(along, p)| uv(along, p)), lit);
+        }
+        along = next;
+    }
+}
+
+const ROWS: usize = FALL.len() + TOP;
+
+/// The places from the park's ground over the edge down to the water, at the `i`th of the places along the edge.
+fn down(i: usize) -> [[f32; 3]; ROWS] {
+    let at = (i / PARTS).min(EDGE.len() - 2);
+    let (from, to, t) = (&EDGE[at], &EDGE[at + 1], (i - at * PARTS) as f32 / PARTS as f32);
+    let mix = |a: f32, b: f32| a + (b - a) * t;
+    let mix2 = |a: [f32; 2], b: [f32; 2]| [mix(a[0], b[0]), mix(a[1], b[1])];
+    let (edge, falls, behind) = (mix2(from.at, to.at), mix2(from.falls, to.falls), mix2(from.behind, to.behind));
+    let (height, crown) = (mix(from.height, to.height), mix(from.crown, to.crown));
+    let place = |out: f32, z: f32| [edge[0] + falls[0] * out, edge[1] + falls[1] * out, z];
+    std::array::from_fn(|row| match row {
+        0 => place(-behind[0], behind[1]),
+        1 => place(-behind[0] * CROWN, crown),
+        _ => {
+            let [out, part, differs] = FALL[row - TOP];
+            place(out + differs * (i as f32 * 1.9 + row as f32).sin(), part * height)
+        }
+    })
 }
 
 pub fn flank() -> Mesh {
@@ -135,12 +199,14 @@ mod tests {
     fn the_bank_stays_under_the_bridge() {
         for step in 0..100 {
             let [x, y, z] = bridge().line.at(bridge().line.length - step as f32 * 3.0).position;
-            let out = EDGE[5];
-            let away = (x - out[0]) * out[2] + (y - out[1]) * out[3];
-            let bank = FALL.windows(2).find(|f| (f[0][0]..f[1][0]).contains(&away));
-            let Some([from, to]) = bank else { continue };
-            let height = from[1] + (to[1] - from[1]) * (away - from[0]) / (to[0] - from[0]);
-            assert!(height < z - 1.8, "{x} {y}: {height} under {z}");
+            for i in 0..=(EDGE.len() - 1) * PARTS {
+                for rows in down(i).windows(2) {
+                    let near =
+                        (0..=20).map(|k| [0, 1, 2].map(|a| rows[0][a] + (rows[1][a] - rows[0][a]) * k as f32 / 20.0));
+                    let under = near.filter(|p| (p[0] - x).hypot(p[1] - y) < 12.0);
+                    under.for_each(|p| assert!(p[2] < z - 1.8, "{p:?} at {x} {y} {z}"));
+                }
+            }
         }
     }
 }

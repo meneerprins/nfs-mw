@@ -5,6 +5,7 @@
 mod clear;
 mod cut;
 mod cutting;
+mod feet;
 mod ground;
 mod lamps;
 mod line;
