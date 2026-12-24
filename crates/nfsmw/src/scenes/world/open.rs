@@ -75,6 +75,7 @@ impl WorldScene {
         let group_table = std::mem::take(&mut index.scenery_groups);
         let mut physics = physics?;
         physics.set_sequences(index.sequences.clone());
+        physics.set_joined_props(index.joined_props.clone());
         let globals = globals?;
         let pending_car = car?;
         if let Some(environment) = &audio_environment {
@@ -118,13 +119,15 @@ impl WorldScene {
         // The traffic world holds `Rc`s, so it is made in `build`; the road network and the helicopter sheet are read here.
         let road_network = index.road_network.clone();
         let props = PropCatalog::new(index.prop_bounds.clone(), physics.database())
-            .with_hierarchies(index.model_hierarchies.clone());
+            .with_hierarchies(index.model_hierarchies.clone())
+            .with_joined(&index.joined_props);
         // The loader threads place each section's scenery as far as it needs no renderer. A catalog of their own,
         // built from the same tables, keeps them off the one the frame thread uses.
         prepare_on_loaders(
             &started.streamer,
             PropCatalog::new(index.prop_bounds.clone(), physics.database())
-                .with_hierarchies(index.model_hierarchies.clone()),
+                .with_hierarchies(index.model_hierarchies.clone())
+                .with_joined(&index.joined_props),
             override_groups.clone(),
         );
         log::info!("{} props have collision bounds", props.len());
@@ -364,7 +367,7 @@ impl WorldScene {
                     }
                 }),
                 cop_health: Default::default(),
-                moment: Default::default(),
+                moment: moment::Moment::with_joined(std::mem::take(&mut index.joined_markers)),
                 moment_shots: Default::default(),
                 nis: Default::default(),
                 story_movie: Default::default(),
