@@ -78,7 +78,7 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
   open edge on its west side, which only the bridge shows: a rock face made here closes it.
 - **Zones.** One along the bridge, from 100 m past its start to 82 m before its end, shows what both ends show. The canyon's
   zones within 500 m of its start show the same, so Palmont is loaded before the deck is reached, and the zones of Palmont
-  within 1,500 m of its end show the canyon. One along the
+  within 3,000 m of its end show the canyon. One along the
   tunnel, from 50 m before it to 60 m past its far mouth, loads both sides. Both come before all others: near-empty zones of
   the mountains and of Palmont's sea hold the same places. Zones within 1,500 m list the section.
   The canyon's own zones all count as part of the region: Carbon lists only those its race passes, and the game keeps the

@@ -22,7 +22,7 @@ const SEEN_FROM: f32 = 1500.0;
 const SEEN_BEYOND: f32 = 450.0;
 /// The zones of Palmont this near to it show the canyon, whose nearest hill the section of the bridge closes: that would stand
 /// alone on the horizon.
-const SEEN_BACK: f32 = 1500.0;
+const SEEN_BACK: f32 = 3000.0;
 /// The zones of the canyon this near to the start of the bridge see what the bridge's does: Palmont is in view from there,
 /// and loads before the bridge is reached.
 const SEEN_BEFORE: f32 = 500.0;
