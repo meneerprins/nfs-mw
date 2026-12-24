@@ -173,8 +173,7 @@ impl Renderer {
                 resolution,
                 layers,
                 detail,
-                Some(self.shared.shadows.contact.clone()),
-                Some(self.shared.shadows.ambient.clone()),
+                (Some(self.shared.shadows.contact.clone()), Some(self.shared.shadows.ambient.clone())),
                 Some(self.shared.shadows.surface.clone()),
             );
             if let Some(glossy) = &mut self.glossy {
