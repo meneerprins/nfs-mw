@@ -16,6 +16,7 @@ mod error;
 mod gps;
 mod heli_sheet;
 mod index;
+mod join;
 mod lane;
 mod locate;
 mod nav;
