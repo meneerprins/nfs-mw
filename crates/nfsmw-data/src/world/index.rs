@@ -8,6 +8,7 @@ use game_install::GameDir;
 
 use crate::shared_unwrapped;
 
+#[derive(Clone)]
 pub struct WorldIndex {
     pub track: String,
     pub sections: Vec<StreamingSection>,

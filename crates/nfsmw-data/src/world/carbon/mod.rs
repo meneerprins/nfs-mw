@@ -1,0 +1,36 @@
+//! The city of NFS: Carbon joined to Rockport as one world (`docs/specs/carbon-world.md`). Off unless the player points the
+//! game at a Carbon install.
+//!
+//! Carbon's track has the same tables as this game's, so its city is read with its own layouts, moved west of Rockport and
+//! appended to the [`WorldIndex`]: its sections stream, its zones choose what is drawn and its roads carry traffic like
+//! Rockport's. Nothing of Rockport's own tables changes. Carbon's canyons and its other separate areas are left out.
+
+mod bridge;
+mod install;
+mod model;
+mod place;
+mod source;
+mod track;
+
+pub use install::{SPEC, open_install};
+pub use source::CarbonSections;
+pub use track::CarbonCity;
+
+/// How far Palmont lies from where its files put it, metres in map space (x, y, height).
+pub const OFFSET: [f32; 3] = [-9500.0, 0.0, 0.0];
+
+/// Everything west of this is Carbon's; Rockport ends well before it.
+const BORDER: f32 = -3000.0;
+/// What Palmont's places are moved by to look up this game's maps of the weather, so that it lies over Rockport.
+const OVER_ROCKPORT: f32 = 8000.0;
+
+/// Where in Rockport's weather maps a place of the joined world has its weather. Rockport's places are their own.
+pub fn weather_place([x, y]: [f32; 2]) -> [f32; 2] {
+    match x < BORDER {
+        true => [x + OVER_ROCKPORT, y],
+        false => [x, y],
+    }
+}
+
+#[cfg(test)]
+mod install_tests;
