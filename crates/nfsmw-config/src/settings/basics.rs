@@ -33,7 +33,7 @@ pub const SETTINGS: [Setting; 6] = [
         label: "Window",
         help: "Borderless fills the screen and lets you switch to other programs at once.",
         choices: &[
-            choice("windowed", "Window"),
+            choice("windowed", "In a window"),
             choice("borderless", "Borderless"),
             choice("exclusive", "Full screen"),
         ],
@@ -57,7 +57,7 @@ pub const SETTINGS: [Setting; 6] = [
         label: "Graphics",
         help: "Low is for laptops and older cards. Fine-tune it later in the game: F8, or Options.",
         choices: &[
-            choice("custom", "As it is"),
+            choice("custom", "As set in the game"),
             choice("low", "Low"),
             choice("medium", "Medium"),
             choice("high", "High"),

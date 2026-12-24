@@ -111,6 +111,10 @@
 !/assets/discord/discord.png
 !/assets/discord/*.md
 
+# Reviewed picture behind the launcher (generated for this project; assets/launcher/README.md).
+!/assets/launcher/background.jpg
+!/assets/launcher/*.md
+
 # Never, even if a pattern above matches.
 /target/
 .env

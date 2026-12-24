@@ -39,11 +39,12 @@ is never written.
 
 The launcher reads ISO 9660 images (with Joliet names) and copies the game's files to a new folder. It takes the images
 of all discs at once. It reads only files a player can see on the disc, opens no copy protection, and changes nothing in
-the registry. An image of a console version is recognised and refused.
+the registry. It is tested with images made by the tests, not yet with one of a real PC disc. An image of a console version is
+recognised and refused.
 
 ## Updates
 
-Off until the player asks, or switches on the check at each start. The launcher asks the public GitHub API which commits
+Nothing is asked until the player presses the button, or switches on the check at each start. The launcher asks the public GitHub API which commits
 come after the revision this build was made from, and shows their titles. The request holds the repository, the branch
 and that revision, and a fixed client name. It installs nothing.
 
@@ -52,9 +53,13 @@ The revision comes from `BUILD.json` beside the launcher. That file can also set
 ```json
 {
   "revision": "0123abcd...",
-  "update": { "repository": "owner/name", "follow": "main" }
+  "update": { "repository": "owner/name", "follow": "main" },
+  "launcher": { "mods_dir": "mods", "ray_tracing": true }
 }
 ```
+
+`launcher` is optional too: a mods folder that comes with the build, and whether ray tracing starts out allowed. The player's own choices
+win, and are the only ones saved.
 
 `follow` is a branch, or `releases` for the newest published release. The player can change both.
 
@@ -64,4 +69,5 @@ The revision comes from `BUILD.json` beside the launcher. That file can also set
 nfsmw-launcher --shot out.png --page mods --size 1920x1080
 ```
 
-draws one page, saves it and exits.
+draws one page, saves it and exits. `--click 520,430` presses a place in the window first, and can be repeated. The window stays off the
+screen; a game started this way does too, and makes no sound.
