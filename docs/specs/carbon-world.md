@@ -67,7 +67,7 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
   the ceiling of the tunnel. Their heads carry Carbon's lamp marker, so they light up at night as Palmont's do
   ([props](carbon-props.md)).
 - **The backdrop.** The canyon's distant hills go all round it. What of them comes out west of x -1900, in the sea and in
-  Palmont, is taken out.
+  Palmont, is taken out, and so are the two ridges of Palmont's own (`PAN_Mnts_East`) that stand across the bridge.
 - **Zones.** One along the bridge shows what both ends show. One in the tunnel, from 70 m inside it to 60 m past its far
   mouth, loads both sides, so the change happens where neither is in view. Zones within 1,500 m list the section.
 - **Track path zone.** The tunnel is one of type 3, as Rockport's are.

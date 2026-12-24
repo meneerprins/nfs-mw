@@ -102,9 +102,7 @@ impl CarbonSections {
         data.solids.iter_mut().for_each(parked::solid);
         data.spawners.iter_mut().for_each(|s| place::spawner(s, part));
         data.spawners.iter_mut().for_each(props::react);
-        if part == Part::Canyon {
-            data.solids.iter_mut().for_each(backdrop::cut);
-        }
+        data.solids.iter_mut().for_each(|s| backdrop::cut(s, part));
         bridge::clear(&mut data);
         data.collision = self.collision(index)?;
         Ok(data)
