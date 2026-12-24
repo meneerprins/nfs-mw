@@ -71,6 +71,13 @@ From one PC install (the ignored `every_breaker_of_palmont_has_its_engine_parts_
   `WMLuckystrike`...) are refused and the breaker falls without the cut.
 - **Scenery groups.** Carbon's scenery groups are not read. The intact model hides and its
   pieces fall as in Rockport, with each piece's own collision.
+- **Pieces that pass through the world** **[approximation]**. Carbon sets `NO_WORLD_COLLISIONS` on 14 of the taken
+  collections, this game on 4 of its own. Most are big pieces that are also `immobile` (the T-Rex's top, the Montezuma and
+  motel signs' tops, the facade's slab). This game's pieces move once spawned, so such a piece would fall through the
+  ground and vanish. A piece that does not sink (`DROPOUT` has no speed) keeps the world's collisions here and falls over;
+  how Carbon keeps it standing is not measured. Debris that sinks (the water tower's beams) keeps Carbon's setting.
+- **Effects and events this game lacks.** Carbon's effect names and moment streams play nothing, and one event of
+  Carbon's own (`0x7DF7F613`, at the start of most collapses) is left to the host as an unknown event.
 - **The world map.** As in Rockport, only the minimap shows the icons during a chase.
 
 ## Checks
@@ -80,3 +87,5 @@ From one PC install (the ignored `every_breaker_of_palmont_has_its_engine_parts_
 - `blackbox-sequence`: `the_2006_layout_skips_the_engine_word_and_reads_past_the_entry_action`.
 - `nfsmw-data`, `world::carbon::breakers`: new keys and fragment rekeying (unit tests), and two ignored install tests
   (`NFSMW_GAME_DIR`, `NFSC_GAME_DIR`): the census above, with each piece's art and collision, and the gas station's engine.
+- In the game, a car driven at full throttle into the gas station (south-east, the pumps), the T-Rex, the water tower and
+  the building facade fires each: the zone opens, the moment's scene is named, the structure falls and stays fallen.
