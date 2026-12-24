@@ -118,7 +118,11 @@ fn road(net: &mut RoadNetwork) -> Result<()> {
     let onward = if last.nodes[1] == start { -last.end_handle } else { -last.start_handle }.normalize_or_zero();
     let mirrored =
         [is_mirrored(net, start, onward), is_mirrored(net, end, Vec3::from_array(to_physics([-1.0, 0.0, 0.0])))];
-    let kept = last.flags & (flags::NO_TRAFFIC | flags::COPS_XOR_TRAFFIC);
+    // Traffic as on the road it continues; cops always, so a chase finds room for its cops on the way across.
+    let kept = match last.flags & flags::NO_TRAFFIC {
+        0 => 0,
+        _ => flags::NO_TRAFFIC | flags::COPS_XOR_TRAFFIC,
+    };
     let count = (path::LENGTH / NODES).round() as usize;
     let first = u16::try_from(net.nodes.len()).context("too many road nodes")?;
     let direction = |along: f32| {
