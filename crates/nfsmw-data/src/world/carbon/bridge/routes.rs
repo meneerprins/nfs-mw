@@ -6,8 +6,10 @@ use std::sync::LazyLock;
 use super::line::{Height, Line, Piece};
 use super::road::Road;
 
-/// How far the deck lies under a road it slides under, so that the road is the one seen and driven on.
+/// How far the deck lies under a road it slides under, so that the road is the one seen and driven on, and how far above one
+/// that it covers.
 const SINK: f32 = 0.06;
+const LIFT: f32 = 0.03;
 
 const fn straight(length: f32) -> Piece {
     Piece { length, turn: 0.0 }
@@ -22,8 +24,9 @@ fn over(length: f32, degrees: f32) -> Piece {
     Piece { length, turn: degrees.to_radians() }
 }
 
-fn heights(all: &[[f32; 3]]) -> Vec<Height> {
-    all.iter().map(|&[along, height, slope]| Height { along, height: height - SINK, slope }).collect()
+/// The heights of the roads that are there, and how far the deck lies above them.
+fn heights(all: &[[f32; 3]], lift: f32) -> impl Iterator<Item = Height> {
+    all.iter().map(move |&[along, height, slope]| Height { along, height: height + lift, slope })
 }
 
 /// The walls of the cutting in front of the tunnel stand half a metre higher than the hill behind them.
@@ -40,25 +43,29 @@ static EXIT: LazyLock<Road> = LazyLock::new(|| {
         [-577.05, 2679.15],
         263f32.to_radians(),
         &pieces,
-        heights(&[
-            [0.0, 230.44, 0.1],
-            [24.0, 232.92, 0.105],
-            [60.0, 236.66, 0.103],
-            [84.0, 239.1, 0.09],
-            [125.0, 240.6, -0.02],
-            [155.0, 238.0, -0.14],
-            [250.0, 224.7, -0.13],
-            [285.0, 222.0, 0.0],
-            [330.0, 225.2, 0.12],
-            [500.0, 247.5, 0.11],
-            [560.0, 253.0, 0.06],
-            [760.0, 263.6, 0.035],
-            [806.0, 264.6, -0.02],
-            [830.0, 263.13, -0.095],
-            [842.0, 262.1, -0.075],
-            [854.0, 261.3, -0.06],
-            [867.5, 260.6, -0.05],
-        ]),
+        heights(
+            &[
+                [0.0, 230.44, 0.1],
+                [24.0, 232.92, 0.105],
+                [60.0, 236.66, 0.103],
+                [84.0, 239.1, 0.09],
+                [125.0, 240.6, -0.02],
+                [155.0, 238.0, -0.14],
+                [250.0, 224.7, -0.13],
+                [285.0, 222.0, 0.0],
+                [330.0, 225.2, 0.12],
+                [500.0, 247.5, 0.11],
+                [560.0, 253.0, 0.06],
+                [760.0, 263.6, 0.035],
+                [806.0, 264.6, -0.02],
+                [830.0, 263.13, -0.095],
+                [842.0, 262.1, -0.075],
+                [854.0, 261.3, -0.06],
+                [867.5, 260.6, -0.05],
+            ],
+            -SINK,
+        )
+        .collect(),
     );
     let banks = vec![
         [0.0, 0.067],
@@ -75,8 +82,9 @@ static EXIT: LazyLock<Road> = LazyLock::new(|| {
     Road {
         name: "EXIT",
         line,
-        widens: 0.0..0.0,
-        halves: [7.0, 7.0],
+        halves: vec![[0.0, 7.0]],
+        lane: 3.5,
+        light: Vec::new(),
         walls: [88.0..end, 30.0..822.0],
         raised: 538.0..790.0,
         tunnel: 150.0..538.0,
@@ -84,34 +92,53 @@ static EXIT: LazyLock<Road> = LazyLock::new(|| {
     }
 });
 
-/// From the end of the canyon road on the shore over the sea to the corner of Palmont that lies nearest.
+/// From the end of the canyon road on the shore over the sea to the corner of Palmont that lies nearest. It comes up through
+/// the canyon road and covers it where that road turns away, and it ends in the middle of the straight part of Palmont's
+/// street, whose bend comes in from the left before that.
 static BRIDGE: LazyLock<Road> = LazyLock::new(|| {
-    // The two bends are alike and opposite: it ends in the direction it starts in, 142 m further north.
-    let pieces = [straight(150.0), bend(700.0, -5.059_016), straight(1548.5674), bend(700.0, 5.059_016)];
-    let line = Line::new(
-        [-1804.01, 1238.99],
-        std::f32::consts::PI,
-        &pieces,
-        heights(&[
-            [0.0, 8.0, 0.01],
-            [20.0, 8.5, 0.04],
-            [50.0, 9.9, 0.05],
-            [80.0, 11.36, 0.047],
-            [120.0, 13.1, 0.045],
-            [220.0, 18.2, 0.055],
-            [1400.0, 83.0, 0.05],
-            [1600.0, 88.5, 0.0],
-            [1822.18, 81.89, -0.065],
-        ]),
-    );
-    let end = line.length;
+    // The two bends are alike and opposite: it ends in the direction it starts in, 148 m further north.
+    let turn = 5.371_928;
+    let pieces = [straight(150.0), bend(700.0, -turn), straight(1513.5689), bend(700.0, turn), straight(70.0)];
+    let end: f32 = pieces.iter().map(|piece| piece.length).sum();
+    let under = heights(&[[0.0, 7.98, 0.01], [20.0, 8.54, 0.04], [36.0, 9.24, 0.046]], -SINK);
+    let over = [
+        [44.0, 9.62, 0.048],
+        [60.0, 10.39, 0.0485],
+        [80.0, 11.35, 0.0475],
+        [100.0, 12.27, 0.044],
+        [120.0, 13.09, 0.04],
+        [135.0, 13.66, 0.04],
+        [220.0, 18.2, 0.055],
+        [1400.0, 83.0, 0.05],
+        [1600.0, 88.5, 0.0],
+        [end - 62.0, 83.07, -0.062],
+        [end - 52.0, 82.41, -0.064],
+        [end - 42.0, 81.79, -0.058],
+        [end - 32.0, 81.23, -0.052],
+        [end - 22.0, 80.74, -0.045],
+        [end - 12.0, 80.33, -0.037],
+        [end, 79.93, -0.026],
+    ];
+    let line =
+        Line::new([-1804.01, 1238.99], std::f32::consts::PI, &pieces, under.chain(heights(&over, LIFT)).collect());
+    let banks = vec![
+        [20.0, 0.0],
+        [60.0, 0.005],
+        [100.0, 0.01],
+        [130.0, 0.012],
+        [170.0, 0.0],
+        [end - 70.0, 0.0],
+        [end - 32.0, 0.004],
+        [end, 0.0],
+    ];
     Road {
         name: "BRIDGE",
-        line,
-        widens: 0.0..120.0,
-        halves: [7.0, 10.5],
-        walls: [32.0..end, 71.0..end],
-        raised: 170.0..end,
+        line: line.banked(banks),
+        halves: vec![[0.0, 6.5], [38.0, 6.8], [60.0, 8.6], [75.0, 10.0], [end - 34.0, 10.0], [end - 4.0, 8.0]],
+        lane: 4.0,
+        light: vec![[40.0, 0.2], [100.0, 0.3], [180.0, 1.0]],
+        walls: [42.0..end - 70.0, 56.0..end - 26.0],
+        raised: 170.0..end - 75.0,
         tunnel: 0.0..0.0,
         cutting: [&[], &[]],
     }
@@ -141,8 +168,8 @@ mod tests {
         let end = exit().line.at(exit().line.length);
         assert!((end.position[0] + 860.01).abs() < 0.3 && (end.position[1] - 1868.39).abs() < 0.3, "{end:?}");
         let end = bridge().line.at(bridge().line.length);
-        assert!((end.position[0] + 3620.0).abs() < 0.1 && (end.position[1] - 1381.0).abs() < 0.1, "{end:?}");
-        assert!((end.heading - std::f32::consts::PI).abs() < 1e-4 && (end.position[2] - 81.83).abs() < 0.05);
+        assert!((end.position[0] + 3662.0).abs() < 0.1 && (end.position[1] - 1386.84).abs() < 0.1, "{end:?}");
+        assert!((end.heading - std::f32::consts::PI).abs() < 1e-4 && (end.position[2] - 79.96).abs() < 0.01);
     }
 
     #[test]

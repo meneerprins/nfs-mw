@@ -2,10 +2,8 @@
 
 use std::ops::Range;
 
-use super::line::{Line, Station};
+use super::line::{Line, Station, between};
 
-/// The width of a lane, metres.
-pub const LANE: f32 = 3.5;
 /// A span is a model and a collision instance; it is cut into steps of a straight line.
 const SPAN: f32 = 60.0;
 const STEP: f32 = 5.0;
@@ -15,10 +13,12 @@ pub struct Road {
     /// Part of the names of its models.
     pub name: &'static str,
     pub line: Line,
-    /// Where it changes from the first to the second of `halves`.
-    pub widens: Range<f32>,
-    /// From the middle of the road to the foot of the parapet, before and after that.
-    pub halves: [f32; 2],
+    /// Places along it, and how far it is there from its middle to the foot of the parapet.
+    pub halves: Vec<[f32; 2]>,
+    /// The width of a lane, that of the roads it goes on from.
+    pub lane: f32,
+    /// Places along it, and its light there as a part of a road's by day: the canyon road is darker at the foot of its cliff.
+    pub light: Vec<[f32; 2]>,
     /// Where a wall stands along the left and the right side.
     pub walls: [Range<f32>; 2],
     /// Where it stands free, on piers.
@@ -30,9 +30,20 @@ pub struct Road {
 
 impl Road {
     pub fn half_width(&self, along: f32) -> f32 {
-        let [from, to] = self.halves;
-        let part = (along - self.widens.start) / (self.widens.end - self.widens.start).max(1.0);
-        from + (to - from) * part.clamp(0.0, 1.0)
+        between(&self.halves, along).unwrap_or(0.0)
+    }
+
+    /// The narrowest and the widest it is to one side.
+    pub fn half_widths(&self) -> [f32; 2] {
+        let fold = |start: f32, pick: fn(f32, f32) -> f32| self.halves.iter().map(|h| h[1]).fold(start, pick);
+        [fold(f32::INFINITY, f32::min), fold(0.0, f32::max)]
+    }
+
+    /// `color` in the light there is `along`.
+    pub fn lit(&self, along: f32, [b, g, r, a]: [u8; 4]) -> [u8; 4] {
+        let light = between(&self.light, along).unwrap_or(1.0);
+        let [b, g, r] = [b, g, r].map(|v| (f32::from(v) * light).round() as u8);
+        [b, g, r, a]
     }
 
     /// The spans with the places their steps begin and end at.

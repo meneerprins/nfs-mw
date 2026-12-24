@@ -7,7 +7,7 @@ use blackbox_collision::{CollisionPack, Instance, VERT_SCALE};
 use blackbox_solid::Solid;
 
 use super::cut::subdivide;
-use super::way::{self, Kind, UNDER};
+use super::way::{self, Kind, UNDER, Way};
 use crate::world::SectionData;
 use crate::world::carbon::place::{HIDDEN, to_map};
 
@@ -19,6 +19,9 @@ const STANDING: &str = "TN_HighwayBarrier";
 const ROAD: [&str; 5] = ["RD_", "TRN_CT_Road", "SHD_CT_Road", "TN_CTDriftE_Skidmark", "TRN_CT_Skid"];
 /// How far a road that is there may lie from the deck that slides under it, metres.
 const SAME: f32 = 0.6;
+/// The height over a deck that nothing may hang in.
+const CAR_ROOM: f32 = 4.5;
+const TREELINE: &str = "Treeline";
 
 /// Clears what stands in the way in a section, in this world's places. Its collision is [`collision`]'s.
 pub fn clear(data: &mut SectionData) {
@@ -27,7 +30,8 @@ pub fn clear(data: &mut SectionData) {
 }
 
 fn stands_in_the_way(p: [f32; 3]) -> bool {
-    way::at([p[0], p[1]]).is_some_and(|way| p[2] < way.top && (way.kind != Kind::Bored || p[2] > way.deck - UNDER))
+    way::at([p[0], p[1]])
+        .is_some_and(|way| way.is_clear() && p[2] < way.top && (way.kind != Kind::Bored || p[2] > way.deck - UNDER))
 }
 
 fn scenery(data: &mut SectionData) {
@@ -44,7 +48,13 @@ fn scenery(data: &mut SectionData) {
             let Some(info) = section.infos.get(instance.info_index as usize) else { continue };
             let ground = GROUND.iter().any(|start| info.name.starts_with(start));
             if !ground || info.name.starts_with(STANDING) {
-                if box_in_the_way(instance.bbox_min, instance.bbox_max) {
+                let to_world = glam::Mat4::from_cols_array_2d(&instance.matrix_columns());
+                let bounds = [instance.bbox_min, instance.bbox_max];
+                let on_deck = match info.solid_keys.iter().find_map(|key| solids.get(key)) {
+                    Some(&at) => shape_in_the_way(&data.solids[at], &to_world),
+                    None => stands_on_deck(&info.name, instance.position, bounds),
+                };
+                if on_deck || box_in_the_way(bounds) {
                     instance.exclude_flags |= HIDDEN;
                 }
                 continue;
@@ -58,12 +68,53 @@ fn scenery(data: &mut SectionData) {
     }
 }
 
-/// Whether a box has a corner, the middle of a side or its centre in the way.
-fn box_in_the_way(low: [f32; 3], high: [f32; 3]) -> bool {
+/// Whether a box has a corner, the middle of a side or its centre in the way of a road that makes its own room. One that
+/// lies on a road has bridges and lamps over it: there the shape counts.
+fn box_in_the_way([low, high]: [[f32; 3]; 2]) -> bool {
+    ways_at([low, high]).iter().any(|way| way.kind != Kind::Laid && low[2] < way.top && high[2] > way.deck - UNDER)
+}
+
+/// The same for a model of the shared sets on a deck that lies on a road, whose shape is not at hand. What is taller than a
+/// car has room for is a tree or a post, which is where its foot is; but a card of trees is as wide as its box.
+fn stands_on_deck(name: &str, foot: [f32; 3], [low, high]: [[f32; 3]; 2]) -> bool {
+    let laid = |way: &Way| way.kind == Kind::Laid && way.is_clear();
+    if high[2] - low[2] > CAR_ROOM && !name.contains(TREELINE) {
+        return way::at([foot[0], foot[1]]).is_some_and(|way| laid(&way) && low[2] < way.deck + CAR_ROOM);
+    }
+    ways_at([low, high]).iter().any(|way| laid(way) && low[2] < way.deck + CAR_ROOM && high[2] > way.deck)
+}
+
+/// The ways at the corners of a box, the middles of its sides and its centre.
+fn ways_at([low, high]: [[f32; 3]; 2]) -> Vec<Way> {
     let across = |i: usize, step: usize| low[i] + (high[i] - low[i]) * step as f32 / 2.0;
-    (0..9).any(|n| {
-        let p = [across(0, n % 3), across(1, n / 3)];
-        way::at(p).is_some_and(|way| low[2] < way.top && high[2] > way.deck - UNDER)
+    (0..9).filter_map(|n| way::at([across(0, n % 3), across(1, n / 3)])).collect()
+}
+
+/// Whether any of a model stands on a deck that lies on a road, or hangs too low over it for a car.
+fn shape_in_the_way(solid: &Solid, to_world: &glam::Mat4) -> bool {
+    let place = |i: usize| solid.vertices.get(i).map(|v| to_world.transform_point3(v.position.into()));
+    solid.groups.iter().any(|group| {
+        let range = group.first_index as usize..(group.first_index + group.num_indices) as usize;
+        let triangles = solid.indices.get(range).unwrap_or(&[]).as_chunks::<3>().0;
+        triangles.iter().any(|t| {
+            let [a, b, c] = t.map(|i| place(usize::from(i) + group.base_vertex as usize));
+            let (Some(a), Some(b), Some(c)) = (a, b, c) else { return false };
+            let (low, high) = (a.min(b).min(c), a.max(b).max(c));
+            way::near([low.x, low.y], [high.x, high.y])
+                && over([a, b, c], ((high - low).max_element().ceil() as usize).clamp(1, 24)).any(|p| {
+                    way::at([p.x, p.y]).is_some_and(|way| {
+                        way.kind == Kind::Laid && way.is_clear() && (0.0..CAR_ROOM).contains(&(p.z - way.deck))
+                    })
+                })
+        })
+    })
+}
+
+/// Places all over a triangle, `parts` along each side.
+fn over([a, b, c]: [glam::Vec3; 3], parts: usize) -> impl Iterator<Item = glam::Vec3> {
+    (0..=parts).flat_map(move |i| (0..=parts - i).map(move |j| (i, j))).map(move |(i, j)| {
+        let (u, v) = (i as f32 / parts as f32, j as f32 / parts as f32);
+        a + (b - a) * u + (c - a) * v
     })
 }
 
@@ -75,10 +126,10 @@ fn open(solid: &mut Solid, to_world: &glam::Mat4, road: bool) {
     let mut points: Vec<_> = solid.vertices.iter().map(|v| to_world.transform_point3(v.position.into())).collect();
     for (point, vertex) in points.iter_mut().zip(&mut solid.vertices) {
         let Some(way) = way::at([point.x, point.y]).filter(|way| way.kind != Kind::Bored) else { continue };
-        if stays(way, *point, road) || !(way.deck - UNDER..way.top).contains(&point.z) {
+        if stays(way, *point, road) || !(way.floor()..way.top).contains(&point.z) {
             continue;
         }
-        point.z = way.deck - UNDER;
+        point.z = way.floor();
         vertex.position = to_local.transform_point3(*point).to_array();
     }
     for group in &solid.groups {
@@ -95,21 +146,24 @@ fn open(solid: &mut Solid, to_world: &glam::Mat4, road: bool) {
     }
 }
 
-/// Whether a point of the ground is on a road that is there, which the deck lies on or slides under.
-fn stays(way: way::Way, p: glam::Vec3, road: bool) -> bool {
-    way.kind == Kind::On || road && way.kind == Kind::Beside && (p.z - way.deck).abs() < SAME
+/// Whether a point of the ground is on a road that is there, which the deck slides under.
+fn stays(way: Way, p: glam::Vec3, road: bool) -> bool {
+    match way.kind {
+        Kind::On => true,
+        Kind::Beside => road && (p.z - way.deck).abs() < SAME,
+        Kind::Laid | Kind::Open | Kind::Bored => false,
+    }
 }
 
 /// Whether a triangle rises through the deck between its corners.
 fn cuts(corners: [glam::Vec3; 3], road: bool) -> bool {
     const PARTS: usize = 12;
-    let [a, b, c] = corners;
-    (0..=PARTS).flat_map(|i| (0..=PARTS - i).map(move |j| (i, j))).any(|(i, j)| {
-        let (u, v) = (i as f32 / PARTS as f32, j as f32 / PARTS as f32);
-        let p = a + (b - a) * u + (c - a) * v;
-        // On the margin the ground may rise: that is the slope of the cutting.
-        way::at([p.x, p.y])
-            .is_some_and(|way| way.on_deck && (way.deck - 0.1..way.top).contains(&p.z) && !stays(way, p, road))
+    over(corners, PARTS).any(|p| {
+        // On the margin the ground may rise: that is the slope of the cutting. A road the deck lies on is just below it.
+        way::at([p.x, p.y]).is_some_and(|way| {
+            let under = if way.kind == Kind::Laid { 0.0 } else { 0.1 };
+            way.on_deck && (way.deck - under..way.top).contains(&p.z) && !stays(way, p, road)
+        })
     })
 }
 
@@ -152,10 +206,11 @@ pub fn collision(pack: &mut CollisionPack) -> bool {
 /// How far a point of upright ground stands above the floor a road in the open needs.
 fn above_floor(instance: &Instance, p: [f32; 3]) -> Option<f32> {
     let way = way::at([p[0], p[1]])?;
-    let over = p[2] - (way.deck - UNDER);
+    let over = p[2] - way.floor();
     // A road the deck slides under is driven on: it stays.
     let pressed = match way.kind {
         Kind::Open => true,
+        Kind::Laid => way.on_deck,
         Kind::Beside => over > UNDER + SAME,
         Kind::On | Kind::Bored => false,
     };

@@ -60,7 +60,7 @@ fn holds(road: &Road, along: f32) -> bool {
 /// The tunnel as the zone the police, the sound and the cameras know one by.
 pub fn track_zone() -> TrackZone {
     let road = exit();
-    let strip = zones::strip(&road.line, [road.tunnel.start, road.tunnel.end], road.halves[0], 0);
+    let strip = zones::strip(&road.line, [road.tunnel.start, road.tunnel.end], road.half_widths()[0], 0);
     let middle = road.line.at((road.tunnel.start + road.tunnel.end) / 2.0);
     TrackZone {
         kind: TUNNEL,

@@ -7,7 +7,7 @@ use blackbox_solid::Solid;
 
 use super::line::Station;
 use super::mesh::Mesh;
-use super::road::{LANE, Road};
+use super::road::Road;
 use super::{cutting, feet, lamps, roads, routes, shore, tunnel};
 
 /// Lane textures from the middle of the road outwards: diffuse and normal map. Their line is on the middle side.
@@ -29,6 +29,10 @@ const DEPTH: f32 = 1.8;
 const COLUMN: [f32; 2] = [2.2, 1.3];
 const COLUMN_IN: f32 = 4.5;
 const SEA_BED: f32 = -20.0;
+/// The bottom of the outside of a parapet where the deck lies on land.
+const FOOT: f32 = 6.0;
+/// The effect of the roads of both games, which are wet in the rain.
+const ROAD: u32 = 1;
 /// The effect of a surface with a normal map and no reflection.
 pub(super) const NORMAL_MAPPED: u32 = 3;
 
@@ -58,6 +62,17 @@ pub(super) struct Face {
     pub color: [u8; 4],
 }
 
+impl Face {
+    /// Its part of the texture on a road of this half width: a lane the edge of the deck cuts off shows less of it.
+    fn across(&self, half: f32) -> [f32; 2] {
+        let (Edge::Lane(from), Edge::Lane(to)) = (self.from.0, self.to.0) else { return self.u };
+        [from, to].map(|right| {
+            let part = (right.clamp(-half, half) - from) / (to - from);
+            self.u[0] + (self.u[1] - self.u[0]) * part
+        })
+    }
+}
+
 /// The models and where they stand, as section `number`.
 pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let spans = roads().into_iter().flat_map(|road| road.spans().map(|(index, stations)| span(road, index, &stations)));
@@ -81,7 +96,7 @@ fn span(road: &Road, index: usize, stations: &[Station]) -> Mesh {
     let middle = stations[stations.len() / 2];
     let mut mesh = Mesh::new(format!("CARBON_{}_{index:02}", road.name), middle.position);
     for (at, textures) in LANES.iter().enumerate() {
-        let (near, far) = (at as f32 * LANE, (at + 1) as f32 * LANE);
+        let (near, far) = (at as f32 * road.lane, (at + 1) as f32 * road.lane);
         if stations.iter().all(|s| road.half_width(s.along) <= near) {
             continue;
         }
@@ -89,20 +104,23 @@ fn span(road: &Road, index: usize, stations: &[Station]) -> Mesh {
         let right = Face { from: edge(near), to: edge(far), u: [0.0, 1.0], color: LIT };
         let left = Face { from: edge(-far), to: edge(-near), u: [1.0, 0.0], color: LIT };
         extrude(&mut mesh, road, stations, REPEAT, &[left, right]);
-        mesh.material(NORMAL_MAPPED, *textures);
+        mesh.material(ROAD, *textures);
     }
-    let [left, right] = [parapet(-1.0), parapet(1.0)];
+    let [left, right] = [parapet(-1.0, DEPTH), parapet(1.0, DEPTH)];
+    let [left_foot, right_foot] = [parapet(-1.0, FOOT), parapet(1.0, FOOT)];
     for pair in stations.windows(2) {
         let along = (pair[0].along + pair[1].along) / 2.0;
         if road.tunnel.contains(&along) {
             continue;
         }
-        for (faces, wall) in [(&left, &road.walls[0]), (&right, &road.walls[1])] {
+        let raised = road.raised.contains(&along);
+        let [left, right] = if raised { [&left, &right] } else { [&left_foot, &right_foot] };
+        for (faces, wall) in [(left, &road.walls[0]), (right, &road.walls[1])] {
             if wall.contains(&along) {
                 extrude(&mut mesh, road, pair, REPEAT, faces);
             }
         }
-        if road.raised.contains(&along) {
+        if raised {
             extrude(&mut mesh, road, pair, REPEAT, &[underside()]);
         }
     }
@@ -116,14 +134,14 @@ fn span(road: &Road, index: usize, stations: &[Station]) -> Mesh {
     mesh
 }
 
-/// The parapet of one side: its top, its inside and its outside down to the bottom of the deck.
-fn parapet(side: f32) -> Vec<Face> {
+/// The parapet of one side: its top, its inside and its outside down to `depth` below the deck.
+fn parapet(side: f32, depth: f32) -> Vec<Face> {
     let [width, top] = PARAPET;
     let (inner, outer) = (Edge::Side(0.0f32.copysign(side)), Edge::Side(width * side));
     let mut faces = vec![
         ((inner, 0.0), (inner, top), [0.7, 0.2]),
         ((inner, top), (outer, top), [0.2, 0.1]),
-        ((outer, top), (outer, -DEPTH), [0.1, 0.9]),
+        ((outer, top), (outer, -depth), [0.1, 0.1 + 0.8 * (top + depth) / (top + DEPTH)]),
     ];
     if side < 0.0 {
         faces = faces.into_iter().map(|(from, to, [a, b])| (to, from, [b, a])).collect();
@@ -141,6 +159,7 @@ pub(super) fn extrude(mesh: &mut Mesh, road: &Road, stations: &[Station], repeat
     for face in faces {
         for pair in stations.windows(2) {
             let corner = |s: &Station, (edge, up): (Edge, f32)| s.beside(edge.right(road.half_width(s.along)), up);
+            let [from_u, to_u] = [0, 1].map(|i| face.across(road.half_width(pair[i].along)));
             let corners = [
                 corner(&pair[0], face.from),
                 corner(&pair[0], face.to),
@@ -148,8 +167,9 @@ pub(super) fn extrude(mesh: &mut Mesh, road: &Road, stations: &[Station], repeat
                 corner(&pair[1], face.to),
             ];
             let v = [0, 1].map(|i| pair[i].along / repeat);
-            let uv = [[face.u[0], v[0]], [face.u[1], v[0]], [face.u[0], v[1]], [face.u[1], v[1]]];
-            mesh.quad(corners, uv, face.color);
+            let uv = [[from_u[0], v[0]], [from_u[1], v[0]], [to_u[0], v[1]], [to_u[1], v[1]]];
+            let [near, far] = [0, 1].map(|i| road.lit(pair[i].along, face.color));
+            mesh.shaded_quad(corners, uv, [near, near, far, far]);
         }
     }
 }

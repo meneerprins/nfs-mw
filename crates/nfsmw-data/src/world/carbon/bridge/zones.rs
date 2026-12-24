@@ -15,11 +15,17 @@ const TUNNEL_REACH: f32 = 30.0;
 const TUNNEL_BEFORE: f32 = 50.0;
 const TUNNEL_OUT: f32 = 60.0;
 /// How far from its ends the zone of the bridge stops: the canyon's own and the first streets of Palmont hold there.
-const SHORE: [f32; 2] = [100.0, 40.0];
+const SHORE: [f32; 2] = [100.0, 82.0];
 /// Zones of Rockport with a border this near to one of the roads draw them. Palmont's all do, for the floor under them.
 const SEEN_FROM: f32 = 1500.0;
 /// The zones of Palmont this near to the end of the bridge add what they see to what the bridge's zone does.
 const SEEN_BEYOND: f32 = 450.0;
+/// The zones of Palmont this near to it show the canyon, whose nearest hill the section of the bridge closes: that would stand
+/// alone on the horizon.
+const SEEN_BACK: f32 = 1500.0;
+/// The zones of the canyon this near to the start of the bridge see what the bridge's does: Palmont is in view from there,
+/// and loads before the bridge is reached.
+const SEEN_BEFORE: f32 = 500.0;
 
 /// The zones of the roads made here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,13 +79,26 @@ pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
         seen
     };
     let ends = [zone_at(bridge, 0.0), zone_at(bridge, bridge.length)];
+    let canyon: Vec<i16> = view(ends[0].into_iter().collect()).into_iter().filter(|&s| s >= JOINED).collect();
     let from_bridge = view(ends.into_iter().flatten().chain(beyond.map(|d| d.section)).collect());
+    let round = |along: f32, reach: f32| -> Vec<i16> {
+        let [x, y, _] = bridge.at(along).position;
+        let is_near = |s: i16| visible.boundary(s).is_some_and(|b| b.distance_outside([x, y]) < reach);
+        near.iter().copied().filter(|&s| s >= JOINED && is_near(s)).collect()
+    };
+    let (before, back) = (round(0.0, SEEN_BEFORE), round(bridge.length, SEEN_BACK));
     // In the tunnel what lies at either end of the exit is loaded; the highway is in view from its first mouth.
     let mouths = [zone_at(&exit.line, 0.0), zone_at(&exit.line, exit.tunnel.end + TUNNEL_OUT + 10.0)];
     let from_tunnel = view(mouths.into_iter().flatten().collect());
     log::info!("Carbon: the bridge joins {ends:?} and the tunnel {mouths:?}; {} zones see them", near.len());
     for drivable in visible.drivable.iter_mut().filter(|d| near.contains(&d.section)) {
         drivable.visible.push(section);
+        if before.contains(&drivable.section) {
+            drivable.visible.extend(&from_bridge);
+        }
+        if back.contains(&drivable.section) {
+            drivable.visible.extend(&canyon);
+        }
         drivable.visible.sort_unstable();
         drivable.visible.dedup();
     }

@@ -11,17 +11,32 @@ use super::{bridge, exit, tunnel};
 const MARGIN: f32 = 2.5;
 const CLOSE: f32 = 0.5;
 const BORED: f32 = 0.4;
+/// The metres beside a deck that lies on a road where the ground is kept below it: the longest side the ground is cut to, so
+/// that no triangle reaches over the deck from beyond. From there it may rise by this much a metre, as far as the margin
+/// goes: on the shore a cliff stands beside the deck, in Palmont a lawn.
+const LEVEL: f32 = 2.5;
+const RISE: f32 = 0.6;
+const CLIFF: f32 = 3.0;
+const LAWN: f32 = 8.0;
 /// The depth under the deck the ground is pressed to.
 pub const UNDER: f32 = 1.0;
 /// Nothing this high above an open road is in the way.
 const HEADROOM: f32 = 45.0;
-/// The first and the last metres of the bridge that are over land, and the last ones that lie on Palmont's road.
+/// The depth ground is pressed to under a deck that lies on a road.
+const JUST_UNDER: f32 = 0.12;
+/// The same beside that deck, and under the last metres of it, where the road comes out again.
+const FLUSH: f32 = 0.02;
+const COMES_OUT: f32 = 6.0;
+/// The first and the last metres of the bridge that are over land.
 const LAUNCH: f32 = 260.0;
-const LANDING: f32 = 90.0;
-const ON_ROAD: f32 = 27.0;
-/// How long the bridge and the exit run beside the roads they leave and meet: the first metres of each, and the last of
-/// the exit.
-const LEAVING: [f32; 2] = [80.0, 30.0];
+const LANDING: f32 = 130.0;
+/// Where along the bridge its deck comes up through the canyon road and where that road has left it, and how long it lies on
+/// Palmont's road at the end.
+const RISES: f32 = 38.0;
+const LEFT: f32 = 140.0;
+const ON_ROAD: f32 = 75.0;
+/// How long the exit runs beside the roads it leaves and meets: its first metres and its last.
+const LEAVING: f32 = 30.0;
 const MEETING: f32 = 60.0;
 /// The last metres of the exit lie wholly under the canyon road and the cliff beside it.
 const UNDER_ROAD: f32 = 20.0;
@@ -35,8 +50,10 @@ pub enum Kind {
     Open,
     /// The same, but the deck slides under a road that is there, and that road stays as it is.
     Beside,
-    /// The deck lies on a road that is there: the ground stays.
+    /// The deck lies under a road that is there: the ground stays.
     On,
+    /// The deck lies on a road that is there and covers it: whatever would come up through the deck is pressed to just below.
+    Laid,
     /// Through the ground: what lies above the tunnel stays.
     Bored,
 }
@@ -61,6 +78,25 @@ pub struct Way {
     pub kind: Kind,
     /// Whether the place is on the deck, not on the margin beside it.
     pub on_deck: bool,
+    /// How far beside the deck the place is, metres.
+    beside: f32,
+    /// The depth the ground is pressed to under this part of the deck.
+    under: f32,
+}
+
+impl Way {
+    /// The height the ground is pressed to.
+    pub fn floor(&self) -> f32 {
+        if self.kind == Kind::Laid && !self.on_deck {
+            return self.deck - FLUSH + (self.beside - LEVEL).max(0.0) * RISE;
+        }
+        self.deck - self.under
+    }
+
+    /// Whether what stands there is in the way too, not only the ground.
+    pub fn is_clear(&self) -> bool {
+        self.kind != Kind::Laid || self.beside < CLOSE
+    }
 }
 
 static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
@@ -71,7 +107,7 @@ static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
         let stations: Vec<_> = (0..=count)
             .map(|i| road.line.at(range.start + (range.end - range.start) * i as f32 / count as f32))
             .collect();
-        let reach = road.halves[0].max(road.halves[1]) + margin;
+        let reach = road.half_widths()[1] + margin;
         let corner = |start: f32, pick: fn(f32, f32) -> f32| {
             [0, 1].map(|i| stations.iter().map(|s| s.position[i]).fold(start, pick))
         };
@@ -80,17 +116,18 @@ static STRETCHES: LazyLock<Vec<Stretch>> = LazyLock::new(|| {
         all.push(Stretch { road, stations, kind, margin, bounds });
     };
     let (tunnel, end) = (&exit.tunnel, exit.line.length);
-    add(exit, 0.0..LEAVING[1], Kind::Beside, 0.0);
-    add(exit, LEAVING[1]..tunnel.start, Kind::Beside, MARGIN);
+    add(exit, 0.0..LEAVING, Kind::Beside, 0.0);
+    add(exit, LEAVING..tunnel.start, Kind::Beside, MARGIN);
     add(exit, tunnel.clone(), Kind::Bored, BORED);
     add(exit, tunnel.end..end - MEETING, Kind::Beside, MARGIN);
     add(exit, end - MEETING..end - UNDER_ROAD, Kind::Beside, CLOSE);
     add(exit, end - UNDER_ROAD..end, Kind::On, CLOSE);
-    add(bridge, 0.0..LEAVING[0], Kind::Beside, CLOSE);
-    add(bridge, LEAVING[0]..LAUNCH, Kind::Beside, MARGIN);
+    add(bridge, 0.0..RISES, Kind::On, 0.0);
+    add(bridge, RISES..LEFT, Kind::Laid, CLIFF);
+    add(bridge, LEFT..LAUNCH, Kind::Open, MARGIN);
     let end = bridge.line.length;
     add(bridge, end - LANDING..end - ON_ROAD, Kind::Open, MARGIN);
-    add(bridge, end - ON_ROAD..end, Kind::On, MARGIN);
+    add(bridge, end - ON_ROAD..end, Kind::Laid, LAWN);
     all
 });
 
@@ -121,7 +158,12 @@ impl Stretch {
         let deck = nearest.position[2] + nearest.bank * right;
         let top = deck + if self.kind == Kind::Bored { tunnel::CEILING } else { HEADROOM };
         let on_deck = right.abs() < half - 0.3;
-        Some(Way { deck, top, kind: self.kind, on_deck })
+        let under = match self.kind {
+            Kind::Laid if nearest.along > self.road.line.length - COMES_OUT => FLUSH,
+            Kind::Laid => JUST_UNDER,
+            _ => UNDER,
+        };
+        Some(Way { deck, top, kind: self.kind, on_deck, beside: right.abs() - half, under })
     }
 }
 
