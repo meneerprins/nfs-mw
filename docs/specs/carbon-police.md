@@ -54,6 +54,9 @@ any unnamed road.
 
 ## Not done
 
+- A chase started on the bridge places no first cop: the forced start looks for a traffic road under the player, as on
+  Rockport's closed road. A chase that crosses has its cops already and places more by the cop roads.
+
 - No height sheet for the helicopter over Palmont; it can cut through tall buildings when it turns with the player.
 - No street or district names on the radio in Palmont.
 - No safe houses in Palmont: an arrest there returns the car to Rockport.
