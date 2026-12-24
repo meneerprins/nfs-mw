@@ -87,6 +87,7 @@ impl Residency {
 mod tests {
     use super::super::shadow_tests::fixture;
     use super::*;
+    use crate::modding::content::replace::TEST_LOCK;
 
     fn arrived_tile(index: usize) -> SectionData {
         SectionData {
@@ -136,6 +137,8 @@ mod tests {
 
     #[test]
     fn a_tile_streamed_again_replaces_the_resident_one_and_a_stray_arrival_does_not() {
+        // Replacements that change meanwhile would stream the tile again.
+        let _lock = TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let (mut residency, mut renderer) = fixture();
         residency.update(&mut renderer, -1.0, 0.0);
         residency.tiles.insert(99, TileState::Requested);
