@@ -233,6 +233,8 @@ pub struct WorldScene {
     reflection_scratch: reflections_visibility::Scratch,
     reflection_last: Option<reflections::CaptureStamp>,
     wet_road: wet_reflections::WetRoad,
+    /// How long the weather still moves while an open panel holds the world still, seconds.
+    weather_settling: f32,
     /// Seconds since the scene started, for texture animations.
     clock: f32,
     environment_lights: environment_lights::EnvironmentLights,

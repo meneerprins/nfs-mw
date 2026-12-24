@@ -211,9 +211,10 @@ impl WorldScene {
         let exposed = !(environment.tunnel || environment.overpass || environment.garage || environment.dynamic);
         // Scene weather eases while the gameplay simulation is held.
         let weather_dt = nis_weather_dt.unwrap_or(sim_dt);
-        self.rain.update_view(weather_dt, lens.position, lens.forward, exposed);
+        let rain_dt = self.settled_weather_seconds(weather_dt, camera_dt);
+        self.rain.update_view(rain_dt, lens.position, lens.forward, exposed);
         self.wet_road.drainage = options.road_drainage && options.enhanced_wet_surfaces;
-        self.wet_road.step_rain(weather_dt, self.rain.intensity());
+        self.wet_road.step_rain(rain_dt, self.rain.intensity());
         let splash_rain = if exposed { self.rain.visible_intensity() } else { 0.0 };
         let splash_centre = self.players.lead().map_or(lens.position, |drive| drive.position());
         self.rain_splash.step(

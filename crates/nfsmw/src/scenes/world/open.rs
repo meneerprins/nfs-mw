@@ -334,6 +334,7 @@ impl WorldScene {
                 rain,
                 wind,
                 wet_road: Default::default(),
+                weather_settling: 0.0,
                 explosions: Default::default(),
                 heli_wash: Default::default(),
                 finish_flares: Default::default(),

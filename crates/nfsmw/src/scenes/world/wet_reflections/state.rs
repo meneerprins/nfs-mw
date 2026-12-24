@@ -81,6 +81,12 @@ impl WetRoad {
             self.wetness = 0.0;
         }
     }
+    /// As wet as rain of this intensity makes the road in the end, or dry without it.
+    pub fn settle(&mut self, intensity: f32) {
+        self.wetness = f32::from(u8::from(intensity > 0.0));
+        self.pooling = self.wetness * intensity.clamp(0.0, 1.0);
+        self.rain = intensity;
+    }
     pub fn amount(&self) -> f32 {
         let residual = if self.drainage { self.pooling * 0.35 } else { 0.0 };
         self.override_amount.unwrap_or((self.wetness.max(residual) * self.look().film).clamp(0.0, 1.0))

@@ -194,7 +194,7 @@ impl Scene for WorldScene {
     }
 
     fn set_rain(&mut self, always: bool, amount: f32) {
-        self.rain.configure(always, amount);
+        self.configure_rain(always, amount);
     }
 
     fn set_tail_preview(&mut self, preview: Option<crate::settings::TailPreview>) {

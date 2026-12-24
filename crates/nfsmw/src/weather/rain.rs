@@ -116,6 +116,10 @@ impl Rain {
         }
         value.clamp(0.0, 1.0)
     }
+    /// Rain as hard as it will, without easing there.
+    pub fn settle(&mut self) {
+        self.intensity = self.target();
+    }
     pub fn target(&self) -> f32 {
         self.target_at(self.previous.unwrap_or(Vec3::ZERO))
     }
@@ -166,6 +170,17 @@ impl Rain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settled_rain_is_at_its_target_at_once() {
+        let mut rain = Rain::new();
+        rain.configure(true, 0.5);
+        rain.settle();
+        assert_eq!((rain.intensity(), rain.visible_intensity()), (1.0, 0.5));
+        rain.configure(true, 0.0);
+        rain.settle();
+        assert_eq!(rain.intensity(), 0.0);
+    }
 
     fn regional_rain() -> Rain {
         fn chunk(id: u32, payload: &[u8]) -> Vec<u8> {

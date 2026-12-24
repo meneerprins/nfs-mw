@@ -3,6 +3,9 @@
 use super::{DayClock, WorldScene};
 use crate::viewer::Environment;
 
+/// Long enough for the air to fill with drops.
+const SETTLE_SECONDS: f32 = 2.0;
+
 impl WorldScene {
     pub(crate) fn restore_career_clock(&mut self, clock: DayClock) {
         self.day = clock;
@@ -42,10 +45,41 @@ impl WorldScene {
         {
             return;
         }
+        if value.settle_clouds || value.road_wetness_override != self.wet_road.override_amount {
+            self.settle_weather();
+        }
         self.configure_day(value);
         self.wet_road.override_amount = value.road_wetness_override.map(|amount| amount.clamp(0.0, 1.0));
         self.atmosphere.configure(value.cloud_override, value.settle_clouds, self.focus(), self.rain.target());
         self.reflection_last = None;
+    }
+
+    pub(super) fn configure_rain(&mut self, always: bool, amount: f32) {
+        let before = self.rain.setting();
+        self.rain.configure(always, amount);
+        if before != self.rain.setting() {
+            self.settle_weather();
+        }
+    }
+
+    /// Weather picked in a panel shows at once: the world may stand still under it, and then nothing would ease in.
+    fn settle_weather(&mut self) {
+        if self.overlay_open {
+            self.weather_settling = SETTLE_SECONDS;
+        }
+    }
+
+    /// How far the rain and the wet of the road move this frame: `dt` of the world, or `real` time while new weather settles.
+    pub(super) fn settled_weather_seconds(&mut self, dt: f32, real: f32) -> f32 {
+        if self.weather_settling <= 0.0 {
+            return dt;
+        }
+        self.weather_settling -= real;
+        self.rain.settle();
+        self.wet_road.settle(self.rain.intensity());
+        let clouds = self.atmosphere.override_amount();
+        self.atmosphere.configure(clouds, true, self.focus(), self.rain.target());
+        dt.max(real)
     }
 }
 
