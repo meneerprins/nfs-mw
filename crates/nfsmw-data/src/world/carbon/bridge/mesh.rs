@@ -27,15 +27,20 @@ impl Mesh {
     /// Adds a quad of the corners `a b` (one end) and `c d` (the other), which shows the side they go round anticlockwise
     /// as `a b d c`.
     pub(super) fn quad(&mut self, corners: [[f32; 3]; 4], uv: [[f32; 2]; 4], color: [u8; 4]) {
+        self.shaded_quad(corners, uv, [color; 4]);
+    }
+
+    /// The same with a colour for each corner.
+    pub(super) fn shaded_quad(&mut self, corners: [[f32; 3]; 4], uv: [[f32; 2]; 4], colors: [[u8; 4]; 4]) {
         let [a, b, c, _] = corners.map(glam::Vec3::from_array);
         let normal = (b - a).cross(c - a).normalize_or_zero();
         let along_u = (b - a).normalize_or_zero() * (uv[1][0] - uv[0][0]).signum();
         let along_v = (c - a) * (uv[2][1] - uv[0][1]).signum();
         let hand = normal.cross(along_u).dot(along_v).signum();
         let first = self.vertices.len() as u16;
-        for (p, uv) in corners.into_iter().zip(uv) {
+        for ((p, uv), color_bgra) in corners.into_iter().zip(uv).zip(colors) {
             let position = [0, 1, 2].map(|i| p[i] - self.origin[i]);
-            self.vertices.push(Vertex { position, normal: normal.to_array(), color_bgra: color, uv });
+            self.vertices.push(Vertex { position, normal: normal.to_array(), color_bgra, uv });
             self.tangents.push([along_u.x, along_u.y, along_u.z, hand]);
         }
         self.indices.extend([0, 1, 2, 1, 3, 2].map(|i| first + i));

@@ -14,6 +14,7 @@ mod install;
 mod model;
 mod parked;
 mod part;
+mod pieces;
 mod place;
 mod props;
 mod source;

@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn the_posts_stand_outside_the_lanes() {
         for road in roads() {
-            let half = road.halves[0].min(road.halves[1]);
+            let half = road.half_widths()[0];
             for (foot, _) in posts(road) {
                 let [x, y, _] = road.line.at(foot.along).position;
                 assert!((foot.position[0] - x).hypot(foot.position[1] - y) > half);

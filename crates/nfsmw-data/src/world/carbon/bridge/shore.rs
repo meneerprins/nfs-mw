@@ -40,14 +40,17 @@ const fn edge(at: [f32; 2], falls: [f32; 2], height: f32, behind: [f32; 2], crow
     Edge { at, falls, height, behind, crown }
 }
 
-/// From the park's south side round the towers east of it, along the bridge and to the west.
-const EDGE: [Edge; 18] = [
-    edge([-3640.0, 600.0], [0.0, -1.0], 76.0, [18.0, 77.0], 77.0),
-    edge([-3560.0, 560.0], [-0.3, -0.95], 75.0, [150.0, 75.0], 82.0),
-    edge([-3440.0, 470.0], [0.11, -0.99], 74.0, [225.0, 75.0], 92.0),
-    edge([-3330.0, 470.0], [0.45, -0.893], 76.0, [280.0, 76.0], 92.0),
-    edge([-3225.0, 560.0], [0.789, -0.615], 82.0, [293.0, 84.0], 93.0),
-    edge([-3195.0, 680.0], [0.93, -0.367], 86.0, [259.0, 89.0], 93.0),
+/// From the south side of the park's ring round the towers east of it, along the bridge and to the west. It begins at the
+/// outer rim of the park's own ground all along: the ring's streets lie on the inside.
+const EDGE: [Edge; 21] = [
+    edge([-3660.0, 440.0], [0.1, -0.995], 71.0, [51.0, 72.0], 71.5),
+    edge([-3560.0, 420.0], [0.0, -1.0], 71.0, [69.0, 72.5], 72.0),
+    edge([-3440.0, 405.0], [0.21, -0.978], 72.0, [76.7, 75.5], 74.0),
+    edge([-3350.0, 420.0], [0.589, -0.808], 74.0, [141.0, 73.0], 80.0),
+    edge([-3240.0, 520.0], [0.967, -0.253], 80.0, [197.0, 73.0], 85.0),
+    edge([-3215.0, 610.0], [0.996, -0.093], 84.0, [236.0, 74.5], 88.0),
+    edge([-3200.0, 670.0], [0.982, -0.19], 86.0, [262.8, 76.0], 92.0),
+    edge([-3194.0, 730.0], [0.999, -0.046], 86.0, [258.3, 83.5], 93.0),
     edge([-3190.0, 800.0], [0.999, -0.045], 86.0, [222.0, 95.0], 94.0),
     edge([-3195.0, 920.0], [0.983, 0.18], 83.0, [223.0, 91.0], 88.0),
     edge([-3240.0, 1010.0], [0.934, 0.355], 80.0, [197.0, 84.0], 84.0),
@@ -56,10 +59,11 @@ const EDGE: [Edge; 18] = [
     edge([-3480.0, 1140.0], [0.9, 0.45], 81.5, [12.0, 82.5], 82.0),
     edge([-3540.0, 1180.0], [1.0, 0.2], 81.5, [12.0, 82.5], 82.0),
     edge([-3552.0, 1290.0], [1.0, 0.0], 81.5, [12.0, 82.5], 82.0),
-    edge([-3555.0, 1390.0], [1.0, 0.15], 81.5, [12.0, 82.5], 82.0),
-    edge([-3590.0, 1412.0], [0.5, 0.87], 81.5, [12.0, 82.5], 82.0),
-    edge([-3650.0, 1412.0], [0.0, 1.0], 81.5, [12.0, 82.5], 82.0),
-    edge([-3780.0, 1412.0], [0.0, 1.0], 81.5, [12.0, 82.5], 82.0),
+    edge([-3555.0, 1390.0], [1.0, 0.15], 79.0, [12.0, 80.0], 79.5),
+    edge([-3590.0, 1412.0], [0.5, 0.87], 79.0, [21.0, 80.0], 79.5),
+    edge([-3650.0, 1412.0], [0.0, 1.0], 78.0, [12.0, 78.4], 78.2),
+    edge([-3730.0, 1414.0], [0.0, 1.0], 77.5, [10.0, 78.5], 78.0),
+    edge([-3790.0, 1424.0], [0.0, 1.0], 74.0, [12.0, 75.0], 74.5),
 ];
 /// Where the crown is, as a part of the way back to the park's ground.
 const CROWN: f32 = 0.6;
@@ -192,8 +196,11 @@ pub fn flank() -> Mesh {
 
 #[cfg(test)]
 mod tests {
+    use glam::Vec3;
+
     use super::*;
     use crate::world::carbon::bridge::bridge;
+    use crate::world::carbon::place::to_map;
 
     #[test]
     fn the_bank_stays_under_the_bridge() {
@@ -208,5 +215,50 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The bank fills the empty land beside Palmont's streets, and none of it comes up through them.
+    #[test]
+    #[ignore = "needs Carbon (set NFSC_GAME_DIR)"]
+    fn the_bank_stays_under_the_streets() {
+        let Some(carbon) = crate::world::carbon::open_install(None).unwrap() else { return };
+        let city = crate::world::carbon::CarbonCity::load(&carbon).unwrap();
+        let floor: Vec<[Vec3; 3]> = city
+            .collision
+            .values()
+            .flat_map(|pack| pack.instances.iter().map(move |i| (i, &pack.articles[usize::from(i.article)])))
+            .flat_map(|(i, article)| {
+                let place = |p| Vec3::from_array(to_map(i.to_world(p)));
+                article.strips.iter().flat_map(|s| s.triangles()).map(move |t| t.pts.map(place))
+            })
+            .filter(|t| t.iter().any(|p| p.x > -4000.0 && p.x < -3000.0 && p.y > 0.0))
+            .collect();
+        let street = |p: Vec3| floor.iter().filter_map(|t| height_in(t, p)).fold(f32::INFINITY, f32::min);
+        let mut over = Vec::new();
+        for i in 1..=(EDGE.len() - 1) * PARTS {
+            let [from, to] = [down(i - 1), down(i)].map(|rows| rows.map(Vec3::from_array));
+            for row in 1..=TOP + 1 {
+                for n in 0..100 {
+                    let (across, on) = ((n / 10) as f32 / 9.0, (n % 10) as f32 / 9.0);
+                    let p = from[row - 1].lerp(from[row], across).lerp(to[row - 1].lerp(to[row], across), on);
+                    over.extend((street(p) < p.z + 0.2).then_some(p));
+                }
+            }
+        }
+        assert!(
+            over.is_empty(),
+            "{} places, {:?}",
+            over.len(),
+            over.iter().step_by(over.len() / 20 + 1).collect::<Vec<_>>()
+        );
+    }
+
+    /// The height of a triangle over or under `p`.
+    fn height_in([a, b, c]: &[Vec3; 3], p: Vec3) -> Option<f32> {
+        let d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+        let u = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / d;
+        let v = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / d;
+        let w = 1.0 - u - v;
+        (u.min(v).min(w) >= 0.0).then_some(u * a.z + v * b.z + w * c.z)
     }
 }

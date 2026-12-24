@@ -113,13 +113,19 @@ impl Line {
     }
 
     fn bank(&self, along: f32) -> f32 {
-        let next = self.banks.partition_point(|b| b[0] <= along);
-        let before = next.checked_sub(1).and_then(|i| self.banks.get(i));
-        match (before, self.banks.get(next)) {
-            (Some(a), Some(b)) => a[1] + (b[1] - a[1]) * (along - a[0]) / (b[0] - a[0]),
-            (Some(only), None) | (None, Some(only)) => only[1],
-            (None, None) => 0.0,
-        }
+        between(&self.banks, along).unwrap_or(0.0)
+    }
+}
+
+/// What a table of places along a line and values, in order, gives `along`: evenly between two of them, and the nearest
+/// before the first and past the last. None when it is empty.
+pub fn between(table: &[[f32; 2]], along: f32) -> Option<f32> {
+    let next = table.partition_point(|b| b[0] <= along);
+    let before = next.checked_sub(1).and_then(|i| table.get(i));
+    match (before, table.get(next)) {
+        (Some(a), Some(b)) => Some(a[1] + (b[1] - a[1]) * (along - a[0]) / (b[0] - a[0])),
+        (Some(only), None) | (None, Some(only)) => Some(only[1]),
+        (None, None) => None,
     }
 }
 

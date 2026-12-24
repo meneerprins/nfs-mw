@@ -73,7 +73,10 @@ impl CarbonCity {
         .unwrap_or_else(|e| {
             log::warn!("Carbon: its props have no parts: {e}");
             Vec::new()
-        });
+        })
+        .into_iter()
+        .map(super::pieces::hide)
+        .collect();
         let canyon: HashSet<i16> = part::canyon_sections(&visible).into_iter().map(place::number).collect();
         let (visible, listed) = city_zones(visible);
         let elsewhere = |s: &StreamingSection| !listed.keep.contains(&s.number) && listed.all.contains(&s.number);

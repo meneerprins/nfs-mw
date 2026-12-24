@@ -34,6 +34,9 @@ Carbon's track has the same chunks as this game's. Its layouts differ where [the
   game's sky would show there.
 - **Collision.** Carbon keeps the packs of all tiles in one section (`Z0`). A pack belongs to the tile whose number is its own
   plus the LOD offset. The collision grid grows west and lists each pack's instances from their own bounds.
+- **Ground a car feels.** The canyon's collision outside its own zones is off: its hills reach over Rockport's west highway.
+  The asphalt and gravel of Carbon's drift tracks and one unnamed surface count as this game's asphalt and gravel; unknown
+  ones made the car count as off the road, and reset it.
 - **Weather.** Rockport's cloud and rain maps do not reach Palmont. Its places read them 8,000 m further east.
 
 ## Looks
@@ -56,8 +59,10 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
 - **The exit.** 867 m from the southbound side of the highway: a slip road that starts with the slope and the camber of the
   highway 6 cm under it, a tunnel of 388 m that dips to 222 m under the low ground behind the first hill, and a viaduct of
   280 m over the gorge onto the bend of the canyon road. Two lanes.
-- **The bridge.** 1,822 m from where the canyon road turns away on the shore, 8 m up, to the north-east corner of Palmont's
-  park road, 82 m up. Two lanes at first, six after 120 m.
+- **The bridge.** 1,865 m from the straight before the canyon road turns away on the shore to Palmont's park road, which it
+  meets heading along it, 80 m up. It starts 6 cm under the canyon road, comes up through it 38 m on and then lies on it as
+  the canyon road bends off; it ends lying on the park road for 75 m. Two lanes that widen to four over the first 75 m, and
+  back to the width of the street at the end. Its light rises over the first 180 m from that of the canyon road.
 - **What is closed.** A concrete wall stands across the canyon road uphill of the exit. The end of it past the bridge lies
   behind the parapet.
 - **Section.** The exit and the bridge are one section, made in memory: spans of 60 m with lanes, parapets, piers and the
@@ -71,7 +76,9 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
   Palmont, is taken out, with the ridges that would be cut there bent down into the water instead, and so are the two
   ridges of Palmont's own (`PAN_Mnts_East`) that stand across the bridge. The last hill beside the canyon road ends in an
   open edge on its west side, which only the bridge shows: a rock face made here closes it.
-- **Zones.** One along the bridge, from 100 m past its start to 40 m before its end, shows what both ends show. One along the
+- **Zones.** One along the bridge, from 100 m past its start to 82 m before its end, shows what both ends show. The canyon's
+  zones within 500 m of its start show the same, so Palmont is loaded before the deck is reached, and the zones of Palmont
+  within 1,500 m of its end show the canyon. One along the
   tunnel, from 50 m before it to 60 m past its far mouth, loads both sides. Both come before all others: near-empty zones of
   the mountains and of Palmont's sea hold the same places. Zones within 1,500 m list the section.
   The canyon's own zones all count as part of the region: Carbon lists only those its race passes, and the game keeps the
@@ -82,7 +89,10 @@ canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed 
 - **Roads.** Nodes every 80 m link the highway, the canyon road and Palmont's streets for traffic and police.
 - **What is in the way.** Props are hidden, walls across the way are taken out, and the ground is cut finely and pressed to
   1 m under a deck in the open, drawn and collision alike. A road that is there keeps its own surface. Where the tunnel
-  enters a hill only what lies between its floor and its ceiling is opened. It is done as a section is read; the files of
+  enters a hill only what lies between its floor and its ceiling is opened. Where the bridge lies on a road, what would come
+  up through the deck is pressed to 12 cm under it, the ground up to 2.5 m beside it to 2 cm under its edge, and from there
+  the lawn in Palmont rises 0.6 m a metre. What passes over the deck with room for a car (4.5 m) stays there: the footbridge
+  of the park, street lamps and trees whose foot is beside it. It is done as a section is read; the files of
   both games stay as they are.
 - **The floor.** A dark plane 12 m under the sea lies below the bridge and all of Palmont. Its zones all list the bridge's
   section for it: without it the sky under the horizon shows through the water, bright orange at night.

@@ -15,8 +15,10 @@ use super::{backdrop, backs, breakers, model, parked, place, props};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
-/// The models of Carbon's sky, which would take the place of this game's in the shared sets.
+/// The models of Carbon's sky, which would take the place of this game's in the shared sets, and those of the elevated
+/// railway, which are not.
 const SKY: &str = "SKY";
+const RAILWAY: &str = "SKYTRAIN";
 
 /// The sections Carbon adds to the world index, by index.
 pub struct CarbonSections {
@@ -101,7 +103,7 @@ impl CarbonSections {
         };
         let mut data =
             parse_with(index, &bytes, &format).with_context(|| format!("parsing section {}", section.name))?;
-        data.solids.retain(|solid| !solid.name.starts_with(SKY));
+        data.solids.retain(|solid| !solid.name.starts_with(SKY) || solid.name.starts_with(RAILWAY));
         let part = Part::of(section.number, &self.canyon);
         data.solids.iter_mut().for_each(|s| model::adapt(s, part));
         data.scenery.iter_mut().for_each(|s| place::scenery(s, part));

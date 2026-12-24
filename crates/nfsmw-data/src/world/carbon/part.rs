@@ -59,6 +59,14 @@ impl Part {
         within(bounds, own)
     }
 
+    /// Whether what a car touches is there at `place`, in this world: everywhere but over Rockport.
+    pub fn is_felt_at(self, place: [f32; 2]) -> bool {
+        match self {
+            Self::City => true,
+            Self::Canyon => within(CANYON_ZONES, place),
+        }
+    }
+
     /// The part section `number` belongs to, when the canyon's are `canyon`.
     pub fn of(number: i16, canyon: &HashSet<i16>) -> Self {
         match canyon.contains(&number) {

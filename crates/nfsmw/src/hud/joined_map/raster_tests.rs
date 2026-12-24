@@ -58,21 +58,34 @@ fn main_roads_lie_over_side_roads() {
 }
 
 #[test]
+fn a_road_that_ends_beside_another_is_drawn_up_to_it() {
+    let look = Look::default();
+    let across = MapRoad { class: RoadClass::Main, points: vec![[200.0, 0.0], [200.0, 400.0]] };
+    let ends = |x: f32| MapRoad { class: RoadClass::Side, points: vec![[20.0, 200.0], [x, 200.0]] };
+    let area = Calibration { origin: [0.0, 0.0], width: 400.0 };
+    for (x, joined) in [(165.0, true), (120.0, false)] {
+        let mut canvas = Canvas::new(area, 400, look.ground);
+        canvas.paint(&MapRoads::from_roads(vec![across.clone(), ends(x)]), None, &look, &|_| true);
+        assert_eq!(pixel(&canvas, 180, 200) != look.ground, joined, "a gap of {} m", 200.0 - x);
+    }
+}
+
+#[test]
 fn the_look_is_read_off_a_picture() {
-    // Mostly dark ground, some grey road pixels and a few bright ones.
+    // Mostly dark ground, some grey road pixels and a brighter blue lake.
     let mut rgba = Vec::new();
     for i in 0..100u8 {
         let p = match i {
             0..80 => [5, 5, 10, 255],
             80..95 => [120, 120, 120, 255],
-            _ => [200, 200, 200, 255],
+            _ => [110, 200, 230, 255],
         };
         rgba.extend_from_slice(&p);
     }
     let look = Look::of([rgba.as_slice()]);
     assert_eq!(look.ground, [5, 5, 10, 255]);
     assert_eq!(look.side, [120, 120, 120, 255]);
-    assert_eq!(look.main, [200, 200, 200, 255]);
+    assert_eq!(look.main, look.side, "every road has one colour, as in the game's own picture");
     assert_eq!(Look::of([[9u8, 9, 9, 255].as_slice()]).main, Look::default().main, "no roads: the default");
 }
 
