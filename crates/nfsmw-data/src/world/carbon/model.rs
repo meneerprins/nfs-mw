@@ -2,9 +2,9 @@
 
 use std::ops::Range;
 
-use blackbox_hash::bstring_hash;
 use blackbox_solid::Solid;
 
+use super::cards;
 use super::part::Part;
 
 /// Carbon's effects this game has no counterpart of by number, drawn as plain world surfaces: 4 and 5 are its signs
@@ -13,16 +13,13 @@ const PLAIN_EFFECTS: [u32; 4] = [SIGN_EFFECT, 5, WINDOW_EFFECT, WATER_EFFECT];
 const SIGN_EFFECT: u32 = 4;
 const WINDOW_EFFECT: u32 = 25;
 const WATER_EFFECT: u32 = 26;
-/// Set in a shading group's flags (which this game's world never reads) where Carbon draws a lit window or a sign: those
-/// glow at night.
+/// Set in a shading group's flags (which this game's world never reads) where Carbon draws a lit window, a sign or a card of
+/// light: those glow at night. No group of this game has it.
 pub const GLOWS_AT_NIGHT: u32 = 1 << 30;
 /// The effects of the roads, the ground and the walls.
 const LIT_EFFECTS: [u32; 2] = [1, 3];
 /// Carbon's water has the waves in the vertex colours; this one stands in for them.
 const WATER_COLOR: [u8; 4] = [64, 58, 52, 255];
-/// The frame of the animated water the models name, and the still picture of the same surface.
-const WATER_FRAME: &str = "TRS_WATERA_ANIM001";
-const WATER: &str = "TRS_WATERA____D";
 /// A tangent for the few vertices whose stored one is not a number.
 const ANY_TANGENT: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 
@@ -53,8 +50,7 @@ pub fn adapt(solid: &mut Solid, part: Part) {
             group.effect_id = 0;
         }
     }
-    let frame = bstring_hash(WATER_FRAME);
-    solid.texture_hashes.iter_mut().filter(|t| **t == frame).for_each(|t| *t = bstring_hash(WATER));
+    cards::adapt(solid);
     let broken = |t: &&mut [f32; 4]| t.iter().any(|v| !v.is_finite());
     solid.tangents.iter_mut().flatten().filter(broken).for_each(|t| *t = ANY_TANGENT);
 }

@@ -259,9 +259,11 @@ impl SectionResources {
                 }
             }
             for (material, group) in normal_materials.iter_mut().zip(&solid.groups) {
-                let opaque =
-                    || group.diffuse_texture(solid).and_then(lookup).is_some_and(|(_, b)| b == BlendMode::Opaque);
-                if super::local_lights::carbon::glows(&name, group) && opaque() {
+                // Added light shows only as far as its lamps have power, so it is gone by day.
+                let glowing = |(_, blend)| matches!(blend, BlendMode::Opaque | BlendMode::Additive);
+                if super::local_lights::carbon::glows(group)
+                    && group.diffuse_texture(solid).and_then(lookup).is_some_and(glowing)
+                {
                     *material = Some(Shading::WorldEmissive);
                 }
             }

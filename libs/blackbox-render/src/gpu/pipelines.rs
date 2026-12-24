@@ -314,10 +314,13 @@ impl Pipelines {
             Shading::WorldNoFog => 4.0,
             _ => 0.0,
         };
+        // Light painted on a see-through card: nothing but its emission shows.
+        let glow_card = shading == Shading::WorldEmissive && blend_mode == BlendMode::Additive;
         let clip_plane = f64::from(u8::from(clip));
         let screen_mask = f64::from(u8::from(reads_screen_shadow_mask(blend_mode)));
         let constants = [
             ("MASKED_EMISSIVE", f64::from(u8::from(shading == Shading::WorldEmissive))),
+            ("GLOW_CARD", f64::from(u8::from(glow_card))),
             ("PRELIT", f64::from(u8::from(prelit))),
             ("CHARACTER", f64::from(u8::from(shading == Shading::Character))),
             ("FOG", f64::from(u8::from(shading != Shading::Sky))),

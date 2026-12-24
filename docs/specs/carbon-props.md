@@ -49,10 +49,19 @@ Carbon is always night; its lamp light is baked in the vertex colours, which are
 - Carbon marks the head of each street and park lamp with a position marker of type 6 (this game's types end at 5). Each
   such marker within 10 m of its model's bounds is a lamp. One at 6 m or higher is a road light, a lower one a globe light.
   The glass beside it (within 1.5 m), when the model draws it with an `OBJ_LIGHT_` texture, shapes the glow.
-- A model without lamp markers but with `OBJ_LIGHT_` glass (bollards, path and wall lamps) gets a short pool per piece of
-  glass, or a globe light when the glass is 2.5 m high or more.
+- A model without lamp markers but with `OBJ_LIGHT_` glass gets a light per piece of glass. With its top at 2.5 m or more
+  it is a globe light, at the head when the pole is on the same texture. Glass between 0.5 and 2.5 m is a bollard, whose
+  faint light hangs a metre above it so that it does not burn the ground; the rest is a wall or ceiling lamp.
+- The flood lights on the ground (`XOu_Flood...`, about 800) point up at 51 degrees. Carbon paints their beam on see-through
+  cards; here the cards are left out and a real light of 16 m shines along the same line, blue for the blue ones and warm
+  for the others.
 - The surfaces Carbon draws as lit windows (effect 25) and signs (effect 4) glow at night with the strength of this game's
   lit signs, and not by day.
+- The other light Carbon paints on cards that add to what is behind them (the halos of lamps, the light behind windows, the
+  glow around signs; by the name of their texture) shows at night in full and is gone by day.
+- The painted beams into the sky (search lights, and one of 1.2 km over a casino) light nothing and are left out.
+- The light behind windows and the rolling neon lie in the plane of the wall. They are lifted 4 cm off it, or the two
+  flicker. Neon is lit by day as well.
 
 - A placement Rockport's rules hide (the barriers of races) gives no light.
 - The models of the elevated railway (`SKYTRAIN...`) are kept: its lamps hang under the track.
@@ -63,5 +72,4 @@ The lights follow the street-light switches, budgets, shadows and damage rules o
 
 - Carbon's own attribute values (masses, sounds, break forces) are not read.
 - The light baked into the vertex colours stays reduced at night as by day.
-- Flare cards (`SFX_FLARE_`), searchlight beams and the far city lights show by day as well.
 - Carbon's emitters (steam, fountains) are not read.

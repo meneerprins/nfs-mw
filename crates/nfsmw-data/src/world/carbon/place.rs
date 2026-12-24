@@ -94,9 +94,9 @@ pub fn zones(visible: VisibleSections) -> VisibleSections {
     }
 }
 
-/// Carbon's race barriers carry both flags. This game hides its own with the scenery group of the race, and none of
-/// Carbon's groups is ever on.
-const RACE_BARRIER: u32 = 0x0280_0000;
+/// Carbon's race barriers and the locked ones round its closed districts. This game hides its own with the scenery group
+/// of the race, and none of Carbon's groups is ever on.
+const BARRIER: &str = "XO_TrackBarrier";
 /// The flag that keeps a placement out of every view (`docs/specs/scenery-visibility.md`).
 pub const HIDDEN: u32 = 0x10;
 
@@ -104,11 +104,12 @@ pub const HIDDEN: u32 = 0x10;
 /// vertices.
 pub fn scenery(section: &mut ScenerySection, part: Part) {
     section.section_number += JOINED as u32;
+    let barrier: Vec<bool> = section.infos.iter().map(|info| info.name.starts_with(BARRIER)).collect();
     for instance in &mut section.instances {
         instance.position = by(instance.position, part);
         instance.bbox_min = by(instance.bbox_min, part);
         instance.bbox_max = by(instance.bbox_max, part);
-        if instance.exclude_flags & RACE_BARRIER == RACE_BARRIER {
+        if usize::try_from(instance.info_index).is_ok_and(|info| barrier.get(info) == Some(&true)) {
             instance.exclude_flags |= HIDDEN;
         }
     }

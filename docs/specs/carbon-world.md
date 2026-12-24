@@ -44,7 +44,8 @@ Carbon's track has the same chunks as this game's. Its layouts differ where [the
 Carbon is always night and has the light of its street lamps in the vertex colours. By day that light is wrong, so on roads,
 ground and walls (effects 1 and 3) brightness above 72 keeps 35% of its excess, and every colour keeps half its tint, in the canyon 15%: its light is that of a sunset. Effects 4,
 5, 25 and 26 have no counterpart by number here and are drawn as plain world surfaces. Water has its waves in the vertex
-colours; it gets one dark colour instead.
+colours; it gets one dark colour instead. Its painted light is in [the props](carbon-props.md#lights-at-night-built). The
+barriers that lock its districts (models `XO_TrackBarrier...`) are left out.
 
 ## The road between the cities **[built]**
 

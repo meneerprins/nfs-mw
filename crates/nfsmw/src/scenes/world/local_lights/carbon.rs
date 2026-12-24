@@ -26,6 +26,14 @@ const GLASS: [&str; 6] = [
 const STREET: f32 = 6.0;
 /// Glass this low is a bollard or a wall lamp: a short pool.
 const LOW: f32 = 2.5;
+/// The flood lights that stand on the ground, and where they point.
+const FLOOD_LIGHT: &str = "XOU_FLOOD";
+const FLOOD_AIM: Vec3 = Vec3::new(0.0, 0.634, 0.773);
+/// How far in front of its glass a flood light shines from, and how high above a bollard its light hangs, metres.
+const IN_FRONT: f32 = 0.25;
+const ABOVE: f32 = 1.0;
+/// Glass taller than this has the pole on the same texture; the lamp is this much at the top of it.
+const HEAD: f32 = 1.5;
 /// How far a lamp's glass may lie from its marker.
 const NEAR: f32 = 1.5;
 /// How far a marker may lie outside its model; one of Carbon's lies 4.6 km away.
@@ -39,11 +47,15 @@ pub(super) fn is_carbons(name: &str) -> bool {
 
 /// The fixtures of Carbon's model `solid`, named `name` in upper case; `None` for a model of Rockport's.
 pub(super) fn fixtures(name: &str, solid: &Solid) -> Option<Vec<Fixture>> {
+    let glows = solid.groups.iter().any(glows);
     if !is_carbons(name) {
-        return None;
+        return glows.then(|| glow(solid).into_iter().collect());
     }
-    let mut lights = lights(&lamps(solid), &glass(solid));
-    if solid.groups.iter().any(|g| g.flags & GLOWS_AT_NIGHT != 0) {
+    let mut lights = match name.starts_with(FLOOD_LIGHT) {
+        true => glass(solid).iter().filter_map(|pane| flood(name, pane)).collect(),
+        false => lights(&lamps(solid), &glass(solid)),
+    };
+    if glows {
         lights.extend(glow(solid));
     }
     Some(lights)
@@ -118,13 +130,54 @@ fn bare(style: Style, at: Vec3) -> Option<Fixture> {
     Some(lamp)
 }
 
-fn low_lamp(pane: Vec<Vec3>) -> Option<Fixture> {
+/// A lamp without a marker: a bollard on the ground, a small one on a wall or a ceiling, or the head of a pole.
+fn low_lamp(mut pane: Vec<Vec3>) -> Option<Fixture> {
     let top = pane.iter().map(|p| p.z).fold(f32::NEG_INFINITY, f32::max);
-    let style = match top < LOW {
-        true => Style::Shelter,
-        false => Style::Globe,
+    let bottom = pane.iter().map(|p| p.z).fold(f32::INFINITY, f32::min);
+    if top >= LOW {
+        if top - bottom > HEAD {
+            pane = pane
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|t| t.iter().all(|p| p.z > top - HEAD))
+                .flatten()
+                .copied()
+                .collect();
+        }
+        return city::source(Style::Globe, pane);
+    }
+    if !(HEAD / 3.0..LOW).contains(&top) {
+        return city::source(Style::Shelter, pane);
+    }
+    let mut lamp = city::source(Style::Bollard, pane)?;
+    lamp.position.z = top + ABOVE;
+    Some(lamp)
+}
+
+/// A real light in the place of a flood light's painted beam. Its housing is on the texture of its glass: the glass is what
+/// faces the way it shines.
+fn flood(name: &str, housing: &[Vec3]) -> Option<Fixture> {
+    let style = match name.contains("BLUE") {
+        true => Style::UplightCool,
+        false => Style::UplightWarm,
     };
-    city::source(style, pane)
+    let along = |p: &Vec3| p.dot(FLOOD_AIM);
+    let front = housing.iter().map(along).fold(f32::NEG_INFINITY, f32::max);
+    let faces = |[a, b, c]: &&[Vec3; 3]| {
+        let normal = (*b - *a).cross(*c - *a).normalize_or_zero();
+        normal.dot(FLOOD_AIM).abs() > 0.8 && along(a) > front - 0.3
+    };
+    let glass: Vec<Vec3> = housing.as_chunks::<3>().0.iter().filter(faces).flatten().copied().collect();
+    let from = match glass.is_empty() {
+        true => housing,
+        false => &glass,
+    };
+    let middle = centre(from);
+    let mut lamp = city::source(style, from.to_vec())?;
+    lamp.direction = FLOOD_AIM;
+    lamp.position = middle + FLOOD_AIM * (front - along(&middle) + IN_FRONT);
+    Some(lamp)
 }
 
 /// No light, only what makes the placement's lit windows and signs glow at night.
@@ -133,9 +186,9 @@ fn glow(solid: &Solid) -> Option<Fixture> {
     city::source(Style::Sign, vec![middle])
 }
 
-/// Whether a group of Carbon's model `name` glows at night.
-pub(in crate::scenes::world) fn glows(name: &str, group: &blackbox_solid::ShadingGroup) -> bool {
-    is_carbons(name) && group.flags & GLOWS_AT_NIGHT != 0
+/// Whether a group is one of Carbon's that glows at night.
+pub(in crate::scenes::world) fn glows(group: &blackbox_solid::ShadingGroup) -> bool {
+    group.flags & GLOWS_AT_NIGHT != 0
 }
 
 #[cfg(test)]
@@ -177,7 +230,24 @@ mod tests {
 
     #[test]
     fn glass_without_a_marker_is_a_low_lamp() {
-        let lights = lights(&[], &[pane(Vec3::new(0.0, 0.0, 0.9)), pane(Vec3::new(0.0, 0.0, 4.0))]);
-        assert_eq!(lights.iter().map(|l| l.style).collect::<Vec<_>>(), [Style::Shelter, Style::Globe]);
+        let at = |z: f32| pane(Vec3::new(0.0, 0.0, z));
+        let lights = lights(&[], &[at(0.0), at(0.9), at(4.0), [at(0.0), at(9.0)].concat()]);
+        let styles = [Style::Shelter, Style::Bollard, Style::Globe, Style::Globe];
+        assert_eq!(lights.iter().map(|l| l.style).collect::<Vec<_>>(), styles);
+        assert!(lights[1].position.z > 1.5, "a bollard does not burn the ground");
+        assert!(lights[3].position.z > 8.0, "the light is at the head of the pole");
+    }
+
+    #[test]
+    fn a_flood_light_shines_up_from_its_glass() {
+        let side = FLOOD_AIM.cross(Vec3::X);
+        let glass = [FLOOD_AIM - Vec3::X * 0.2, FLOOD_AIM + Vec3::X * 0.2, FLOOD_AIM + side * 0.2];
+        let foot = [Vec3::ZERO, Vec3::X * 0.2, Vec3::Y * 0.2];
+        let housing = [glass, foot].concat();
+        let warm = flood("XOU_FLOODBEAMAMBER_1B_00", &housing).unwrap();
+        assert_eq!((warm.style, warm.direction), (Style::UplightWarm, FLOOD_AIM));
+        assert_eq!(warm.lens.as_ref().map(|l| l.len()), Some(3), "only the glass glows");
+        assert!(warm.position.dot(FLOOD_AIM) > 1.2, "in front of the glass");
+        assert_eq!(flood("XOU_FLOODSTARBLUE_1B_00", &housing).unwrap().style, Style::UplightCool);
     }
 }

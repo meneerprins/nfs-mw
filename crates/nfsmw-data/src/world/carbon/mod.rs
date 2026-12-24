@@ -10,6 +10,7 @@ mod backdrop;
 mod backs;
 mod breakers;
 mod bridge;
+mod cards;
 mod heights;
 mod install;
 mod model;
