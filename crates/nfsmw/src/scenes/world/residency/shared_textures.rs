@@ -169,6 +169,9 @@ impl SharedTextures {
         let Some(handle) = upload_texture_predecoded_mips(renderer, &picture, None, discard) else {
             return Settled::Done(0);
         };
+        if let Some(variation) = super::super::materials::variation::of(&picture.name) {
+            renderer.set_texture_variation(handle, variation);
+        }
         renderer.redirect_texture(base, Some(handle));
         if let Some(old) = self.shown.insert(want.hash, Shown { handle, print: wanted }) {
             renderer.destroy_texture(old.handle);

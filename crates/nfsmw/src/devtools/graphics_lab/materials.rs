@@ -16,7 +16,7 @@ pub(super) fn show(ui: &mut egui::Ui, lab: &mut GraphicsLab, settings: &mut Sett
     let value = &mut settings.texture_filtering;
     kit::pick_named(ui, "Texture filtering", value, &TextureFiltering::ALL, all.texture_filtering, name, help);
     let o = &mut lab.options;
-    let help = "Breaks up the repeating grid of grass, hills, cliffs and concrete.";
+    let help = "Breaks up the repeating look of ground, cliffs, concrete, brick and stone walls.";
     kit::toggle(ui, "Texture variation", &mut o.texture_variation, d.texture_variation, help);
     let help = "Depth in surfaces whose texture mod has a height map, such as cobbles.";
     kit::toggle(ui, "Parallax relief", &mut o.parallax, d.parallax, help);

@@ -136,41 +136,32 @@ fn material_emission(shaded: vec4<f32>, source: vec4<f32>, in: VsOut) -> vec4<f3
     return extended_output(vec4<f32>(shaded.rgb + source.rgb * source.a * in.emission * (1.0 - fog), shaded.a));
 }
 
-// Texture variation (graphics lab): a tiled texture the game flagged (`texture_scroll.z`, the cell size in repeats) is
-// read at one of eight virtual offsets picked by a smooth value noise over its UVs, blending into the next offset where
-// the noise moves between them (after Quilez, "Texture repetition", technique 3). Both reads use the pixel's own
-// (biased) gradients, so they match the single read in mip level. Off, or unflagged: the one authored read.
-fn variation_hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-fn variation_noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = mix(variation_hash(i), variation_hash(i + vec2(1.0, 0.0)), u.x);
-    let b = mix(variation_hash(i + vec2(0.0, 1.0)), variation_hash(i + vec2(1.0, 1.0)), u.x);
-    return mix(a, b, u.y);
-}
-fn sample_diffuse(uv: vec2<f32>) -> vec4<f32> {
+// A tiled texture the game flagged (`texture_scroll.z`) varies so its repeats do not show (`texture_variation.wgsl`). The
+// reads use the pixel's own (biased) gradients, so they match the single read in mip level. Off, or unflagged: the one
+// authored read.
+fn sample_diffuse(uv: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
     let bias = exp2(globals.fog_range.z);
     let gx = dpdx(uv) * bias;
     let gy = dpdy(uv) * bias;
-    if texture_scroll.z <= 0.0 || shadow_data.debug.y < 0.5 {
-        return textureSampleBias(diffuse, diffuse_sampler, uv, globals.fog_range.z);
+    let footprint = max(length(dpdx(world)), length(dpdy(world)));
+    let code = texture_scroll.z;
+    if !tile_varies(code) { return textureSampleBias(diffuse, diffuse_sampler, uv, globals.fog_range.z); }
+    let tone = tile_tone(world, footprint, code);
+    if !tile_shifts(code) {
+        let one = textureSampleBias(diffuse, diffuse_sampler, uv, globals.fog_range.z);
+        if !tile_stains(code) { return vec4(one.rgb * tone, one.a); }
+        return vec4(one.rgb * tone * tile_stain(diffuse, diffuse_sampler, uv, gx, gy, world, code), one.a);
     }
-    // A strip texture (one side longer) repeats only along its length; across it runs an authored edge, so shifts stay
-    // on the long axis. A square texture shifts both ways.
-    let size = vec2<f32>(textureDimensions(diffuse));
-    let axes = select(select(vec2(1.0, 0.0), vec2(0.0, 1.0), size.y > size.x), vec2(1.0), size.x == size.y);
-    let k = variation_noise(uv / texture_scroll.z) * 8.0;
-    let i = floor(k);
-    let f = fract(k);
-    let a = textureSampleGrad(diffuse, diffuse_sampler, uv + sin(vec2(3.0, 7.0) * i) * axes, gx, gy);
-    let b = textureSampleGrad(diffuse, diffuse_sampler, uv + sin(vec2(3.0, 7.0) * (i + 1.0)) * axes, gx, gy);
-    return mix(a, b, smoothstep(0.2, 0.8, f - 0.1 * dot(a.rgb - b.rgb, vec3(1.0))));
+    let shift = tile_shift(uv, vec2<f32>(textureDimensions(diffuse)), world, code);
+    let a = textureSampleGrad(diffuse, diffuse_sampler, uv + shift.a, gx, gy);
+    let b = textureSampleGrad(diffuse, diffuse_sampler, uv + shift.b, gx, gy);
+    let mixed = mix(a, b, tile_blend(shift, a.rgb, b.rgb));
+    return vec4(mixed.rgb * tone, mixed.a);
 }
 
 fn shade(in: VsOut, receive_ao: bool) -> vec4<f32> {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(in.world, 1.0)) < 0.0 { discard; }
-    let source = sample_diffuse(in.uv + texture_scroll.xy);
+    let source = sample_diffuse(in.uv + texture_scroll.xy, in.world);
     let texel = vec4<f32>(source.rgb, select(source.a, 1.0, MASKED_EMISSIVE));
     if WORLD_KIND > 0u && globals.light_dir.w > 0.5 {
         return material_emission(world_pixel(in, texel, receive_ao), source, in);

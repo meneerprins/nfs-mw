@@ -26,19 +26,21 @@ fn entry_points(name: &str) -> Vec<String> {
     let source = match name {
         "enhanced sky" => format!("{}\n{}", source, include_str!("shaders/sky_clouds.wgsl")),
         "scene" => format!(
-            "{}\n{}\n{}",
+            "{}\n{}\n{}\n{}",
             source,
             include_str!("shaders/world_surface.wgsl"),
-            crate::shadow_receiver_source("2")
+            crate::shadow_receiver_source("2"),
+            include_str!("shaders/texture_variation.wgsl")
         ),
         "normal" => format!(
-            "{}\n{}\n{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}",
             source,
             crate::shadow_receiver_source("2"),
             include_str!("shaders/road_reflection.wgsl"),
             include_str!("shaders/road_probe.wgsl"),
             include_str!("shaders/road_surface.wgsl"),
-            include_str!("shaders/road_variation.wgsl")
+            include_str!("shaders/road_variation.wgsl"),
+            include_str!("shaders/texture_variation.wgsl")
         ),
         "window" => {
             format!("{}\n{}", source, crate::shadow_receiver_source("2"))
@@ -71,10 +73,11 @@ fn every_shader_parses_and_validates() {
 #[test]
 fn the_scene_shader_has_the_switch_the_character_pipeline_sets() {
     let source = format!(
-        "{}\n{}\n{}",
+        "{}\n{}\n{}\n{}",
         include_str!("shaders/scene.wgsl"),
         include_str!("shaders/world_surface.wgsl"),
-        crate::shadow_receiver_source("2")
+        crate::shadow_receiver_source("2"),
+        include_str!("shaders/texture_variation.wgsl")
     );
     let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
     let names: Vec<&str> = module.overrides.iter().filter_map(|(_, o)| o.name.as_deref()).collect();

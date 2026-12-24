@@ -123,13 +123,14 @@ impl Normal {
             label: Some("normal scenery shader"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}\n{}\n{}",
                     instance_view::instance_source(include_str!("../../shaders/normal.wgsl"), store.then_some(3)),
                     crate::shadow_receiver_source("2"),
                     include_str!("../../shaders/road_reflection.wgsl"),
                     include_str!("../../shaders/road_probe.wgsl"),
                     include_str!("../../shaders/road_surface.wgsl"),
-                    include_str!("../../shaders/road_variation.wgsl")
+                    include_str!("../../shaders/road_variation.wgsl"),
+                    include_str!("../../shaders/texture_variation.wgsl")
                 )
                 .into(),
             ),
@@ -414,7 +415,7 @@ impl Renderer {
                 u8::from(desc.reflection.is_none()) as f32,
                 desc.roughness.filter(|v| v.is_finite()).unwrap_or(0.78).clamp(0.45, 1.0),
                 desc.surface.code(),
-                0.0,
+                self.texture_params.get(&desc.diffuse.raw()).map_or(0.0, |params| params[2]),
                 0.0,
             ]),
             usage: wgpu::BufferUsages::UNIFORM,

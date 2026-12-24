@@ -95,8 +95,10 @@ fn vs_main(v: Input, placed: InstanceIn) -> Output {
 // of depth comes from the screen-space Jacobian of the surface, so it holds whatever the UV scale. Derivatives are taken
 // before any pixel-dependent return. `world` is the shift in world metres, for lookups that are not in the texture's UV.
 struct Parallax { uv: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>, world: vec3<f32> };
+// The offset at which texture variation mostly reads the material at this pixel: the relief is marched there.
+var<private> relief_shift: vec2<f32>;
 fn relief_depth(uv: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>) -> f32 {
-    return 1.0 - textureSampleGrad(normal_texture, material_sampler, uv, gx, gy).a;
+    return 1.0 - textureSampleGrad(normal_texture, material_sampler, uv + relief_shift, gx, gy).a;
 }
 fn parallax_uv(in: Output) -> Parallax {
     let ux = dpdx(in.uv);
@@ -151,11 +153,32 @@ fn parallax_uv(in: Output) -> Parallax {
 }
 fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
     if CLIP_PLANE && dot(globals.clip_plane, vec4<f32>(in.world, 1.0)) < 0.0 { discard; }
+    // Texture variation (`texture_variation.wgsl`): the three maps move together.
+    let tile_code = uv_offset.material.z;
+    let varies = tile_varies(tile_code);
+    let shifts = varies && tile_shifts(tile_code);
+    var shift = TileShift(vec2(0.0), vec2(0.0), 0.0, 0.3);
+    relief_shift = vec2(0.0);
+    if shifts {
+        shift = tile_shift(in.uv, vec2<f32>(textureDimensions(diffuse_texture)), in.world, tile_code);
+        relief_shift = select(shift.a, shift.b, shift.blend > 0.5);
+    }
     let relief = parallax_uv(in);
     var tex: vec4<f32>;
     var normal_tex: vec4<f32>;
     var spec_tex: vec4<f32>;
-    if light.parallax.x > 0.0 {
+    if shifts {
+        let at = relief.uv+shift.a;
+        let bt = relief.uv+shift.b;
+        let first = textureSampleGrad(diffuse_texture,material_sampler,at,relief.gx,relief.gy);
+        let second = textureSampleGrad(diffuse_texture,material_sampler,bt,relief.gx,relief.gy);
+        let w = tile_blend(shift,first.rgb,second.rgb);
+        tex = mix(first,second,w);
+        normal_tex = mix(textureSampleGrad(normal_texture,material_sampler,at,relief.gx,relief.gy),
+            textureSampleGrad(normal_texture,material_sampler,bt,relief.gx,relief.gy),w);
+        spec_tex = mix(textureSampleGrad(specular_texture,material_sampler,at,relief.gx,relief.gy),
+            textureSampleGrad(specular_texture,material_sampler,bt,relief.gx,relief.gy),w);
+    } else if light.parallax.x > 0.0 {
         tex = textureSampleGrad(diffuse_texture,material_sampler,relief.uv,relief.gx,relief.gy);
         normal_tex = textureSampleGrad(normal_texture,material_sampler,relief.uv,relief.gx,relief.gy);
         spec_tex = textureSampleGrad(specular_texture,material_sampler,relief.uv,relief.gx,relief.gy);
@@ -163,6 +186,13 @@ fn shade(in: Output, receive_ao: bool) -> vec4<f32> {
         tex = textureSampleBias(diffuse_texture,material_sampler,in.uv,globals.fog_range.z);
         normal_tex = textureSampleBias(normal_texture,material_sampler,in.uv,globals.fog_range.z);
         spec_tex = textureSampleBias(specular_texture,material_sampler,in.uv,globals.fog_range.z);
+    }
+    if varies {
+        let footprint = max(length(dpdx(in.world)),length(dpdy(in.world)));
+        tex = vec4(tex.rgb*tile_tone(in.world,footprint,tile_code),tex.a);
+        if tile_stains(tile_code) {
+            tex = vec4(tex.rgb*tile_stain(diffuse_texture,material_sampler,relief.uv,relief.gx,relief.gy,in.world,tile_code),tex.a);
+        }
     }
     var n = unit(2.0*normal_tex.rgb-vec3(1.0));
     // A contract texture's alpha is its paint mask (docs/specs/road-surface-detail.md, "Paint mask channel"): keep it, and
@@ -257,29 +287,6 @@ fn extended_output(c:vec4<f32>)->vec4<f32> {
 }
 
 // Independent enhanced response. Existing authored masks remain reflection eligibility, not water depth.
-fn wet_hash(p:vec2<i32>)->f32 {
-    var h = bitcast<u32>(p.x)*1597334677u ^ bitcast<u32>(p.y)*3812015801u;
-    h = (h ^ (h>>16u))*2246822519u;
-    return f32((h ^ (h>>13u)) & 65535u)/65535.0;
-}
-fn wet_noise(p:vec2<f32>)->f32 {
-    let cell = vec2<i32>(floor(p));
-    let f = fract(p);
-    let t = f*f*(vec2(3.0)-2.0*f);
-    return mix(mix(wet_hash(cell),wet_hash(cell+vec2(1,0)),t.x),
-        mix(wet_hash(cell+vec2(0,1)),wet_hash(cell+vec2(1,1)),t.x),t.y);
-}
-// A compact wave packet stays inside its cell throughout the impact.
-fn drop_wave(p:vec2<f32>, time:f32)->vec2<f32> {
-    let cell = vec2<i32>(floor(p));
-    let seed = wet_hash(cell);
-    let delta = fract(p)-vec2(0.4+0.2*seed,0.4+0.2*wet_hash(cell+vec2(31,17)));
-    let radius = length(delta);
-    let age = fract(time+seed);
-    let front = (radius-0.32*age)/0.075;
-    let envelope = max(0.0,1.0-front*front)*age*(1.0-age);
-    return delta/max(radius,0.001)*sin(6.283185*front)*envelope;
-}
 fn puddle_relief(in:Output)->f32 {
     if light.reflection.w < 0.5 { return 0.0; }
     // Recover divergence of the horizontal geometric normal in world metres.

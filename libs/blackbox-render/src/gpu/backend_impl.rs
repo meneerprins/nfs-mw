@@ -317,9 +317,9 @@ impl RenderBackend for Renderer {
         Renderer::set_texture_uv_offset(self, texture, offset);
     }
 
-    fn set_texture_variation(&mut self, texture: TextureHandle, cell: f32) {
+    fn set_texture_variation(&mut self, texture: TextureHandle, variation: blackbox_gfx::TextureVariation) {
         self.touch_scene();
-        Renderer::set_texture_variation(self, texture, cell);
+        Renderer::set_texture_variation(self, texture, variation);
     }
 
     fn set_texture_retroreflective(&mut self, handle: TextureHandle) {

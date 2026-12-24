@@ -164,6 +164,21 @@ such a copy (a plan grid of 16 m cells) and a few distance tests to the road pie
 - **Limits.** The **models** of the shared sets and the **global textures** (`InGameA`) were replaced when they loaded and follow at the
   next start of the game, not at the next drive.
 
+### Texture variation
+
+While the player has **Texture variation** on (F8, Materials), a tiled wall of a mod can be varied like the game's own
+(`docs/specs/texture-variation.md`). The diffuse texture asks for it with the end of its name; a host without the feature reads it as
+any other name.
+
+| End of the name | Meaning |
+|---|---|
+| `~U24` | slides along u; the offset changes over about 2.4 m (tenths of a metre, 5 to 77). Take nine tenths of a repeat |
+| `~V60S4` | slides along v over 6 m, by quarters of the picture (2 to 15 equal panels), so joints meet |
+| `~U40P` | one panel: only its large stains move, over 4 m |
+
+The offsets are fixed in the world, so use it for things that stand still: on a prop that gets knocked away the picture would swim.
+Stored names are cut at 23 characters; the ending must fit.
+
 ## Options, choice and conflicts
 
 - Option id `<kind>_variant`, list, first value `original`; shown while it has more than one value. The choice is saved as

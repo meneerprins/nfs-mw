@@ -356,3 +356,28 @@ fn road_leaves(world: vec2<f32>, place: RoadPlace, path: f32, centre: f32, colou
     road_leaf_tilt = tilt * cover;
     return cover * mix(-0.1, -0.4, damp);
 }
+
+// Noise shared by the wet and the dry response.
+fn wet_hash(p:vec2<i32>)->f32 {
+    var h = bitcast<u32>(p.x)*1597334677u ^ bitcast<u32>(p.y)*3812015801u;
+    h = (h ^ (h>>16u))*2246822519u;
+    return f32((h ^ (h>>13u)) & 65535u)/65535.0;
+}
+fn wet_noise(p:vec2<f32>)->f32 {
+    let cell = vec2<i32>(floor(p));
+    let f = fract(p);
+    let t = f*f*(vec2(3.0)-2.0*f);
+    return mix(mix(wet_hash(cell),wet_hash(cell+vec2(1,0)),t.x),
+        mix(wet_hash(cell+vec2(0,1)),wet_hash(cell+vec2(1,1)),t.x),t.y);
+}
+// A compact wave packet stays inside its cell throughout the impact.
+fn drop_wave(p:vec2<f32>, time:f32)->vec2<f32> {
+    let cell = vec2<i32>(floor(p));
+    let seed = wet_hash(cell);
+    let delta = fract(p)-vec2(0.4+0.2*seed,0.4+0.2*wet_hash(cell+vec2(31,17)));
+    let radius = length(delta);
+    let age = fract(time+seed);
+    let front = (radius-0.32*age)/0.075;
+    let envelope = max(0.0,1.0-front*front)*age*(1.0-age);
+    return delta/max(radius,0.001)*sin(6.283185*front)*envelope;
+}

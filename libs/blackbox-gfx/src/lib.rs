@@ -38,6 +38,8 @@ pub mod stats;
 pub mod texture;
 pub mod treatment;
 pub mod ui;
+pub mod variation;
+pub use variation::{TextureVariation, VariationAxis, VariationTone};
 pub mod water;
 pub mod window;
 pub use water::SurfaceWater;
