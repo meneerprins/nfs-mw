@@ -19,6 +19,10 @@ const STEP: f32 = 2.0;
 /// How far to the right of the middle of the road each run goes.
 const LANES: [f32; 3] = [-3.5, 0.0, 3.5];
 
+/// How far ahead and back along the road, in places, its floor has to be loaded, and how often that is looked at.
+const AHEAD: usize = 75;
+const LOOK: usize = 10;
+
 /// The places along the shortest chain of segments between two nodes.
 fn way(net: &RoadNetwork, from: u16, to: u16) -> Vec<Vec3> {
     let mut came: HashMap<u16, (u16, u16)> = HashMap::from([(from, (from, 0))]);
@@ -77,6 +81,7 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
     let way = way(net, node(FROM), node(TO));
     let mut world = CollisionWorld::new(index.collision_grid.take());
     let mut file = std::fs::File::open(dir.resolve(&index.stream_file).unwrap()).unwrap();
+    let mut owners = HashMap::new();
     for (i, section) in index.sections.iter().enumerate() {
         let packs = match i < rockport {
             true => {
@@ -86,12 +91,16 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
             }
             false => sections.collision(i).unwrap(),
         };
-        packs.into_iter().for_each(|pack| world.insert(pack));
+        for pack in packs {
+            owners.insert(pack.section, section.number);
+            world.insert(pack);
+        }
     }
     let faces = RayOptions { barriers: false, skip_groups: true, ..RayOptions::default() };
     let walls = RayOptions { faces: false, skip_groups: true, ..RayOptions::default() };
     let up = |p: Vec3, by: f32| (p + Vec3::Y * by).to_array();
     let (mut holes, mut blocked, mut steps, mut last) = (Vec::new(), Vec::new(), Vec::new(), None::<Vec3>);
+    let mut floors = Vec::new();
     let lanes = LANES
         .into_iter()
         .flat_map(|right| way.windows(2).map(move |w| w[0] + (w[1] - w[0]).cross(Vec3::Y).normalize_or_zero() * right));
@@ -108,6 +117,7 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
             continue;
         };
         let floor = Vec3::from_array(hit.point);
+        floors.push((floor, owners[&hit.section]));
         if let Some(before) = last {
             let wall = world.ray_cast(up(before, 0.6), up(floor, 0.6), &walls);
             blocked.extend(wall.map(|hit| hit.point));
@@ -118,6 +128,17 @@ fn the_road_from_rockport_to_palmont_has_a_floor_and_nothing_across_it() {
         last = Some(floor);
     }
     println!("{} places, {:.0} m", way.len(), way.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>());
+    let mut missing = Vec::new();
+    for (at, &(place, _)) in floors.iter().enumerate().take(way.len()).step_by(LOOK) {
+        let zone = index.visible.drivable_at([place.z, -place.x]).unwrap().section;
+        assert!(index.visible.in_region(zone), "the game does not go into zone {zone} at {place}");
+        let loaded = index.visible.sections_to_load(zone);
+        let near = &floors[at.saturating_sub(AHEAD)..(at + AHEAD).min(way.len() - 1)];
+        let gap = near.iter().find(|(_, owner)| !loaded.contains(owner));
+        missing.extend(gap.map(|(gap, owner)| (place, zone, *gap, *owner)));
+    }
+    println!("not loaded nearby: {missing:?}");
     println!("no floor: {holes:?}\nblocked: {blocked:?}\nsteps: {steps:?}");
     assert!(way.len() > 2000 && holes.is_empty() && blocked.is_empty() && steps.is_empty());
+    assert!(missing.is_empty());
 }

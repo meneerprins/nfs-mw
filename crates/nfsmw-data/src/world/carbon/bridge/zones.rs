@@ -10,10 +10,12 @@ use super::{bridge, exit};
 /// How far to each side of a road its zone reaches, metres.
 const BRIDGE_REACH: f32 = 120.0;
 const TUNNEL_REACH: f32 = 30.0;
-/// How far inside its first mouth the zone of the tunnel begins, and how far outside the second it ends: the canyon's own
-/// zones begin there.
-const TUNNEL_IN: f32 = 70.0;
+/// How far outside its first mouth the zone of the tunnel begins, where an empty zone of the mountains does, and how far
+/// outside the second it ends: the canyon's own zones begin there.
+const TUNNEL_BEFORE: f32 = 50.0;
 const TUNNEL_OUT: f32 = 60.0;
+/// How far from its ends the zone of the bridge stops: the canyon's own and the first streets of Palmont hold there.
+const SHORE: [f32; 2] = [100.0, 40.0];
 /// Zones of Rockport with a border this near to one of the roads draw them. Palmont's all do, for the floor under them.
 const SEEN_FROM: f32 = 1500.0;
 /// The zones of Palmont this near to the end of the bridge add what they see to what the bridge's zone does.
@@ -72,8 +74,8 @@ pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
     };
     let ends = [zone_at(bridge, 0.0), zone_at(bridge, bridge.length)];
     let from_bridge = view(ends.into_iter().flatten().chain(beyond.map(|d| d.section)).collect());
-    // In the tunnel what lies at either mouth is loaded; nothing of it is in view.
-    let mouths = [zone_at(&exit.line, exit.tunnel.start), zone_at(&exit.line, exit.tunnel.end + TUNNEL_OUT + 10.0)];
+    // In the tunnel what lies at either end of the exit is loaded; the highway is in view from its first mouth.
+    let mouths = [zone_at(&exit.line, 0.0), zone_at(&exit.line, exit.tunnel.end + TUNNEL_OUT + 10.0)];
     let from_tunnel = view(mouths.into_iter().flatten().collect());
     log::info!("Carbon: the bridge joins {ends:?} and the tunnel {mouths:?}; {} zones see them", near.len());
     for drivable in visible.drivable.iter_mut().filter(|d| near.contains(&d.section)) {
@@ -82,10 +84,11 @@ pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
         drivable.visible.dedup();
     }
     visible.region.extend([numbers.bridge, numbers.tunnel]);
-    let [from, to] = [exit.tunnel.start + TUNNEL_IN, exit.tunnel.end + TUNNEL_OUT];
-    // First, as it lies in zones of both sides; the bridge's last, so that a zone of either city keeps what it holds.
+    let [from, to] = [exit.tunnel.start - TUNNEL_BEFORE, exit.tunnel.end + TUNNEL_OUT];
+    // First, as they lie in zones of both sides. Those of Palmont's that hold the sea under the bridge show almost nothing.
+    let over_the_sea = [SHORE[0], bridge.length - SHORE[1]];
+    visible.boundaries.insert(0, strip(bridge, over_the_sea, BRIDGE_REACH, numbers.bridge));
     visible.boundaries.insert(0, strip(&exit.line, [from, to], TUNNEL_REACH, numbers.tunnel));
-    visible.boundaries.push(strip(bridge, [0.0, bridge.length], BRIDGE_REACH, numbers.bridge));
     visible.drivable.push(DrivableSection { section: numbers.bridge, visible: from_bridge });
     visible.drivable.push(DrivableSection { section: numbers.tunnel, visible: from_tunnel });
 }

@@ -132,6 +132,11 @@ fn city_zones(mut visible: VisibleSections) -> (VisibleSections, Listed) {
     let zone_in = |b: &Boundary| numbering.is_drivable(b.section) && part::joined(b.centre);
     let zones: HashSet<i16> = visible.boundaries.iter().filter(|b| zone_in(b)).map(|b| b.section).collect();
     visible.region.retain(|s| zones.contains(s));
+    // Where Carbon's race in the canyon ends the list ends too. The game stays in the old zone where the new one is not in it.
+    let canyon = visible.boundaries.iter().filter(|b| zone_in(b) && Part::Canyon.holds(b.centre)).map(|b| b.section);
+    let unlisted: Vec<i16> = canyon.filter(|s| !visible.region.contains(s)).collect();
+    log::info!("Carbon: zones of the canyon that its region left out: {unlisted:?}");
+    visible.region.extend(unlisted);
     visible.drivable.retain(|d| zones.contains(&d.section));
     visible.loading.retain(|l| l.drivable.iter().any(|d| zones.contains(d)));
     let dry = visible.drivable.iter_mut().filter(|d| !d.visible.contains(&OCEAN_SECTION));
