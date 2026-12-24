@@ -88,7 +88,7 @@ pub const DEV_COMMANDS: [(&str, &str); 9] = [
         "the rider's gear: list it, change one part (body, helmet, suit, gloves, boots), take it all off; kept in the profile",
     ),
     (
-        "devtools [menu|vehicle|console|lab|extra|garage|close|press <up|down|left|right|a|b|x|lb|rb|lt|rt>] [page]",
+        "devtools [menu|vehicle|mods|console|lab|extra|garage|close|press <up|down|left|right|a|b|x|lb|rb|lt|rt>] [page]",
         "open a developer panel, on a page of it (devtools lab shadows), close them, or press a controller button",
     ),
 ];

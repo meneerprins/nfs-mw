@@ -82,6 +82,7 @@ mods/<id>/
   music/          audio files and .m3u playlists; the contexts are in [music] of mod.toml
   lang/           <locale>/*.ftl translations of the mod's text, and language packs; see translations.md
   content/        other declarative registrations (TOML), planned
+  replace/        sets of models and textures that take the place of the game's; see api-replace.md
   config.toml     the mod's own settings, read through bb.config (or the file named by `config` in mod.toml); see api-config.md
 ```
 
@@ -107,7 +108,12 @@ linux   = "libhello.so"
 ```
 
 `[mod]` also takes an optional `config = "settings/mine.toml"`: the mod's own settings file, a path inside the mod's folder
-(default `config.toml`; see [Configuration](#configuration)).
+(default `config.toml`; see [Configuration](#configuration)). `description = "..."` says in a sentence what the mod does; the Mods panel
+shows it.
+
+A manifest can also declare **settings** (`[[setting]]`: toggles, sliders and lists the game draws and saves, no code needed), the **other
+games** whose files it reads (`[installs.nfsc]`), and mods it clashes with or is better with (`[conflicts]`, `[recommends]`):
+[mod-requirements.md](../specs/mod-requirements.md).
 
 ## Configuration
 
@@ -178,7 +184,8 @@ downloads or fetches a mod.
   replace the original while the game is running. Reloading a mod during a run is not in the console yet.
 - **Checking:** the start-up log names each loaded mod, its version and the SHA-256 of its library, and each refused
   mod with the reason. The F12 console command `mods` lists the same: each loaded mod with its state (`loaded`, or
-  `quarantined` after five faults) and each refused mod.
+  `quarantined` after five faults) and each refused mod. The Mods panel (F3) shows every mod with what it changes and which mod wins an
+  overlap; `mods <id>` and `mods who <file, model or texture>` say it in the console.
 - **Files:** each mod's `files/` folder is added to the game's install as a layer. A file in it replaces the file of
   the same path in the install or in a lower layer, and a new path adds one. Layers order by `[content] priority`
   (higher wins), then by load order (a later mod wins a tie). Mods do not write to the

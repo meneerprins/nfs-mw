@@ -147,15 +147,7 @@ impl SharedUpload {
             }
             Stage::Place => {
                 if let Some(data) = self.pending.get_mut(self.next) {
-                    let prepared = take_prepared(data, catalog, groups);
-                    let (placed, unresolved) = resolve_placed(&prepared.placed, &self.shared, &empty);
-                    let mut reflected = resolve_reflections(&prepared.reflections, &self.shared, &empty);
-                    for reflected in &mut reflected {
-                        reflected.player_index = reflected.player_index.map(|i| i + self.placed.len());
-                    }
-                    self.shared.reflection_placed.extend(reflected);
-                    self.placed.extend(placed);
-                    self.unresolved += unresolved;
+                    self.unresolved += place_set(data, &mut self.shared, &mut self.placed, catalog, groups);
                 }
                 self.next_set(Stage::Done);
             }
@@ -192,6 +184,26 @@ impl SharedUpload {
     }
 }
 
+/// Place the scenery of the shared set `data`: adds to `placed` and to the reflections of `shared`. Returns how many objects have no model.
+pub(super) fn place_set(
+    data: &mut SectionData,
+    shared: &mut SectionResources,
+    placed: &mut Vec<Placed>,
+    catalog: &PropCatalog,
+    groups: &std::collections::HashMap<u16, u16>,
+) -> usize {
+    let empty = SectionResources::default();
+    let prepared = take_prepared(data, catalog, groups);
+    let (objects, unresolved) = resolve_placed(&prepared.placed, shared, &empty);
+    let mut reflected = resolve_reflections(&prepared.reflections, shared, &empty);
+    for reflected in &mut reflected {
+        reflected.player_index = reflected.player_index.map(|i| i + placed.len());
+    }
+    shared.reflection_placed.extend(reflected);
+    placed.extend(objects);
+    unresolved
+}
+
 impl Residency {
     /// Takes the shared sets that have arrived to the GPU, as far as this frame's byte budget goes. Once all of them
     /// are up their placements are registered and the residency is ready for tiles.
@@ -207,6 +219,7 @@ impl Residency {
                 self.shared_textures.note_base(&data.textures);
             }
             self.shared_textures.note_base(&globals.textures);
+            self.shared_models.note_base(&pending, crate::modding::content::replace::active());
             self.shared_upload = Some(SharedUpload::new(pending, globals, self.texture_discard.unwrap_or(0)));
         }
         let Some(mut upload) = self.shared_upload.take() else { return };
@@ -220,22 +233,27 @@ impl Residency {
     }
 
     fn install_shared(&mut self, renderer: &mut dyn RenderBackend, uploaded: SharedUploaded) {
-        let SharedUploaded { mut shared, sky, placed, unresolved } = uploaded;
+        let SharedUploaded { shared, sky, placed, unresolved } = uploaded;
         self.sky.release(renderer);
         self.sky = sky;
-        self.shared_placed = placed;
         self.unresolved += unresolved;
+        log::info!("shared sets resident: {} models, {} textures", shared.meshes.len(), shared.materials.len());
+        self.shared = shared;
+        self.keep_shared_placed(placed);
+        self.shared_ready = true;
+        self.visual_revision = self.visual_revision.wrapping_add(1);
+    }
+
+    /// Make `placed` the objects of the shared sets, and tie the reflections in `shared` to them.
+    pub(super) fn keep_shared_placed(&mut self, placed: Vec<Placed>) {
+        self.shared_placed = placed;
         for (index, placed) in self.shared_placed.iter_mut().enumerate() {
             placed.key = keys::shared(index);
         }
         self.props.add_tile(usize::MAX, &mut self.shared_placed);
-        for (index, reflected) in shared.reflection_placed.iter_mut().enumerate() {
+        for (index, reflected) in self.shared.reflection_placed.iter_mut().enumerate() {
             reflected.bind_player(&self.shared_placed, keys::shared(index | (1 << 31)));
         }
-        log::info!("shared sets resident: {} models, {} textures", shared.meshes.len(), shared.materials.len());
-        self.shared = shared;
-        self.shared_ready = true;
-        self.visual_revision = self.visual_revision.wrapping_add(1);
     }
 }
 
