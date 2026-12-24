@@ -15,8 +15,9 @@ use crate::ui::UiAssets;
 pub const STEM: &str = "MINI_MAP_JOINED";
 /// The pixels of an extra tile along a side: twice the game's, as the HUD draws a tile far larger than 128 pixels now.
 pub const TILE_PIXELS: u32 = 256;
-/// The side of a tile with no road on it: one colour needs no more.
-const PLAIN_PIXELS: u32 = 4;
+/// The side of a tile with no road on it. A smaller one would do for its one colour, but its soft edge is as wide as half a
+/// pixel, which showed as a dark corner of the map.
+const PLAIN_PIXELS: u32 = 128;
 /// The largest world map picture, pixels along a side.
 const MAX_WORLD_PIXELS: f32 = 4096.0;
 /// The additive blend of the game's minimap tiles.

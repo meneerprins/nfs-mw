@@ -24,7 +24,7 @@ way between the side roads and the ground. Roads are 34 m (main), 24 m (side) an
 - **Extra minimap tiles** `MINI_MAP_JOINED_CHOP<n>`: a square over every road point that Rockport's minimap picture
   does not show, with 400 m round it, cut into tiles as wide in metres as Rockport's (832 m), so the minimap keeps its scale;
   11 x 11 for Palmont and the bridge. 256 pixels a tile, DXT1 with mip levels, additive like the game's. A tile with no
-  road is a plain 4 x 4 texture.
+  road is a plain one of 128 pixels: smaller ones show a dark edge where they are drawn wide.
 - **World map pictures** `TRACK_MAP_JOINED`, `TRACK_MAP_UNLOCK_1_JOINED`, `TRACK_MAP_UNLOCK_2_JOINED`: the least square
   holding Rockport's picture and the extra one, with the career stage's own picture in Rockport's place (resampled to
   the same pixels per metre, at most 4096 a side) and the other roads painted round it.
