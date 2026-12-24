@@ -1,6 +1,6 @@
 //! Reading Carbon's sections as this world's.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -10,7 +10,8 @@ use blackbox_collision::CollisionPack;
 use blackbox_streaming::StreamingSection;
 
 use super::bridge::{self, Bridge};
-use super::{model, parked, place, props};
+use super::part::Part;
+use super::{backdrop, model, parked, place, props};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
@@ -22,6 +23,8 @@ pub struct CarbonSections {
     /// Index of the first of them in `WorldIndex::sections`.
     first: usize,
     sections: Vec<StreamingSection>,
+    /// The numbers of those that belong to the canyon.
+    canyon: HashSet<i16>,
     collision: HashMap<i16, CollisionPack>,
     stream: PathBuf,
     /// Made here, not read: the last of them.
@@ -32,11 +35,12 @@ impl CarbonSections {
     pub(super) fn new(
         first: usize,
         sections: Vec<StreamingSection>,
+        canyon: HashSet<i16>,
         collision: HashMap<i16, CollisionPack>,
         stream: PathBuf,
         bridge: Bridge,
     ) -> Self {
-        Self { first, sections, collision, stream, bridge }
+        Self { first, sections, canyon, collision, stream, bridge }
     }
 
     /// Whether section `index` of the world is Carbon's.
@@ -44,10 +48,16 @@ impl CarbonSections {
         index >= self.first
     }
 
-    /// Opens the way onto the bridge in the collision of one of Rockport's sections.
-    pub fn open_rockport(&self, packs: &mut [CollisionPack]) {
-        if packs.iter_mut().map(bridge::open_road).filter(|opened| *opened).count() > 0 {
-            log::info!("Carbon: the end of Rockport's closed road is open");
+    /// Makes room for the exit to Palmont in one of Rockport's sections.
+    pub fn clear_rockport(&self, data: &mut SectionData) {
+        bridge::clear(data);
+        self.clear_collision(&mut data.collision);
+    }
+
+    /// The same for the collision of one of them alone.
+    pub fn clear_collision(&self, packs: &mut [CollisionPack]) {
+        for pack in packs {
+            bridge::clear_collision(pack);
         }
     }
 
@@ -85,12 +95,16 @@ impl CarbonSections {
         let mut data =
             parse_with(index, &bytes, &format).with_context(|| format!("parsing section {}", section.name))?;
         data.solids.retain(|solid| !solid.name.starts_with(SKY));
-        data.solids.iter_mut().for_each(model::adapt);
-        data.scenery.iter_mut().for_each(place::scenery);
+        let part = Part::of(section.number, &self.canyon);
+        data.solids.iter_mut().for_each(|s| model::adapt(s, part));
+        data.scenery.iter_mut().for_each(|s| place::scenery(s, part));
         data.scenery.iter_mut().for_each(parked::scenery);
         data.solids.iter_mut().for_each(parked::solid);
-        data.spawners.iter_mut().for_each(place::spawner);
+        data.spawners.iter_mut().for_each(|s| place::spawner(s, part));
         data.spawners.iter_mut().for_each(props::react);
+        if part == Part::Canyon {
+            data.solids.iter_mut().for_each(backdrop::cut);
+        }
         bridge::clear(&mut data);
         data.collision = self.collision(index)?;
         Ok(data)

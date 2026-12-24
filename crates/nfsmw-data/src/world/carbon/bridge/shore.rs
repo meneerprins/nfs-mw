@@ -1,13 +1,13 @@
 //! What lies under and beside the bridge where neither city has anything: the sea, and the hillside below the park that
 //! Palmont ends in there. Its trees hide the open edge from the streets, not from the bridge.
 
-use super::model::Mesh;
+use super::mesh::Mesh;
 use crate::world::carbon::model::WATER;
 
 /// The low and high corner of the water.
-const SEA: [[f32; 2]; 2] = [[-4400.0, 900.0], [-300.0, 6000.0]];
+const SEA: [[f32; 2]; 2] = [[-4400.0, -4000.0], [-300.0, 6000.0]];
 const LEVEL: f32 = -0.5;
-const TILES: usize = 16;
+const TILES: usize = 24;
 /// The metres a repeat of the waves takes, and how dark they are from up there.
 const WAVES: f32 = 230.0;
 const DEEP: [u8; 4] = [24, 18, 13, 255];
@@ -84,12 +84,12 @@ pub fn bank() -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::carbon::bridge::path;
+    use crate::world::carbon::bridge::bridge;
 
     #[test]
     fn the_bank_stays_under_the_bridge() {
         for step in 0..100 {
-            let [x, y, z] = path::at(path::LENGTH - step as f32 * 3.0).position;
+            let [x, y, z] = bridge().line.at(bridge().line.length - step as f32 * 3.0).position;
             let out = EDGE[5];
             let away = (x - out[0]) * out[2] + (y - out[1]) * out[3];
             let bank = FALL.windows(2).find(|f| (f[0][0]..f[1][0]).contains(&away));

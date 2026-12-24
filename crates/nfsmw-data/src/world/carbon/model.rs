@@ -5,6 +5,8 @@ use std::ops::Range;
 use blackbox_hash::bstring_hash;
 use blackbox_solid::Solid;
 
+use super::part::Part;
+
 /// Carbon's effects this game has no counterpart of by number, drawn as plain world surfaces: 4 and 5 are its signs
 /// and their backs, 25 lit windows and 26 water. 0, 1 and 3 mean the same in both games.
 const PLAIN_EFFECTS: [u32; 4] = [SIGN_EFFECT, 5, WINDOW_EFFECT, WATER_EFFECT];
@@ -26,16 +28,22 @@ const ANY_TANGENT: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 
 /// How much of a vertex colour's tint stays. Carbon is always night and has the light of its lamps in the colours.
 const TINT: f32 = 0.5;
+/// The same in the canyon, whose colours are the orange of a sunset.
+const CANYON_TINT: f32 = 0.15;
 /// Above this the lamps' light is taken back to [`GLOW`] of its strength, on the surfaces of [`LIT_EFFECTS`].
 const KNEE: f32 = 72.0;
 const GLOW: f32 = 0.35;
 
-pub fn adapt(solid: &mut Solid) {
+pub fn adapt(solid: &mut Solid, part: Part) {
+    let tint = match part {
+        Part::City => TINT,
+        Part::Canyon => CANYON_TINT,
+    };
     for index in 0..solid.vertex_buffers.len() {
         let effect = solid.groups.iter().find(|g| g.vertex_buffer as usize == index).map_or(0, |g| g.effect_id);
         let buffer = &solid.vertex_buffers[index];
         let first = buffer.first_vertex as usize;
-        recolor(solid, first..first + buffer.vertex_count as usize, effect);
+        recolor(solid, first..first + buffer.vertex_count as usize, effect, tint);
     }
     for group in &mut solid.groups {
         if [SIGN_EFFECT, WINDOW_EFFECT].contains(&group.effect_id) {
@@ -51,25 +59,25 @@ pub fn adapt(solid: &mut Solid) {
     solid.tangents.iter_mut().flatten().filter(broken).for_each(|t| *t = ANY_TANGENT);
 }
 
-fn recolor(solid: &mut Solid, vertices: Range<usize>, effect: u32) {
+fn recolor(solid: &mut Solid, vertices: Range<usize>, effect: u32, tint: f32) {
     let lit = LIT_EFFECTS.contains(&effect);
     for vertex in &mut solid.vertices[vertices] {
         vertex.color_bgra = match effect {
             WATER_EFFECT => WATER_COLOR,
-            _ => day_color(vertex.color_bgra, lit),
+            _ => day_color(vertex.color_bgra, lit, tint),
         };
     }
 }
 
 /// A stored colour (R, G, B, A) as this game's (B, G, R, A), without the strongest of the lamps' light.
-fn day_color([r, g, b, a]: [u8; 4], lit: bool) -> [u8; 4] {
+fn day_color([r, g, b, a]: [u8; 4], lit: bool, tint: f32) -> [u8; 4] {
     let rgb = [r, g, b].map(f32::from);
     let grey = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
     let scale = match lit && grey > KNEE {
         true => (KNEE + (grey - KNEE) * GLOW) / grey,
         false => 1.0,
     };
-    let [r, g, b] = rgb.map(|v| ((grey + (v - grey) * TINT) * scale).round().clamp(0.0, 255.0) as u8);
+    let [r, g, b] = rgb.map(|v| ((grey + (v - grey) * tint) * scale).round().clamp(0.0, 255.0) as u8);
     [b, g, r, a]
 }
 
@@ -79,9 +87,9 @@ mod tests {
 
     #[test]
     fn colours_change_order_and_lose_the_lamps() {
-        assert_eq!(day_color([40, 40, 40, 7], true), [40, 40, 40, 7]);
-        let [b, g, r, a] = day_color([230, 180, 120, 160], true);
+        assert_eq!(day_color([40, 40, 40, 7], true, TINT), [40, 40, 40, 7]);
+        let [b, g, r, a] = day_color([230, 180, 120, 160], true, TINT);
         assert!(b < g && g < r && r < 140 && a == 160, "{b} {g} {r} {a}");
-        assert_eq!(day_color([200, 200, 200, 255], false), [200, 200, 200, 255]);
+        assert_eq!(day_color([200, 200, 200, 255], false, TINT), [200, 200, 200, 255]);
     }
 }

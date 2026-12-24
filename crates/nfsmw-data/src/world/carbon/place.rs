@@ -1,15 +1,12 @@
 //! Moving Carbon's data into this world: its sections take the numbers from [`JOINED`] on, and everything with a place in
-//! the world moves by [`OFFSET`]. Map space is (x, y, height); physics space is (-y, height, x).
+//! the world moves by the offset of its [`Part`]: a section and all it holds with the part that lists it. Map space is (x, y, height); physics space is (-y, height, x).
 
 use blackbox_collision::CollisionPack;
 use blackbox_scenery::{ObjectSpawner, ScenerySection};
 use blackbox_streaming::visible::{Boundary, DrivableSection, JOINED, LoadingSection};
 use blackbox_streaming::{StreamingSection, VisibleSections};
 
-use super::OFFSET;
-
-/// [`OFFSET`] in physics space.
-pub const PHYSICS_OFFSET: [f32; 3] = [-OFFSET[1], OFFSET[2], OFFSET[0]];
+use super::part::{self, Part};
 
 /// Keeps Carbon's scenery overrides apart from this game's: both number them from 0 in 16 bits.
 const OVERRIDES: u16 = 0x8000;
@@ -17,7 +14,8 @@ const OVERRIDES: u16 = 0x8000;
 const NO_GROUP: u16 = 0x7FFF;
 
 pub fn moved(p: [f32; 3]) -> [f32; 3] {
-    [p[0] + OFFSET[0], p[1] + OFFSET[1], p[2] + OFFSET[2]]
+    let by = Part::at([p[0], p[1]]).offset();
+    [p[0] + by[0], p[1] + by[1], p[2] + by[2]]
 }
 
 /// A point of map space in physics space.
@@ -31,30 +29,42 @@ pub fn to_map([x, y, z]: [f32; 3]) -> [f32; 3] {
 }
 
 fn moved_flat(p: [f32; 2]) -> [f32; 2] {
-    [p[0] + OFFSET[0], p[1] + OFFSET[1]]
+    let [x, y, _] = moved([p[0], p[1], 0.0]);
+    [x, y]
 }
 
 pub fn number(own: i16) -> i16 {
     own + JOINED
 }
 
-pub fn section(mut section: StreamingSection) -> StreamingSection {
+fn by(p: [f32; 3], part: Part) -> [f32; 3] {
+    let by = part.offset();
+    [p[0] + by[0], p[1] + by[1], p[2] + by[2]]
+}
+
+pub fn section(mut section: StreamingSection, part: Part) -> StreamingSection {
     section.number = number(section.number);
     section.name = format!("+{}", section.name);
     if section.is_spatial() {
-        section.center = moved_flat(section.center);
+        let [x, y, _] = by([section.center[0], section.center[1], 0.0], part);
+        section.center = [x, y];
     }
     section
 }
 
 pub fn boundary(boundary: Boundary) -> Boundary {
+    let mut points = boundary.points.into_iter().map(moved_flat).collect();
+    if Part::at(boundary.centre) == Part::Canyon {
+        part::cut_zone(&mut points);
+    }
+    let corner = |start: f32, pick: fn(f32, f32) -> f32| [0, 1].map(|i| points.iter().map(|p| p[i]).fold(start, pick));
     Boundary {
         section: number(boundary.section),
         panorama: boundary.panorama,
-        bbox_min: moved_flat(boundary.bbox_min),
-        bbox_max: moved_flat(boundary.bbox_max),
+        bbox_min: corner(f32::INFINITY, f32::min),
+        bbox_max: corner(f32::NEG_INFINITY, f32::max),
         centre: moved_flat(boundary.centre),
-        points: boundary.points.into_iter().map(moved_flat).collect(),
+        points,
     }
 }
 
@@ -87,12 +97,14 @@ const RACE_BARRIER: u32 = 0x0280_0000;
 /// The flag that keeps a placement out of every view (`docs/specs/scenery-visibility.md`).
 pub const HIDDEN: u32 = 0x10;
 
-pub fn scenery(section: &mut ScenerySection) {
+/// Moves the scenery of a section that belongs to `part`. Much of it stands at the origin of the map, with its place in its
+/// vertices.
+pub fn scenery(section: &mut ScenerySection, part: Part) {
     section.section_number += JOINED as u32;
     for instance in &mut section.instances {
-        instance.position = moved(instance.position);
-        instance.bbox_min = moved(instance.bbox_min);
-        instance.bbox_max = moved(instance.bbox_max);
+        instance.position = by(instance.position, part);
+        instance.bbox_min = by(instance.bbox_min, part);
+        instance.bbox_max = by(instance.bbox_max, part);
         if instance.exclude_flags & RACE_BARRIER == RACE_BARRIER {
             instance.exclude_flags |= HIDDEN;
         }
@@ -102,18 +114,16 @@ pub fn scenery(section: &mut ScenerySection) {
     }
 }
 
-pub fn spawner(spawner: &mut ObjectSpawner) {
-    for (value, by) in spawner.position.iter_mut().zip(PHYSICS_OFFSET) {
-        *value += by;
-    }
+pub fn spawner(spawner: &mut ObjectSpawner, part: Part) {
+    spawner.position = to_physics(by(to_map(spawner.position), part));
     spawner.override_index |= u32::from(OVERRIDES);
 }
 
-pub fn collision(pack: &mut CollisionPack) {
+pub fn collision(pack: &mut CollisionPack, part: Part) {
     pack.section += JOINED as u32;
     for instance in &mut pack.instances {
         // World to local: the moved world point is taken back before the transform.
-        instance.translation = instance.to_local(PHYSICS_OFFSET.map(|v| -v));
+        instance.translation = instance.to_local(to_physics(part.offset()).map(|v| -v));
         if instance.group != 0 {
             instance.group = NO_GROUP;
         }
@@ -143,10 +153,11 @@ mod tests {
         };
         let before = instance.position();
         let mut pack = CollisionPack { section: 101, instances: vec![instance], articles: Vec::new(), objects: vec![] };
-        collision(&mut pack);
+        collision(&mut pack, Part::City);
         let after = pack.instances[0].position();
+        let offset = to_physics(Part::City.offset());
         for axis in 0..3 {
-            assert!((after[axis] - before[axis] - PHYSICS_OFFSET[axis]).abs() < 1e-2, "{before:?} {after:?}");
+            assert!((after[axis] - before[axis] - offset[axis]).abs() < 1e-2, "{before:?} {after:?}");
         }
         assert_eq!((pack.section, pack.instances[0].group), (10_101, NO_GROUP));
     }

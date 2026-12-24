@@ -3,8 +3,14 @@ use super::kit;
 use crate::carbon_city::{self, CarbonCity};
 use crate::extra_options::Action;
 
-/// Where the jumps go: the closed road the bridge starts from, and Palmont's motorway.
-const JUMPS: [(&str, [f32; 2], f32); 2] = [("Bridge", [-1444.0, 2716.0], 48.0), ("Palmont", [-6154.0, 929.0], 90.0)];
+/// Where the jumps go: Rockport's west highway before the exit, the top of the canyon road, the bridge at its end and
+/// Palmont's motorway.
+const JUMPS: [(&str, [f32; 2], f32); 4] = [
+    ("Exit", [-558.0, 2790.0], 263.0),
+    ("Canyon", [-900.0, 1833.0], 205.0),
+    ("Bridge", [-1760.0, 1239.0], 180.0),
+    ("Palmont", [-6154.0, 929.0], 90.0),
+];
 
 pub(super) fn show(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
     kit::heading(ui, "NFS Carbon's city");
@@ -19,8 +25,8 @@ pub(super) fn show(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         "The folder with TRACKS in it.",
     );
     kit::needs(ui, !choice.folder.trim().is_empty(), "Fill in the Carbon folder first.", |ui| {
-        let help =
-            "Palmont lies west of Rockport, over a bridge from the end of the closed road. From the next world load.";
+        let help = "Palmont lies west of Rockport: take the new exit on the west highway, down the canyon and over the bridge. From \
+             the next world load.";
         kit::toggle(ui, "Join Palmont to Rockport", &mut choice.enabled, false, help);
     });
     if choice != before

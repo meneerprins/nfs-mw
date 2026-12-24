@@ -10,6 +10,7 @@ use game_install::GameDir;
 use glam::Vec3;
 
 use super::bridge::{self, Bridge};
+use super::part::{self, Part};
 use super::source::CarbonSections;
 use super::{OFFSET, place};
 use crate::world::WorldIndex;
@@ -20,25 +21,23 @@ const COLLISION_SECTION: i16 = 2600;
 /// The section with the ocean round the city. Few zones list it, as few see the water from the streets; here the sky below
 /// the horizon would show instead.
 const OCEAN_SECTION: i16 = 999;
-/// The part of Carbon's own map that is the city (low and high corner): the canyons, the test areas and the prologue's
-/// district lie outside it.
-const CITY: [[f32; 2]; 2] = [[400.0, -2700.0], [6900.0, 4300.0]];
 
 /// Carbon's city, ready to join.
 pub struct CarbonCity {
     /// In this world's numbers and places. The file ranges are those of Carbon's stream file.
     pub sections: Vec<StreamingSection>,
     pub visible: VisibleSections,
-    pub roads: Option<blackbox_roads::RoadNetwork>,
+    /// The numbers of the sections that belong to the canyon.
+    pub canyon: HashSet<i16>,
+    /// The network of each part.
+    pub roads: Option<[blackbox_roads::RoadNetwork; Part::ALL.len()]>,
     pub prop_bounds: Vec<blackbox_collision::BoundsSet>,
     pub hierarchies: Vec<blackbox_scenery::ModelHierarchy>,
     /// The static collision by the number of the section it comes with.
     pub collision: HashMap<i16, CollisionPack>,
     pub stream: std::path::PathBuf,
-}
-
-fn in_city(p: [f32; 2]) -> bool {
-    (0..2).all(|axis| (CITY[0][axis]..=CITY[1][axis]).contains(&p[axis]))
+    /// The track path zones the police and the cameras read (`zones.rs`).
+    pub zones: Vec<blackbox_roads::TrackZone>,
 }
 
 impl CarbonCity {
@@ -72,6 +71,7 @@ impl CarbonCity {
             log::warn!("Carbon: its props have no parts: {e}");
             Vec::new()
         });
+        let canyon: HashSet<i16> = part::canyon_sections(&visible).into_iter().map(place::number).collect();
         let (visible, listed) = city_zones(visible);
         let elsewhere = |s: &StreamingSection| !listed.keep.contains(&s.number) && listed.all.contains(&s.number);
         let sections: Vec<_> = sections
@@ -81,7 +81,10 @@ impl CarbonCity {
                 // A shared set no zone lists is always loaded.
                 false => s.number != COLLISION_SECTION && !elsewhere(s),
             })
-            .map(place::section)
+            .map(|s| {
+                let part = Part::of(place::number(s.number), &canyon);
+                place::section(s, part)
+            })
             .collect();
         let kept: HashSet<i16> = sections.iter().map(|s| s.number).collect();
         // A pack has the number of its zone; the tile that stands there has that of the zone's far section.
@@ -89,21 +92,25 @@ impl CarbonCity {
         let collision = collision
             .into_iter()
             .map(|mut pack| {
-                place::collision(&mut pack);
-                (numbering.far_of(pack.section as i16), pack)
+                let number = numbering.far_of(place::number(pack.section as i16));
+                place::collision(&mut pack, Part::of(number, &canyon));
+                (number, pack)
             })
             .filter(|(number, _)| kept.contains(number))
             .collect();
-        let offset = Vec3::from_array(place::PHYSICS_OFFSET);
-        let roads = roads.map(|net| net.part(|p| in_city([p.z, -p.x]), offset));
+        let roads = roads.map(|net| {
+            let offset = |part: Part| Vec3::from_array(place::to_physics(part.offset()));
+            Part::ALL.map(|part| net.part(|p| part.drives([p.z, -p.x]), offset(part)))
+        });
         let stream = dir.resolve(&stream_file).with_context(|| format!("{stream_file} is missing"))?.to_path_buf();
-        let city = Self { sections, visible, roads, prop_bounds, hierarchies, collision, stream };
+        let zones = super::zones::read(&meta);
+        let city = Self { sections, visible, canyon, roads, prop_bounds, hierarchies, collision, stream, zones };
         log::info!(
             "Carbon: {} sections, {} zones, {} collision packs, {} roads' segments, {} MB of shared sets",
             city.sections.len(),
             city.visible.drivable.len(),
             city.collision.len(),
-            city.roads.as_ref().map_or(0, |net| net.segments.len()),
+            city.roads.iter().flatten().map(|net| net.segments.len()).sum::<usize>(),
             city.sections.iter().filter(|s| !s.is_spatial()).map(|s| u64::from(s.size)).sum::<u64>() >> 20,
         );
         Ok(city)
@@ -122,7 +129,7 @@ struct Listed {
 fn city_zones(mut visible: VisibleSections) -> (VisibleSections, Listed) {
     let all = listed(&visible);
     let numbering = visible.numbering();
-    let zone_in = |b: &Boundary| numbering.is_drivable(b.section) && in_city(b.centre);
+    let zone_in = |b: &Boundary| numbering.is_drivable(b.section) && part::joined(b.centre);
     let zones: HashSet<i16> = visible.boundaries.iter().filter(|b| zone_in(b)).map(|b| b.section).collect();
     visible.region.retain(|s| zones.contains(s));
     visible.drivable.retain(|d| zones.contains(&d.section));
@@ -154,11 +161,20 @@ impl WorldIndex {
             grow_grid(grid, &city.collision)?;
         }
         match (self.road_network.as_mut(), city.roads) {
-            (Some(net), Some(roads)) => net.append(roads).map_err(|e| anyhow::anyhow!("joining the roads: {e}"))?,
+            (Some(net), Some(parts)) => {
+                for mut roads in parts {
+                    super::zones::unnamed(&mut roads);
+                    net.append(roads).map_err(|e| anyhow::anyhow!("joining the roads: {e}"))?;
+                }
+            }
             _ => log::warn!("Carbon: its roads are not joined"),
         }
+        let mut zones = city.zones;
+        zones.push(bridge::track_zone());
+        super::zones::join(&mut self.track_zones, zones);
         self.visible.region.extend(city.visible.region);
-        self.visible.boundaries.extend(city.visible.boundaries);
+        // First: the canyon lies in land that belongs to Rockport's zones too, and the first zone that holds a place has it.
+        self.visible.boundaries.splice(0..0, city.visible.boundaries);
         self.visible.drivable.extend(city.visible.drivable);
         self.visible.loading.extend(city.visible.loading);
         // An object both games have keeps this game's shape and parts.
@@ -167,19 +183,24 @@ impl WorldIndex {
         let parts: HashSet<u32> = self.model_hierarchies.iter().map(|h| h.name_hash).collect();
         self.model_hierarchies.extend(city.hierarchies.into_iter().filter(|h| !parts.contains(&h.name_hash)));
         let mut collision = city.collision;
-        collision.values_mut().for_each(bridge::clear_collision);
+        for pack in collision.values_mut() {
+            bridge::clear_collision(pack);
+        }
         self.sections.extend(city.sections.iter().cloned());
-        let zone = bridge::zone_number(&self.visible, |n| self.sections.iter().any(|s| s.number == n))
-            .context("no section number is left for the bridge")?;
-        let bridge = Bridge::build(self.visible.numbering().far_of(zone))?;
+        let numbers = bridge::Numbers::free(&self.visible, |n| self.sections.iter().any(|s| s.number == n))
+            .context("no section numbers are left for the roads between the cities")?;
+        let bridge = Bridge::build(self.visible.numbering().far_of(numbers.bridge))?;
         if let Some(grid) = self.collision_grid.as_mut() {
             let packs = HashMap::from([(bridge.section.number, bridge.collision.clone())]);
             grow_grid(grid, &packs)?;
         }
-        bridge::join(&mut self.visible, self.road_network.as_mut(), zone)?;
+        bridge::join_zones(&mut self.visible, numbers);
+        if let Some(net) = self.road_network.as_mut() {
+            bridge::join_roads(net)?;
+        }
         self.sections.push(bridge.section.clone());
         log::info!("Carbon: joined at ({:.0}, {:.0}), sections from {first}", OFFSET[0], OFFSET[1]);
-        Ok(CarbonSections::new(first, city.sections, collision, city.stream, bridge))
+        Ok(CarbonSections::new(first, city.sections, city.canyon, collision, city.stream, bridge))
     }
 }
 

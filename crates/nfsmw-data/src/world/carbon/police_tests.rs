@@ -42,9 +42,10 @@ fn a_chase_finds_cop_roads_on_the_bridge_and_in_palmont() {
     let net = index.road_network.as_ref().unwrap();
     let old = rockport.road_network.as_ref().unwrap().segments.len();
     for (name, at, traffic_wanted) in [
-        ("bridge, first bend", [-1500.0, 2790.0], false),
-        ("bridge, middle", [-2839.0, 1877.0], false),
-        ("bridge, end", [-3500.0, 1400.0], false),
+        ("exit, before the tunnel", [-600.0, 2570.0], true),
+        ("exit, viaduct", [-743.0, 2108.0], true),
+        ("canyon", [-1070.0, 1300.0], true),
+        ("bridge, middle", [-2700.0, 1302.0], true),
         ("Palmont's motorway", [-6154.0, 929.0], true),
         ("Palmont's downtown", [-5850.0, 800.0], true),
     ] {

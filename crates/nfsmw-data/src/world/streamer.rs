@@ -202,7 +202,7 @@ impl Reader<'_> {
             Reader::File(file, joined) => {
                 let mut data = load_section(file, index, section)?;
                 if let Some(joined) = joined {
-                    joined.open_rockport(&mut data.collision);
+                    joined.clear_rockport(&mut data);
                 }
                 Ok(data)
             }
@@ -224,7 +224,7 @@ impl Reader<'_> {
             Reader::File(file, joined) => {
                 let mut packs = super::section::load_collision(file, section)?;
                 if let Some(joined) = joined {
-                    joined.open_rockport(&mut packs);
+                    joined.clear_collision(&mut packs);
                 }
                 Ok(packs)
             }

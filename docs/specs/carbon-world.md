@@ -28,8 +28,8 @@ Carbon's track has the same chunks as this game's. Its layouts differ where [the
 - **Tables.** Sections, zones, loading sections, prop shapes, prop hierarchies and roads are appended to Rockport's. No index,
   number or place of Rockport's changes, so races, triggers, speed traps and the career are as they were. Where both games
   have a prop by the same name, Rockport's shape and parts stay.
-- **What is kept.** The zones whose centre lies in the free-roam city. The canyons, the test tracks and the prologue's
-  district are left out, with every section only they list.
+- **What is kept.** The zones whose centre lies in the free-roam city. The other canyons, the test tracks and the
+  prologue's district are left out, with every section only they list.
 - **The ocean** (`I99`) is added to what every zone of Palmont shows. Few of Carbon's zones list it, and the bottom of this
   game's sky would show there.
 - **Collision.** Carbon keeps the packs of all tiles in one section (`Z0`). A pack belongs to the tile whose number is its own
@@ -39,34 +39,55 @@ Carbon's track has the same chunks as this game's. Its layouts differ where [the
 ## Looks
 
 Carbon is always night and has the light of its street lamps in the vertex colours. By day that light is wrong, so on roads,
-ground and walls (effects 1 and 3) brightness above 72 keeps 35% of its excess, and every colour keeps half its tint. Effects 4,
+ground and walls (effects 1 and 3) brightness above 72 keeps 35% of its excess, and every colour keeps half its tint, in the canyon 15%: its light is that of a sunset. Effects 4,
 5, 25 and 26 have no counterpart by number here and are drawn as plain world surfaces. Water has its waves in the vertex
 colours; it gets one dark colour instead.
 
-## The bridge **[built]**
+## The road between the cities **[built]**
 
-Rockport's highway past the broken bridge ends in the air. The connection starts there, so the way to Palmont is the one players
-know as the closed road: over the jump of the broken bridge.
+It leaves Rockport's west highway by an exit neither game has, runs through a tunnel to one of Carbon's canyons, down that
+canyon's own road to the shore, and over a bridge to Palmont. Rockport's closed road past the broken bridge stays as it is.
 
-- **Line.** 2,903 m: a left-hand bend of 120 m radius, a straight of 2,200 m, a right-hand bend of 500 m, down from 211 m to
-  82 m, onto the north-east corner of Palmont's park road. The first 60 m ease out of the slope of Rockport's road.
-- **Section.** The bridge is a section of its own, made in memory: spans of 60 m with six lanes, parapets and piers in
-  Carbon's own textures; a collision instance per span with a wall along each parapet; the sea below; and the hillside under
-  the park, which Carbon leaves open.
-- **Zone.** One zone along the bridge shows what both ends show. Zones within 1,500 m list the bridge's section.
-- **Road.** Nodes every 100 m, with the lanes of Rockport's last node, link the two road networks.
-- **The landing.** Props in the way are hidden. The ground there is cut finely and pressed to 1 m under the deck, drawn and
-  collision alike, and the walls across the road are taken out.
-- **The start.** Rockport's collision has a wall, 64 m high and not drawn, across the end of its road. The parts of it on the road
-  are taken out as the section is read; the game's files stay as they are.
+- **The canyon.** The lower half of one of Carbon's canyon tracks, 2.9 km of road, moves by (-1604, -9852.6, 33): into the
+  empty land south of Rockport's mountains. A section moves with the part of the map whose zones list it, as much of the
+  canyon's ground stands at the map's origin with its place in its vertices.
+- **The canyon's zones** come before Rockport's in the table, because an empty zone of Rockport's covers that land and the
+  first zone that holds a place has it. They are cut to x -2544..-620, y 900..2160, where Rockport has no road.
+- **The exit.** 867 m from the southbound side of the highway: a slip road that starts with the slope and the camber of the
+  highway 6 cm under it, a tunnel of 388 m that dips to 222 m under the low ground behind the first hill, and a viaduct of
+  280 m over the gorge onto the bend of the canyon road. Two lanes.
+- **The bridge.** 1,822 m from where the canyon road turns away on the shore, 8 m up, to the north-east corner of Palmont's
+  park road, 82 m up. Two lanes at first, six after 120 m.
+- **What is closed.** A concrete wall stands across the canyon road uphill of the exit. The end of it past the bridge lies
+  behind the parapet.
+- **Section.** The exit and the bridge are one section, made in memory: spans of 60 m with lanes, parapets, piers and the
+  walls, ceiling and lamps of the tunnel in Carbon's own textures; a collision instance per span with a wall along each
+  parapet; the sea below; and the hillside under the park, which Carbon leaves open.
+- **Lamps.** Posts every 45 m on the parapets, on alternate sides where the road has two lanes, and lamps every 15 m under
+  the ceiling of the tunnel. Their heads carry Carbon's lamp marker, so they light up at night as Palmont's do
+  ([props](carbon-props.md)).
+- **The backdrop.** The canyon's distant hills go all round it. What of them comes out west of x -1900, in the sea and in
+  Palmont, is taken out.
+- **Zones.** One along the bridge shows what both ends show. One in the tunnel, from 70 m inside it to 60 m past its far
+  mouth, loads both sides, so the change happens where neither is in view. Zones within 1,500 m list the section.
+- **Track path zone.** The tunnel is one of type 3, as Rockport's are.
+- **Roads.** Nodes every 80 m link the highway, the canyon road and Palmont's streets for traffic and police.
+- **What is in the way.** Props are hidden, walls across the way are taken out, and the ground is cut finely and pressed to
+  1 m under a deck in the open, drawn and collision alike. A road that is there keeps its own surface. Where the tunnel
+  enters a hill only what lies between its floor and its ceiling is opened. It is done as a section is read; the files of
+  both games stay as they are.
 - **The floor.** A dark plane 12 m under the sea lies below the bridge and all of Palmont. Its zones all list the bridge's
   section for it: without it the sky under the horizon shows through the water, bright orange at night.
 
+## The rest of the city
+
+- [Props, parked cars and the look at night](carbon-props.md)
+- [The police](carbon-police.md)
+- [The minimap, the world map and the GPS](carbon-map.md)
+
 ## Not done
 
-- No minimap, world map or GPS drawing of Palmont.
-- Carbon's emitters, event sequences, track zones, scenery groups and drift or canyon areas are not read. Its props use this
-  game's reactions only where the names match.
+- Carbon's emitters, event sequences, scenery groups and drift or canyon areas are not read.
 - No races, police districts or shops in Palmont.
 - The far city lights of Carbon's backdrop show by day as well.
 

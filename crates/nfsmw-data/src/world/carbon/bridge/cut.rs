@@ -1,14 +1,14 @@
-//! Cutting the large triangles of the ground finely where the bridge comes down, so that pressing the ground under the deck
+//! Cutting the large triangles of the ground finely where the roads made here run, so that pressing the ground under the deck
 //! moves only what lies there.
 
 use blackbox_solid::{Solid, Vertex};
 
-use super::clear::deck;
+use super::way;
 
 /// The longest side a triangle in the way may keep, metres.
-const SIDE: f32 = 3.0;
+const SIDE: f32 = 2.5;
 /// How far apart a triangle is looked at to see whether any of it is in the way.
-const LOOK: f32 = 4.0;
+const LOOK: f32 = 2.5;
 
 /// Splits the triangles of `solid` that reach over the deck until they are small.
 pub fn subdivide(solid: &mut Solid, to_world: impl Fn([f32; 3]) -> [f32; 3]) {
@@ -75,10 +75,10 @@ fn between(a: &Vertex, b: &Vertex) -> Vertex {
 
 /// Whether any of the triangle lies under or over the deck.
 fn in_the_way([a, b, c]: [glam::Vec3; 3], longest: f32) -> bool {
-    let parts = (longest / LOOK).ceil().clamp(2.0, 64.0) as usize;
+    let parts = (longest / LOOK).ceil().clamp(2.0, 128.0) as usize;
     (0..=parts).flat_map(|i| (0..=parts - i).map(move |j| (i, j))).any(|(i, j)| {
         let p = a + (b - a) * (i as f32 / parts as f32) + (c - a) * (j as f32 / parts as f32);
-        deck([p.x, p.y]).is_some()
+        way::at([p.x, p.y]).is_some()
     })
 }
 
@@ -87,11 +87,11 @@ mod tests {
     use blackbox_solid::{ShadingGroup, VertexBuffer};
 
     use super::*;
-    use crate::world::carbon::bridge::path;
+    use crate::world::carbon::bridge::bridge;
 
     #[test]
     fn a_wide_triangle_is_cut_only_where_the_bridge_is() {
-        let [x, y, z] = path::at(path::LENGTH - 60.0).position;
+        let [x, y, z] = bridge().line.at(bridge().line.length - 60.0).position;
         let corner = |dx: f32, dy: f32| Vertex {
             position: [x + dx, y + dy, z],
             normal: [0.0, 0.0, 1.0],

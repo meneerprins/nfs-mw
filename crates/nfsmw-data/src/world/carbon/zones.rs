@@ -114,8 +114,8 @@ mod tests {
         let count = |kind: u32| zones.iter().filter(|z| z.kind == kind).count();
         println!("hidden {}, tunnels {}, all {}", count(8), count(3), zones.len());
         assert!(count(8) >= 20 && count(3) >= 20, "Carbon's city has hiding spots and tunnels");
-        // Everything lies west of Rockport, where the joined parts are.
-        assert!(zones.iter().all(|z| z.position.x < -2000.0), "every zone moved");
+        // Everything lies west of Rockport or in the canyon beside it, where the joined parts are.
+        assert!(zones.iter().all(|z| z.position.x < -600.0), "every zone moved");
     }
 
     #[test]

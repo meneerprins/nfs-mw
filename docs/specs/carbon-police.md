@@ -19,12 +19,11 @@ The police read the world through its road network, its collision and its track 
 - **The arrest** returns the car to the last respawn marker the career has, which is in Rockport: Palmont has no safe
   houses.
 
-## The bridge **[built]**
+## The road between the cities **[built]**
 
-A chase places its cops only on segments open to cops (`NO_TRAFFIC` and `COPS_XOR_TRAFFIC` both set or both clear). Rockport's
-closed road is open to neither, and the bridge first took its flags, so a chase on the bridge had nowhere to put a cop for
-almost 3 km. The bridge's segments are now open to cops, and to traffic as the road it continues: closed, as traffic would
-stop at the jump.
+A chase places its cops only on segments open to cops (`NO_TRAFFIC` and `COPS_XOR_TRAFFIC` both set or both clear). Those of
+the exit, the canyon road and the bridge have both clear, so traffic and cops use the whole way. Its tunnel is a zone of type
+3 of its own.
 
 ## Track path zones **[built]**
 

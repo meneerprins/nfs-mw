@@ -3,16 +3,20 @@
 //!
 //! Carbon's track has the same tables as this game's, so its city is read with its own layouts, moved west of Rockport and
 //! appended to the [`WorldIndex`]: its sections stream, its zones choose what is drawn and its roads carry traffic like
-//! Rockport's. Nothing of Rockport's own tables changes. Carbon's canyons and its other separate areas are left out.
+//! Rockport's. Nothing of Rockport's own tables changes. One of Carbon's canyons leads there from Rockport; the others and its
+//! other separate areas are left out.
 
+mod backdrop;
 mod bridge;
 mod install;
 mod model;
 mod parked;
+mod part;
 mod place;
 mod props;
 mod source;
 mod track;
+mod zones;
 
 pub use install::{SPEC, open_install};
 pub use model::GLOWS_AT_NIGHT;
@@ -36,4 +40,8 @@ pub fn weather_place([x, y]: [f32; 2]) -> [f32; 2] {
 }
 
 #[cfg(test)]
+mod drive_tests;
+#[cfg(test)]
 mod install_tests;
+#[cfg(test)]
+mod police_tests;
