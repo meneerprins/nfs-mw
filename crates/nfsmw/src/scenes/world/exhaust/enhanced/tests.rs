@@ -375,7 +375,7 @@ fn a_fireball_lights_follows_the_look_and_burns_out_after_release() {
     let last = dying.iter().find_map(|v| v.appearance.fireball).unwrap();
     assert!(last.back > 0.0, "the last gas leaves the pipe");
     assert!(frames(&mut effect, false, 30).is_empty());
-    (effect.appearance.sparks, effect.appearance.smoke) = (0, 0);
+    (effect.appearance.street.sparks, effect.appearance.street.smoke) = (0, 0);
     effect.sparks.clear();
     assert!(frames(&mut effect, true, 40).iter().all(|v| v.appearance.fireball.is_some()));
     assert!(effect.sparks.is_empty(), "both can be switched off");
@@ -385,8 +385,15 @@ fn a_fireball_lights_follows_the_look_and_burns_out_after_release() {
     effect.set_preview(true);
     effect.geometry(&pipes, &mut out);
     assert!(out[0].appearance.fireball.is_some(), "the F6 page shows it on a parked car");
+    let end = |out: &[FlameVolume]| {
+        let ball = out[0].appearance.fireball.unwrap();
+        (ball.along(0.05).z - ball.control.z * 0.095, ball.along(1.0).z)
+    };
+    let usual = end(&out);
     out.clear();
+    effect.appearance.street.rise = 0;
     effect.appearance.width = 0;
     effect.geometry(&pipes, &mut out);
-    assert!(out.is_empty());
+    let level = end(&out);
+    assert!((usual.0 - level.0).abs() < 1e-3 && usual.1 > level.1 + 0.2, "it rises at its end, not at the pipe");
 }

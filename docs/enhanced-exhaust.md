@@ -61,8 +61,8 @@ The rocket plume was not selected as the car flame's visual target.
 
 ## Street race flame
 
-The flame type Fireball replaces the steady jet with burning gas that shoots out of the pipe, flares and tears apart.
-Its looks differ in colour only. Its shader, `fireball.wgsl`, is this project's own work and uses neither the THREE.Fire
+The flame type Street race replaces the steady jet with burning gas that shoots out of the pipe, flares and tears apart.
+Its shader, `fireball.wgsl`, is this project's own work and uses neither the THREE.Fire
 lookup nor the simplex port. The visual target is the nitrous of early 2000s street racing films.
 
 - Gas leaves the pipe at about 18 m/s and is braked by the air. Its age at any point of the path follows from that drag,
@@ -81,10 +81,19 @@ lookup nor the simplex port. The visual target is the nitrous of early 2000s str
 - Pipes closer together than 24 cm share their gas: a quad exhaust burns as two broad flames.
 - Wall and road contact, refraction and brightness adaptation work as for the jet.
 
-Its own sliders set the heat of the core, the light, the sparks, the smoke, the ignition blast and how much it
-sputters. They are stored with `kind = "fireball"` in a table of their own, `[fireball_exhaust]`, because versions
-without the fireball refuse a whole `[exhaust_style]` with fields they do not know. The kind is shared by all cars and
-colours are not, so a car with the jet's default colours burns in the fireball's own.
+All fireballs of a view first add up in a floating-point picture of their own. It is then toned, bent and laid over the
+scene once. Blending them one by one would let the thin edge of one stream dim the bright core of its neighbour, which
+leaves an outline between them. The ray march always covers the whole length of the flame, so the hot part at the pipe
+also shows from straight behind.
+
+Three colours run along the flame: the stream at the pipe, the fire it bursts into and the last wisps that tear off.
+Street race (blue, pale yellow, orange) is the default set.
+
+It has its own settings, `StreetFlame`, and the jet keeps its own, so switching the type changes neither. Everything is
+relative to 100%. The gas always leaves along the pipe; rise, wind and turns grow with the distance from it. The
+`[street_flame]` table also holds the chosen type, because versions without this flame refuse a whole
+`[exhaust_style]` with values they do not know but keep tables they do not know. A `[fireball_exhaust]` table of an
+earlier build is read once and left alone.
 
 ## Heat, reflections and combustion
 
@@ -102,8 +111,8 @@ colours are not, so a car with the jet's default colours burns in the fireball's
 
 ## Scope and checks
 
-F6 > Exhaust exposes Default, Compact and Aggressive jets and Street race, Hot pink, Ice blue, Inferno and Toxic
-fireballs as starting points, a flame type,
+F6 > Exhaust first asks for the flame type and then shows the settings of that type. The rest of this section is about
+the jet. It has Default, Compact and Aggressive as starting points,
 root/tail tints, length, width, brightness, density and motion controls. Edited
 values show Custom. Default uses root RGB 90/200/255 and tail RGB 247/228/172.
 Either previous exact default pair in legacy car presets follows the new default
@@ -212,7 +221,7 @@ checks visibility and opaque depth clipping. The ignored installed-game check
 `installed_enhanced_exhaust_drives_and_captures_original_and_reference_flames`
 engages NOS through the real driving input and captures matched original/enhanced
 rear and side views of an upgraded M3 GTR. `NFSMW_EFFECTS_CAPTURE_DIR` optionally
-receives captures. `NFSMW_EXHAUST_LOOK` (`street` or `pink`) captures a fireball, `NFSMW_EXHAUST_HOUR` sets the hour
+receives captures. `NFSMW_EXHAUST_LOOK` (the name of a colour set, such as `Street race`) captures the street race flame, `NFSMW_EXHAUST_HOUR` sets the hour
 and `NFSMW_EXHAUST_FLANK` films the sequence from beside the car. `NFSMW_EXHAUST_SEQUENCE` adds a fixed-camera hold, shift and
 release. `NFSMW_EXHAUST_DRIVE_SEQUENCE` adds a chase run. `NFSMW_EXHAUST_4K`
 overrides the capture resolution to 3840x2160. `NFSMW_EXHAUST_DEFAULTS` uses

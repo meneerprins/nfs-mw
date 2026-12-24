@@ -10,6 +10,10 @@ pub struct Fireball {
     pub control: Vec3,
     /// End of the curve, from the nozzle.
     pub tip: Vec3,
+    /// How far the end climbs above the curve. The gas leaves along the pipe and rises as it slows.
+    pub rise: f32,
+    /// Colour of the last wisps; the volume's root and tail colours are the stream and the fire.
+    pub tips: [f32; 3],
     pub nozzle_radius: f32,
     /// Radius of the gas where it is widest.
     pub radius: f32,
@@ -42,7 +46,7 @@ impl Fireball {
 
     /// The point at `at` (0 to 1) along the path, from the nozzle.
     pub fn along(&self, at: f32) -> Vec3 {
-        self.control * (2.0 * at * (1.0 - at)) + self.tip * (at * at)
+        self.control * (2.0 * at * (1.0 - at)) + self.tip * (at * at) + Vec3::Z * (self.rise * at * at * at)
     }
 
     /// Approximate length of the path in metres.
@@ -102,6 +106,8 @@ mod tests {
             nozzle: Vec3::new(100.0, 50.0, 1.0),
             control: Vec3::Y * 0.4,
             tip: Vec3::new(-0.8, 0.4, 0.1),
+            rise: 0.4,
+            tips: [1.0; 3],
             nozzle_radius: 0.04,
             radius: 0.2,
             front: 1.0,

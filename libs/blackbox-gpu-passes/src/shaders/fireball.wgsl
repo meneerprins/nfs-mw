@@ -8,11 +8,12 @@ struct Globals {
 struct FlameView {
     inverse_view_proj: mat4x4<f32>,
     region: vec4<f32>,
+    gather: vec4<f32>,  // part of the view that the fire is gathered in, in pixels
+    screen: vec4<f32>,  // size of the view, time, raggedness
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(2) @binding(0) var scene_depth: texture_depth_2d;
 @group(2) @binding(1) var<uniform> view: FlameView;
-@group(2) @binding(2) var backdrop: texture_2d<f32>;
 @group(2) @binding(3) var turbulence: texture_3d<f32>;
 @group(2) @binding(4) var tiling: sampler;
 
@@ -30,7 +31,8 @@ struct VsOut {
     @location(8) @interpolate(flat) plane: vec4<f32>,
     @location(9) @interpolate(flat) low: vec3<f32>,
     @location(10) @interpolate(flat) high: vec3<f32>,
-    @location(11) @interpolate(flat) chaos: vec4<f32>,  // unevenness of the burning
+    @location(11) @interpolate(flat) chaos: vec4<f32>,  // unevenness of the burning, rise of the end
+    @location(12) @interpolate(flat) tips: vec4<f32>,
 };
 
 @vertex
@@ -39,7 +41,7 @@ fn vs_main(@builtin(vertex_index) index: u32,
     @location(2) m2: vec4<f32>, @location(3) m3: vec4<f32>,
     @location(4) nozzle: vec4<f32>, @location(5) control: vec4<f32>,
     @location(6) tip: vec4<f32>, @location(7) span: vec4<f32>, @location(8) flow: vec4<f32>,
-    @location(11) chaos: vec4<f32>, @location(12) root: vec4<f32>, @location(13) tail: vec4<f32>, @location(14) plane: vec4<f32>) -> VsOut {
+    @location(9) tips: vec4<f32>, @location(11) chaos: vec4<f32>, @location(12) root: vec4<f32>, @location(13) tail: vec4<f32>, @location(14) plane: vec4<f32>) -> VsOut {
     let corners = array<vec3<f32>, 8>(
         vec3<f32>(-0.5, -0.5, -0.5), vec3<f32>(0.5, -0.5, -0.5),
         vec3<f32>(0.5, 0.5, -0.5), vec3<f32>(-0.5, 0.5, -0.5),
@@ -50,10 +52,14 @@ fn vs_main(@builtin(vertex_index) index: u32,
     let half_size = 0.5 * vec3<f32>(m0.x, m1.y, m2.z);
     var out: VsOut;
     out.world = m3.xyz + corners[indices[index]] * 2.0 * half_size;
-    out.clip = globals.view_proj * vec4<f32>(out.world, 1.0);
+    let clip = globals.view_proj * vec4<f32>(out.world, 1.0);
+    // The gathered picture holds only a part of the view.
+    let pixel = vec2<f32>(clip.w + clip.x, clip.w - clip.y) * 0.5 * view.screen.xy - view.gather.xy * clip.w;
+    let part = pixel / view.gather.zw * 2.0;
+    out.clip = vec4<f32>(part.x - clip.w, clip.w - part.y, clip.zw);
     out.nozzle = nozzle; out.control = control; out.tip = tip;
     out.span = span; out.flow = flow;
-    out.root = root; out.tail = tail; out.plane = plane; out.chaos = chaos;
+    out.root = root; out.tail = tail; out.plane = plane; out.chaos = chaos; out.tips = tips;
     let centre = m3.xyz - nozzle.xyz;
     out.low = centre - half_size;
     out.high = centre + half_size;
@@ -109,6 +115,8 @@ fn sample_gas(in: VsOut, p: vec3<f32>) -> Gas {
     }
     let tangent = normalize(2.0 * control + 2.0 * bow * s + vec3<f32>(1e-6));
     var away = p - (2.0 * control * s + bow * s * s);
+    // What burns longest is hottest and rises; at the pipe nothing moves.
+    away.z -= in.chaos.y * s * s * s;
     let behind = dot(p, normalize(control));
     if s >= 1.0 || (s <= 0.0 && behind < -0.004) { return NOTHING; }
     let widest = in.control.w;
@@ -139,8 +147,6 @@ fn sample_gas(in: VsOut, p: vec3<f32>) -> Gas {
     let kink = vec2<f32>(wander(born * 37.0, salt + 4u) + 0.6 * wander(born * 83.0, salt + 5u),
         wander(born * 34.0, salt + 6u) + 0.6 * wander(born * 79.0, salt + 7u)) - 0.8;
     away -= (side * kink.x + up * kink.y) * widest * 1.75 * erratic * pow(s, 1.2);
-    // What burns longest is hottest and rises.
-    away -= up * widest * 0.35 * s * s;
 
     // Coordinates that travel with the gas. Its strands spread as it does, so from behind they shoot out of the pipe.
     let across = vec2<f32>(dot(away, side), dot(away, up));
@@ -175,17 +181,21 @@ fn sample_gas(in: VsOut, p: vec3<f32>) -> Gas {
 
     // Fire stands in the mouth of the pipe: from behind the car this is the hot spot the rest streams from.
     let mouth = length(p) / in.nozzle.w;
-    let bud = exp(-0.75 * mouth * mouth) * (0.35 + 0.65 * fuel);
+    let bud = exp(-1.3 * mouth * mouth) * (0.35 + 0.65 * fuel);
 
     let fresh = 1.0 - smoothstep(0.05, 0.80, s);
     let heat = clamp(0.75 * body * (0.35 + 0.65 * fresh) * (0.5 + 0.5 * fuel) + 0.35 * thread * (0.3 + fresh), 0.0, 1.0);
     let cooled = clamp(smoothstep(0.08, 0.78, s + 0.20 * big.x) * 1.05 + 0.30 * sheet * flare - 0.50 * body, 0.0, 1.0);
-    let hue = mix(in.root.rgb, in.tail.rgb, cooled);
+    // Blue where the gas leaves the pipe, then burning, and the colour of embers where it is nearly spent.
+    let caught = smoothstep(0.03, 0.34, s + 0.10 * big.x);
+    var hue = mix(mix(in.root.rgb, in.tail.rgb, caught), in.tips.rgb, cooled);
+    // Between two hues it burns as bright as in either.
+    hue *= mix(1.0, 1.0 / max(max(hue.r, max(hue.g, hue.b)), 0.2), 4.0 * caught * (1.0 - caught));
     let white = smoothstep(0.40, 0.85, heat + 0.22 * (in.flow.z - 1.0)) * min(in.flow.z, 1.0);
-    // The outermost gas is nearly spent and shows only the deep part of its colour.
-    let spent = mix(in.tail.rgb * in.tail.rgb * 0.45, hue, smoothstep(0.02, 0.22, rich));
-    var light = mix(spent, vec3<f32>(1.0), 0.46 * white) * (0.30 + 0.8 * heat + 2.2 * thread * (0.5 + 0.5 * fresh) + 1.5 * white * crease) * (0.45 + 0.75 * fuel) * (1.0 - 0.50 * cooled);
-    light += mix(in.root.rgb, vec3<f32>(1.0), 0.30 * min(in.flow.z, 1.5)) * (2.6 * stream + 4.2 * bud);
+    let spent = mix(in.tips.rgb * 0.55, hue, smoothstep(0.02, 0.30, rich));
+    var light = mix(spent, vec3<f32>(1.0), 0.12 * white * in.flow.z) * (0.30 + 0.8 * heat + 2.2 * thread * (0.5 + 0.5 * fresh) + 1.5 * white * crease) * (0.45 + 0.75 * fuel) * (1.0 - 0.50 * cooled);
+    let jet = mix(in.root.rgb, in.tail.rgb, caught);
+    light += mix(jet, vec3<f32>(1.0), (0.14 + 0.40 * bud) * in.flow.z) * (2.6 * stream + 4.2 * bud);
 
     var wall = 1.0;
     if dot(in.plane.xyz, in.plane.xyz) > 0.0 {
@@ -197,7 +207,8 @@ fn sample_gas(in: VsOut, p: vec3<f32>) -> Gas {
     return Gas(light, density);
 }
 
-fn fireball(in: VsOut, front: bool, srgb: bool) -> vec4<f32> {
+@fragment
+fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     if front { discard; }
     let origin = globals.camera_pos.xyz - in.nozzle.xyz;
     let ray = in.world - globals.camera_pos.xyz;
@@ -208,27 +219,26 @@ fn fireball(in: VsOut, front: bool, srgb: bool) -> vec4<f32> {
     let lo = min(a, b); let hi = max(a, b);
     let start = max(max(max(lo.x, lo.y), lo.z), 0.0);
     var end = min(min(hi.x, hi.y), hi.z);
-    let pixel = vec2<i32>(in.clip.xy);
-    let depth = textureLoad(scene_depth, pixel, 0);
+    let pixel = in.clip.xy + view.gather.xy;
+    let depth = textureLoad(scene_depth, vec2<i32>(pixel), 0);
     if depth > 0.0 {
-        let size = vec2<f32>(textureDimensions(scene_depth));
-        let ndc = vec2<f32>(in.clip.x / size.x * 2.0 - 1.0, 1.0 - in.clip.y / size.y * 2.0);
+        let ndc = vec2<f32>(pixel.x / view.screen.x * 2.0 - 1.0, 1.0 - pixel.y / view.screen.y * 2.0);
         let hit = view.inverse_view_proj * vec4<f32>(ndc, depth, 1.0);
         end = min(end, dot(hit.xyz / hit.w - globals.camera_pos.xyz, direction));
     }
     if end <= start { discard; }
     // Steps follow the size of the detail. Empty space around the gas is crossed in larger ones.
-    let stride = in.control.w * 0.055;
+    // Seen from behind the ray runs the whole length of the flame, and must still reach the hot part at the pipe.
+    let stride = max(in.control.w * 0.055, (end - start) / 96.0);
     // The grain changes with every picture, so that temporal anti-aliasing averages it away.
-    let shuffle = in.clip.xy + 5.588238 * floor(fract(in.flow.x * 7.0) * 64.0);
+    let shuffle = pixel + 5.588238 * floor(fract(in.flow.x * 7.0) * 64.0);
     let dither = fract(52.9829189 * fract(dot(shuffle, vec2<f32>(0.06711056, 0.00583715))));
     let optical = 13.0 * (0.2 / max(in.control.w, 0.05));
     var color = vec3<f32>(0.0);
     var through = 1.0;
     var seen = 1.0;
-    var deepest = 0.0;
     var t = start + dither * stride;
-    for (var i = 0u; i < 96u; i++) {
+    for (var i = 0u; i < 100u; i++) {
         if t >= end { break; }
         let gas = sample_gas(in, origin + direction * t);
         if gas.density <= 0.0 {
@@ -239,8 +249,7 @@ fn fireball(in: VsOut, front: bool, srgb: bool) -> vec4<f32> {
         color += through * gas.light * absorbed;
         // Burning gas hides little of the fire behind it, so the core shines through.
         seen *= 1.0 - absorbed;
-        through *= 1.0 - 0.45 * absorbed;
-        deepest = t;
+        through *= 1.0 - 0.30 * absorbed;
         if through < 0.03 { break; }
         t += stride;
     }
@@ -249,48 +258,5 @@ fn fireball(in: VsOut, front: bool, srgb: bool) -> vec4<f32> {
 
     let distance = length(ray);
     let fog = clamp((distance - globals.fog_range.x) / max(globals.fog_range.y - globals.fog_range.x, 0.001), 0.0, 1.0);
-    let texel = in.clip.xy - view.region.xy;
-    var bright = 0.0;
-    var refracted = vec3<f32>(0.0);
-    var bent = 0.0;
-    if all(texel >= vec2<f32>(0.5)) && all(texel < view.region.zw) {
-        // Look at the surroundings, not at one pixel: neither the grain of the road nor the edge of a shadow may print
-        // through the gas.
-        let height = f32(textureDimensions(scene_depth).y);
-        var scene = vec3<f32>(0.0);
-        for (var i = 0u; i < 20u; i++) {
-            let turn = f32(i) * 2.39996;
-            let offset = vec2<f32>(cos(turn), sin(turn)) * sqrt((f32(i) + 0.5) / 20.0) * height * 0.085;
-            scene += textureLoad(backdrop, vec2<i32>(clamp(texel + offset, vec2<f32>(0.0), view.region.zw - 1.0)), 0).rgb;
-        }
-        bright = smoothstep(0.070, 0.62, dot(scene / 20.0, vec3<f32>(0.2126, 0.7152, 0.0722)));
-        // Hot gas bends what is seen through its thin parts.
-        let p = origin + direction * deepest;
-        let wave = eddies(p * 1.9 + vec3<f32>(in.flow.y, 0.0, in.flow.y) - normalize(in.tip.xyz) * in.flow.x).xy;
-        let moved = texel + clamp(wave * height * 0.0014, vec2<f32>(-3.0), vec2<f32>(3.0)) * min(in.span.w, 1.0);
-        if all(moved >= vec2<f32>(0.5)) && all(moved <= view.region.zw - 0.5) {
-            let neighbour = textureLoad(scene_depth, vec2<i32>(moved + view.region.xy), 0);
-            bent = smoothstep(0.0, 0.25, cover) * (1.0 - smoothstep(0.0001, 0.001, max(neighbour - depth, 0.0)))
-                * (1.0 - smoothstep(6.0, 22.0, distance));
-            refracted = textureLoad(backdrop, vec2<i32>(moved), 0).rgb;
-        }
-    }
-    color *= in.flow.w;
-    // Roll the whole colour off together, so the hue survives over a sunlit road and the core still clips to white.
-    let peak = max(color.r, max(color.g, color.b));
-    let level = mix(1.04, 1.12, bright) * (1.0 - exp(-peak * mix(0.60, 1.25, bright)));
-    color *= level / max(peak, 1e-6);
-    let extinction = min(0.94, cover * min(1.0, level * mix(0.80, 1.25, bright)));
-    if srgb {
-        color = select(pow((color + 0.055) / 1.055, vec3<f32>(2.4)), color / 12.92, color <= vec3<f32>(0.04045));
-    }
-    let replaced = bent * (1.0 - extinction);
-    return vec4<f32>(color + refracted * replaced, extinction + replaced) * (1.0 - fog);
-}
-
-@fragment fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    return fireball(in, front, false);
-}
-@fragment fn fs_main_srgb(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    return fireball(in, front, true);
+    return vec4<f32>(color * in.flow.w, cover) * (1.0 - fog);
 }

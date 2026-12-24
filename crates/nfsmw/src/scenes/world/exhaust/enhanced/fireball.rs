@@ -8,7 +8,6 @@ use glam::{Mat4, Vec3};
 
 use super::Enhanced;
 use super::burst::random;
-use crate::garage::ExhaustSelection;
 use crate::settings::FlameKind;
 
 /// Seconds the first gas needs to reach the end of the flame.
@@ -76,17 +75,20 @@ fn share(count: usize) -> f32 {
     (count as f32).powf(-0.26)
 }
 
+/// A percentage as a factor.
+fn part(percent: u16) -> f32 {
+    f32::from(percent) / 100.0
+}
+
 /// The path of the gas for a pipe that points along `jet`. `wind` is the air's velocity past the car.
-fn path(jet: Vec3, wind: Vec3, length: f32, lift: f32) -> (Vec3, Vec3) {
+fn path(jet: Vec3, wind: Vec3, length: f32) -> (Vec3, Vec3) {
     let speed = wind.length();
     let sweep = speed / (speed + 16.0);
     let air = wind.normalize_or_zero();
     // Air across the jet stops it sooner; air along it draws it out.
     let across = (air - jet * air.dot(jet)).length();
     let control = jet * length * (0.52 - 0.20 * sweep * across);
-    let tip = jet * length * (1.0 - 0.52 * sweep * across)
-        + air * length * sweep * (0.22 + 0.80 * across)
-        + Vec3::Z * length * lift * (1.0 - 0.75 * sweep);
+    let tip = jet * length * (1.0 - 0.52 * sweep * across) + air * length * sweep * (0.22 + 0.80 * across);
     (control, tip)
 }
 
@@ -96,13 +98,13 @@ impl Enhanced {
     pub(super) fn advance_fireball(&mut self, dt: f32, pose: Mat4, velocity: Vec3) {
         let released = self.burn.burning && !self.was_burning && self.burn.age > 0.15;
         let lights = self.burn.advance(dt, self.was_burning);
-        let settings = &self.appearance;
-        self.burn.clock += dt * f32::from(settings.flow) / f32::from(ExhaustSelection::street().flow);
+        let settings = &self.appearance.street;
+        self.burn.clock += dt * part(settings.speed);
         self.puffs.advance(dt);
-        if settings.kind != FlameKind::Fireball || !self.enabled {
+        if self.appearance.kind != FlameKind::Fireball || !self.enabled {
             return;
         }
-        let (sparks, smoke) = (f32::from(settings.sparks) / 100.0, f32::from(settings.smoke) / 100.0);
+        let (sparks, smoke) = (part(settings.sparks), part(settings.smoke));
         if lights {
             self.sparks.throw(pose, velocity, (13.0 * sparks) as u32);
             self.puffs.add(1.0 * smoke, None);
@@ -131,36 +133,30 @@ impl Enhanced {
         if !preview && !self.burn.lit() && self.puffs.is_empty() {
             return;
         }
-        let settings = &self.appearance;
-        let of = |value: u16, standard: u16| f32::from(value) / f32::from(standard);
-        let standard = ExhaustSelection::street();
+        let settings = &self.appearance.street;
         let strength = match preview {
             true => 1.0,
             false => self.burn_strength,
         };
         let blast = match preview {
             true => 0.0,
-            false => self.burn.blast() * f32::from(settings.blast) / 100.0,
+            false => self.burn.blast() * part(settings.blast),
         };
-        let flow = of(settings.flow, standard.flow);
-        let time = self.preview.map_or(self.burn.clock, |start| start.elapsed().as_secs_f32() % 600.0 * flow);
-        let erratic = f32::from(settings.pulse) / 100.0;
+        let time =
+            self.preview.map_or(self.burn.clock, |start| start.elapsed().as_secs_f32() % 600.0 * part(settings.speed));
+        let erratic = part(settings.sputter);
         let motion = self.visual_motion.as_ref().unwrap_or(&self.motion);
-        let follow = of(settings.response, standard.response);
+        let follow = part(settings.wind);
         let (wind, turning) = match preview {
             true => (Vec3::ZERO, Vec3::ZERO),
             false => (-motion.velocity, motion.angular_velocity),
         };
-        let brightness = of(settings.brightness, standard.brightness);
-        let density = of(settings.density, standard.density);
-        let turbulence = of(settings.turbulence, standard.turbulence);
-        let size = |value: u16, standard: u16| of(value, standard) * (0.55 + 0.45 * strength);
-        let (length, width) = (size(settings.length, standard.length), size(settings.width, standard.width));
-        if brightness * density * of(settings.length, 1) * of(settings.width, 1) == 0.0 {
-            return;
-        }
-        let (root, tail) = settings.street_colours();
-        let colour = |rgb: [u8; 3]| [rgb[0], rgb[1], rgb[2], 255].map(|v| f32::from(v) / 255.0);
+        let size = |value: u16| part(value) * (0.55 + 0.45 * strength);
+        let (length, width) = (size(settings.length), size(settings.width));
+        let speed = (wind * follow).length();
+        let rise = 0.30 * part(settings.rise) * (1.0 - 0.45 * speed / (speed + 16.0));
+        let [root, body, tips] = settings.colours().map(|rgb| rgb.map(|v| f32::from(v) / 255.0));
+        let opaque = |[r, g, b]: [f32; 3]| [r, g, b, 1.0];
         for (index, pipe) in pipes.iter().enumerate() {
             let at = pipe.transform_point3(Vec3::ZERO);
             let together = pipes.iter().filter(|p| p.transform_point3(Vec3::ZERO).distance(at) < NEIGHBOUR).count();
@@ -172,17 +168,18 @@ impl Enhanced {
             let to_world = self.pose * *pipe;
             let jet = to_world.transform_vector3(Vec3::Z).normalize_or(Vec3::NEG_X);
             let length = 1.62 * length * share * (1.0 + 0.22 * blast);
-            let lift = 0.20 * of(settings.curl, standard.curl);
-            let (control, mut tip) = path(jet, wind * follow, length, lift);
+            let (control, mut tip) = path(jet, wind * follow, length);
             // Older gas keeps the direction the pipe had, so a hard turn bends the flame outwards.
             tip += (-turning.cross(jet) * 0.10 * follow * length).clamp_length_max(0.4 * length);
             let ball = Fireball {
                 nozzle: to_world.transform_point3(Vec3::ZERO),
                 control,
                 tip,
+                rise: rise * length,
+                tips,
                 nozzle_radius: 0.042,
-                core: f32::from(settings.core) / 100.0,
-                glow: f32::from(settings.glow) / 100.0 * flicker,
+                core: part(settings.core),
+                glow: part(settings.glow) * flicker,
                 erratic,
                 radius: 0.185 * width * share * (1.0 + 0.42 * blast),
                 front: match preview {
@@ -203,12 +200,11 @@ impl Enhanced {
                 time,
                 seed,
                 blue: true,
-                intensity: brightness * (0.62 + 0.38 * strength) * (1.0 + 0.5 * blast),
+                intensity: part(settings.brightness) * (0.62 + 0.38 * strength) * (1.0 + 0.5 * blast),
                 appearance: FlameAppearance {
-                    density,
-                    turbulence,
-                    root_color: colour(root),
-                    tail_color: colour(tail),
+                    turbulence: part(settings.ragged),
+                    root_color: opaque(root),
+                    tail_color: opaque(body),
                     fireball: Some(ball),
                     ..Default::default()
                 },
@@ -230,12 +226,12 @@ mod tests {
     #[test]
     fn a_side_pipe_is_swept_back_and_a_rear_pipe_is_drawn_out() {
         let wind = Vec3::NEG_X * 50.0;
-        let (still_control, still) = path(Vec3::Y, Vec3::ZERO, 1.0, 0.0);
+        let (still_control, still) = path(Vec3::Y, Vec3::ZERO, 1.0);
         assert!(still.normalize().dot(Vec3::Y) > 0.999 && still_control.normalize().dot(Vec3::Y) > 0.999);
-        let (control, side) = path(Vec3::Y, wind, 1.0, 0.0);
+        let (control, side) = path(Vec3::Y, wind, 1.0);
         assert!(control.normalize().dot(Vec3::Y) > 0.999, "the gas leaves along the pipe");
         assert!(side.x < -0.6 && side.y > 0.3, "then goes back along the car: {side}");
-        let (_, rear) = path(Vec3::NEG_X, wind, 1.0, 0.0);
+        let (_, rear) = path(Vec3::NEG_X, wind, 1.0);
         assert!(rear.x < -1.05 && rear.y == 0.0);
     }
 

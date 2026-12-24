@@ -190,6 +190,8 @@ mod tests {
             nozzle: Vec3::Z * 0.3,
             control: Vec3::NEG_X * 0.45,
             tip: Vec3::NEG_X * 0.9,
+            rise: 0.2,
+            tips: [1.0, 0.4, 0.1],
             nozzle_radius: 0.04,
             radius: 0.19,
             front: 1.5,

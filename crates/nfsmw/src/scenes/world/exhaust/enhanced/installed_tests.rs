@@ -29,21 +29,17 @@ fn capture(renderer: &mut Renderer, frame: &FrameParams, instances: &[Instance],
     renderer.read_output().unwrap().unwrap()
 }
 
-/// `NFSMW_EXHAUST_LOOK` captures a fireball instead of the default jet. `NFSMW_EXHAUST_STYLE` sets sliders, in the form of
-/// the `[exhaust_style]` table.
+/// `NFSMW_EXHAUST_LOOK` captures the street-race flame in one of its named colours instead of the default jet.
+/// `NFSMW_EXHAUST_STYLE` sets its sliders, in the form of the `[street_flame]` table.
 fn look() -> crate::garage::ExhaustSelection {
-    use crate::garage::ExhaustSelection;
-    let mut look = match std::env::var("NFSMW_EXHAUST_LOOK").as_deref() {
-        Ok("street") => ExhaustSelection::street(),
-        Ok("pink") => ExhaustSelection::hot_pink(),
-        Ok("ice") => ExhaustSelection::ice(),
-        Ok("inferno") => ExhaustSelection::inferno(),
-        Ok("toxic") => ExhaustSelection::toxic(),
-        _ => Default::default(),
-    };
+    use crate::settings::StreetFlame;
+    let Ok(name) = std::env::var("NFSMW_EXHAUST_LOOK") else { return Default::default() };
+    let mut look = crate::garage::ExhaustSelection::street();
     if let Ok(style) = std::env::var("NFSMW_EXHAUST_STYLE") {
-        let kind = look.kind;
-        look.set_style(crate::settings::ExhaustStyle { kind, ..toml::from_str(&style).unwrap() });
+        look.street = toml::from_str(&style).unwrap();
+    }
+    if let Some((_, colours)) = StreetFlame::COLOURS.iter().find(|(known, _)| known.eq_ignore_ascii_case(&name)) {
+        look.street.set_colours(*colours);
     }
     look
 }

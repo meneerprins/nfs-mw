@@ -369,7 +369,9 @@ impl Enhanced {
     ) {
         for volume in &mut layer.flames[start..] {
             let (root, tail) = match volume.blue {
-                true if volume.appearance.fireball.is_some() => self.appearance.street_colours(),
+                true if volume.appearance.fireball.is_some() => {
+                    (self.appearance.street.root, self.appearance.street.body)
+                }
                 true => (self.appearance.root, self.appearance.tail),
                 false => (self.backfire_style.root, self.backfire_style.tail),
             };
