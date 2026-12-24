@@ -10,7 +10,7 @@ use super::manager::ModManager;
 use super::{Mods, content, layers, live, other_games, policy, textures};
 use crate::cli::ViewArgs;
 use crate::settings::Settings;
-use crate::settings::mods::ModsSettings;
+use crate::settings::mods_load;
 
 /// Open the install, start the mods, and add the `files/` folder of each loaded mod to the install as a layer. Then the
 /// cars and music the mods declare are read and sealed ([`content`]), against the layers just added, and the replacement
@@ -20,7 +20,7 @@ use crate::settings::mods::ModsSettings;
 /// install sees them. A mod that fails does not stop the game.
 pub fn open_install(game_dir: Option<&Path>, view: &ViewArgs) -> Result<(GameDir, Mods)> {
     let mut dir = nfsmw_data::game::open_install(game_dir)?;
-    let settings = ModsSettings::load(view.settings_layer());
+    let settings = mods_load::load(view.settings_layer());
     let asked = policy::policy(&settings);
     let config_file = Settings::config_path();
     let roots = policy::roots(config_file.as_deref(), view.mods_dir.as_deref());

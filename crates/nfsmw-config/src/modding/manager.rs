@@ -18,7 +18,7 @@ use super::policy;
 use crate::settings::mods::{ALLOWLIST_KEY, DISABLED_KEY, ModsMode, ModsSettings, write_list};
 
 /// Read only the already discovered manifest, including for a switched-off mod.
-pub(super) fn metadata(dir: &std::path::Path, id: &str) -> Option<toml::Value> {
+pub fn metadata(dir: &std::path::Path, id: &str) -> Option<toml::Value> {
     let file = dir.join(blackbox_modding::host::MANIFEST_FILE);
     if file.metadata().ok()?.len() > 1024 * 1024 {
         return None;
@@ -100,7 +100,7 @@ impl ModManager {
     }
 
     /// Read what the mod in `dir` says of itself, and keep why it was left out. The first word on a mod stands.
-    pub(super) fn describe(&mut self, id: &str, dir: &Path, reason: Option<&RejectReason>) {
+    pub fn describe(&mut self, id: &str, dir: &Path, reason: Option<&RejectReason>) {
         if self.about.contains_key(id) {
             return;
         }
@@ -115,7 +115,7 @@ impl ModManager {
     }
 
     /// Say which mods are switched at once.
-    pub(super) fn set_live(&mut self, live: BTreeSet<String>) {
+    pub fn set_live(&mut self, live: BTreeSet<String>) {
         self.live = live;
     }
 

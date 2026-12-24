@@ -148,6 +148,7 @@ game-install = { path = "libs/game-install" }
 save-store = { path = "libs/save-store" }
 # NFS:MW (crates/)
 nfsmw-career = { path = "crates/nfsmw-career" }
+nfsmw-config = { path = "crates/nfsmw-config" }
 nfsmw-data = { path = "crates/nfsmw-data" }
 nfsmw-modding = { path = "crates/nfsmw-modding" }
 nfsmw-net = { path = "crates/nfsmw-net" }

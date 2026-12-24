@@ -64,7 +64,8 @@ mod hud_layout_tests;
 mod language;
 mod load;
 mod minimap;
-pub mod mods;
+pub use nfsmw_config::settings::mods;
+pub mod mods_load;
 pub mod motion_blur;
 #[cfg(test)]
 mod motion_blur_tests;

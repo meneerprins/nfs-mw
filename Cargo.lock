@@ -4347,6 +4347,7 @@ dependencies = [
  "log",
  "mimalloc",
  "nfsmw-career",
+ "nfsmw-config",
  "nfsmw-data",
  "nfsmw-modding",
  "nfsmw-net",
@@ -4405,6 +4406,18 @@ dependencies = [
  "blackbox-attrib",
  "save-store",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "nfsmw-config"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blackbox-modding",
+ "game-install",
+ "log",
+ "nfsmw-data",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
