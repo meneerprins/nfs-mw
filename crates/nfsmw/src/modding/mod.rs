@@ -39,7 +39,7 @@ mod hello_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use nfsmw_config::modding::{changes, layers, manager, other_games, policy};
+pub(crate) use nfsmw_config::modding::{changes, layers, manager, other_games, policy, priority};
 
 pub use backends::menus::{RowInfo, change as change_menu_row, choose as choose_menu_row, rows as menu_rows};
 pub use backends::settings::{

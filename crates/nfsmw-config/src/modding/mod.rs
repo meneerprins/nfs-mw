@@ -6,4 +6,5 @@ pub mod manager;
 pub mod menu_store;
 pub mod other_games;
 pub mod policy;
+pub mod priority;
 pub mod row_value;

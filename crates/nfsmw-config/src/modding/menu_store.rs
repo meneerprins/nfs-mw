@@ -121,7 +121,7 @@ fn save(owner: &str, name: &str, value: Value) -> Result<(), String> {
     write_file(&path, &text)
 }
 
-fn write_file(path: &Path, text: &str) -> Result<(), String> {
+pub(super) fn write_file(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
     }
