@@ -98,7 +98,10 @@ pub(super) fn show(ctx: &egui::Context, state: &mut State, view: &View) -> Vec<A
             }
         },
     );
-    state.page = page;
+    // The Back row has chosen its page already.
+    if state.returning.is_none() {
+        state.page = page;
+    }
     if let Some(id) = go {
         state.from = (page, kit::searched(ctx));
         state.chosen = Some(id);
@@ -122,6 +125,21 @@ fn standing(row: &Row) -> (&'static str, String) {
     }
 }
 
+/// What stands beside a mod in the list: its switch, and what there is to know about it.
+fn detail(view: &View, row: &Row, group: &str, words: &str) -> String {
+    let on = if row.enabled { "On" } else { "Off" };
+    if group == STUCK {
+        return format!("{words}, {}", on.to_lowercase());
+    }
+    if !words.is_empty() {
+        return format!("{on} {words}");
+    }
+    match view.settings.iter().any(|setting| setting.owner == row.id) {
+        true => format!("has settings, {}", on.to_lowercase()),
+        false => on.to_owned(),
+    }
+}
+
 /// Every mod with its switch, those that are on but not running first. A mod keeps its place when it is switched. Gives the one
 /// that was picked.
 fn list(ui: &mut egui::Ui, state: &State, view: &View, asks: &mut Vec<Ask>) -> Option<String> {
@@ -139,14 +157,7 @@ fn list(ui: &mut egui::Ui, state: &State, view: &View, asks: &mut Vec<Ask>) -> O
         .iter()
         .map(|(_, row, group, words)| Entry {
             name: row.title.clone(),
-            detail: {
-                let on = if row.enabled { "On" } else { "Off" };
-                let more = match view.settings.iter().any(|setting| setting.owner == row.id) {
-                    true if words.is_empty() => "has settings",
-                    _ => words.as_str(),
-                };
-                if more.is_empty() { on.to_owned() } else { format!("{more}, {}", on.to_lowercase()) }
-            },
+            detail: detail(view, row, group, words),
             chosen: state.chosen.as_deref() == Some(row.id.as_str()),
             varies: true,
             tag: group,

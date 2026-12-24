@@ -78,7 +78,7 @@ fn the_list_switches_a_mod_without_opening_it_and_a_controller_returns_to_its_ro
     let mut bench = Bench::new();
     bench.click("The trees");
     assert!(bench.state.back());
-    kit::begin_pass(&bench.ctx, true);
+    driver::arrive(&bench.ctx);
     bench.pass(Vec::new());
     let key = |pressed| egui::Event::Key {
         key: egui::Key::ArrowRight,
@@ -89,6 +89,8 @@ fn the_list_switches_a_mod_without_opening_it_and_a_controller_returns_to_its_ro
     };
     bench.pass(vec![key(true), key(false)]);
     assert_eq!(bench.asked, [Ask::Switch(2)]);
+    bench.view.rows[2].enabled = true;
+    assert!(bench.reads("On after a restart"));
     assert_eq!(bench.state.page, LIST);
 }
 
