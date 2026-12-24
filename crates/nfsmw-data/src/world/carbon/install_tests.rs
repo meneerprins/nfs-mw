@@ -51,7 +51,8 @@ fn every_section_of_the_city_reads_and_finds_its_models() {
     }
     println!("{placed} placed, {bare} without a model; {used} texture uses, {} missing; {packs} packs", plain.len());
     println!("without a model: {nameless:?}");
-    assert!(placed > 50_000 && bare * 50 < placed);
+    // The files of Carbon have no model for 112 bins and pipes.
+    assert!(placed > 50_000 && bare < 120);
     assert!(packs > 200);
     let (net, old) = (index.road_network.unwrap(), rockport.road_network.unwrap());
     assert_eq!(net.segments[..old.segments.len()], old.segments[..]);

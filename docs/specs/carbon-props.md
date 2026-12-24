@@ -28,6 +28,12 @@ kind of prop:
 Every placement then has this game's attributes; all but 20 of 8,479 have collision bounds (Carbon's own, joined with the
 track). The names were found by hashing the strings of Carbon's attribute files.
 
+## Pieces **[built]**
+
+A prop that breaks has a list of parts: the whole model first, then its pieces. Rockport's lists mark each piece as internal,
+so it is drawn only once it has come off. 35 of Carbon's (bus shelters, sign posts, maps, awnings) leave them unmarked, and
+the pieces would flicker over the whole model. Every part of a Carbon prop with a whole model is therefore made internal.
+
 ## Parked cars **[built]**
 
 Palmont parks the same three kinds of car as Rockport: `XOs_CarbodyA`, `XOs_CarbodyB` and `XOs_Minivan` (270 placements,
@@ -47,6 +53,9 @@ Carbon is always night; its lamp light is baked in the vertex colours, which are
   glass, or a globe light when the glass is 2.5 m high or more.
 - The surfaces Carbon draws as lit windows (effect 25) and signs (effect 4) glow at night with the strength of this game's
   lit signs, and not by day.
+
+- A placement Rockport's rules hide (the barriers of races) gives no light.
+- The models of the elevated railway (`SKYTRAIN...`) are kept: its lamps hang under the track.
 
 The lights follow the street-light switches, budgets, shadows and damage rules of Rockport's.
 

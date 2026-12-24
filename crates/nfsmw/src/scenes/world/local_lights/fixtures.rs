@@ -144,6 +144,9 @@ impl Fixture {
     }
 }
 
+/// The flag that keeps a placement out of every view (`docs/specs/scenery-visibility.md`): it gives no light either.
+const HIDDEN: u32 = 0x10;
+
 /// A placed object whose model carries fixtures: its place in its tile's list and the fixtures of its most
 /// detailed fixture-bearing LOD.
 #[derive(Clone, Debug)]
@@ -161,7 +164,7 @@ impl FixturePlace {
         fixtures: impl Fn(MeshHandle) -> Option<Arc<[Fixture]>>,
     ) -> Vec<Self> {
         let mut index = Vec::new();
-        for (place, p) in placed.iter().enumerate() {
+        for (place, p) in placed.iter().enumerate().filter(|(_, p)| p.flags & HIDDEN == 0) {
             let Some(found) = p.lods.iter().flatten().find_map(|&mesh| fixtures(mesh)) else { continue };
             let Ok(place) = u32::try_from(place) else { break };
             let mut glass_lods = 0;
