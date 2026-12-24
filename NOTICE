@@ -111,6 +111,11 @@ GPUOpen-LibrariesAndSDKs/FidelityFX-SDK — https://github.com/GPUOpen-Libraries
   for the bindings. The MIT notice is kept at the top of every file in libs/fsr3-wgpu/src/shaders/. The
   upstream files are not vendored; the list is in libs/fsr3-wgpu/README.md.
 
+gfx-rs/wgpu — https://github.com/gfx-rs/wgpu — MIT OR Apache-2.0
+  Copyright (c) 2025 The gfx-rs developers
+  vendor/wgpu-hal is the published crate wgpu-hal 30.0.1 with pull request 11000 applied; vendor/README.md lists the
+  changes and both licences are in that folder.
+
 nfrechette/acl (Animation Compression Library) — https://github.com/nfrechette/acl — MIT
   Copyright (c) 2017 Nicholas Frechette & Animation Compression Library contributors
   Read at commit 3ee568542eca4428e1041908b4a644b98e7885bd (develop, 2025-09-13; compressed-track buffer revisions 9

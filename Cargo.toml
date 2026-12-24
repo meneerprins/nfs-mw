@@ -6,6 +6,8 @@ resolver = "3"
 # mods/nfsmw-2012-content is the one mod built with the workspace. The example mods (mods/hello and mods/lang-pack)
 # are not members: mods/hello is its own workspace and is built on demand (`cargo build --manifest-path mods/hello/Cargo.toml`).
 members = ["libs/*", "crates/*", "xtask", "mods/nfsmw-2012-content", "mods/ride6-bikes", "mods/ride6-tracks", "mods/fairhaven", "mods/ac-handling"]
+# Patched copies of crates.io crates (`[patch.crates-io]` below) keep their own lints and are not members.
+exclude = ["vendor"]
 # Every lib except the optional Bevy renderer, so a plain `cargo build` at the root never compiles bevy_render
 # (`--workspace` and `-p blackbox-bevy-render` still reach it). Add new libs here.
 default-members = [
@@ -236,6 +238,10 @@ winreg = "0.56"
 # author (COPYING in the repo). Pinned to a commit; not on crates.io. deny.toml lists the repo.
 nihav_core = { git = "https://github.com/ruffle-rs/nihav-vp6", rev = "12d0bdf10a85641dc2de3d6900c747894431ed77" }
 nihav_duck = { git = "https://github.com/ruffle-rs/nihav-vp6", rev = "12d0bdf10a85641dc2de3d6900c747894431ed77" }
+
+# wgpu-hal 30.0.1 with one upstream fix that no release has yet; vendor/README.md says which and when to drop it.
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
