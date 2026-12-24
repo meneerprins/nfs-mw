@@ -7,6 +7,7 @@ mod contact;
 mod embers;
 mod fireball;
 mod motion;
+mod puffs;
 mod surge;
 
 #[cfg(test)]
@@ -22,6 +23,7 @@ pub(super) struct Enhanced {
     motion: motion::Motion,
     surge: surge::Surge,
     burn: fireball::Burn,
+    puffs: puffs::Puffs,
     /// Pressure of the latest burn, held while its last gas burns out.
     burn_strength: f32,
     visual_motion: Option<motion::Motion>,
@@ -55,7 +57,6 @@ impl Enhanced {
             return;
         }
         self.surge.present(dt);
-        self.burn.advance(dt, self.was_burning);
         self.sparks.present(dt, pose);
         match &mut self.visual_bursts {
             Some(bursts) => bursts.present(&self.bursts, dt),
@@ -73,6 +74,8 @@ impl Enhanced {
         let motion = self.visual_motion.get_or_insert_with(Default::default);
         motion.step(dt, pose, velocity);
         let speed = motion.speed;
+        let shown = motion.velocity;
+        self.advance_fireball(dt, pose, shown);
         let rate = self.flow_rate(speed);
         match &mut self.visual_time {
             Some(time) => *time += dt * rate,
@@ -206,6 +209,7 @@ impl Enhanced {
         self.motion = motion::Motion::default();
         self.surge = Default::default();
         self.burn = Default::default();
+        self.puffs = Default::default();
         self.was_burning = false;
         self.nitrous = 0.0;
         self.pressure = 0.0;

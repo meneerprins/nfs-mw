@@ -33,6 +33,10 @@ pub struct ExhaustSelection {
     pub pulse: u16,
     #[serde(skip_serializing)]
     pub glow: u16,
+    #[serde(skip_serializing)]
+    pub sparks: u16,
+    #[serde(skip_serializing)]
+    pub smoke: u16,
 }
 
 impl Default for ExhaustSelection {
@@ -54,6 +58,8 @@ impl Default for ExhaustSelection {
             blast: style.blast,
             pulse: style.pulse,
             glow: style.glow,
+            sparks: style.sparks,
+            smoke: style.smoke,
         }
     }
 }
@@ -91,6 +97,8 @@ impl ExhaustSelection {
             blast: self.blast,
             pulse: self.pulse,
             glow: self.glow,
+            sparks: self.sparks,
+            smoke: self.smoke,
         }
     }
 
@@ -108,6 +116,8 @@ impl ExhaustSelection {
         self.blast = style.blast;
         self.pulse = style.pulse;
         self.glow = style.glow;
+        self.sparks = style.sparks;
+        self.smoke = style.smoke;
     }
     pub fn validate(&self) -> anyhow::Result<()> {
         self.style().validate()

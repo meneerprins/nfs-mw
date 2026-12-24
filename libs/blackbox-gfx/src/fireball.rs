@@ -1,4 +1,4 @@
-//! A rolling ball of burning gas on a curved path, as opposed to a thin straight jet.
+//! Burning gas that streams out of a pipe, flares and tears apart on a curved path, as opposed to a steady jet.
 use glam::{Mat4, Vec3};
 
 /// The path is a quadratic curve in world metres from the nozzle, so gas leaving a side pipe can be swept back along
@@ -19,13 +19,26 @@ pub struct Fireball {
     pub back: f32,
     /// How white-hot the inside burns: 0 keeps the flame's own colours, 1 is the usual heat.
     pub core: f32,
-    /// Strength of the light it throws on its surroundings.
+    /// Strength of the light it throws on its surroundings, at this moment.
     pub glow: f32,
+    /// How unevenly it burns: 0 is a steady torch, 1 is usual, up to 2.
+    pub erratic: f32,
 }
 
 impl Fireball {
     /// Turbulence throws wisps this far beyond the nominal radius.
-    const REACH: f32 = 1.7;
+    const REACH: f32 = 2.3;
+
+    /// Fuel in the gas that left the pipe at `born` seconds: mostly bursts, now and then next to nothing. The shader
+    /// evaluates the same function, so light, sparks and smoke can follow the flame.
+    pub fn supply(born: f32, seed: f32) -> f32 {
+        let salt = (seed * 4096.0) as u32;
+        let mixed = 0.50 * wander(born * 41.0, salt)
+            + 0.28 * wander(born * 97.0, salt.wrapping_add(1))
+            + 0.22 * wander(born * 13.0, salt.wrapping_add(2));
+        let t = ((mixed - 0.32) / 0.36).clamp(0.0, 1.0);
+        0.05 + 1.45 * t * t * (3.0 - 2.0 * t)
+    }
 
     /// The point at `at` (0 to 1) along the path, from the nozzle.
     pub fn along(&self, at: f32) -> Vec3 {
@@ -52,9 +65,36 @@ impl Fireball {
     }
 }
 
+fn dice(cell: i32, salt: u32) -> f32 {
+    let mut hash = (cell as u32).wrapping_mul(0x9e37_79b9) ^ salt.wrapping_mul(0x85eb_ca6b);
+    hash = (hash ^ (hash >> 15)).wrapping_mul(0x2c1b_3c6d);
+    hash = (hash ^ (hash >> 12)).wrapping_mul(0x297a_2d39);
+    ((hash ^ (hash >> 15)) >> 8) as f32 / 16_777_216.0
+}
+
+/// A value that wanders between 0 and 1, about once per unit of `at`.
+fn wander(at: f32, salt: u32) -> f32 {
+    let cell = at.floor();
+    let t = at - cell;
+    let (from, to) = (dice(cell as i32, salt), dice(cell as i32 + 1, salt));
+    from + (to - from) * t * t * (3.0 - 2.0 * t)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fuel_comes_in_irregular_bursts_with_gaps() {
+        let fuel: Vec<_> = (0..2000).map(|i| Fireball::supply(i as f32 / 200.0, 3.7)).collect();
+        assert!(fuel.iter().all(|f| (0.049..=1.501).contains(f)));
+        let rich = fuel.iter().filter(|f| **f > 1.0).count();
+        let lean = fuel.iter().filter(|f| **f < 0.35).count();
+        assert!((400..1400).contains(&rich) && (100..900).contains(&lean), "{rich} rich, {lean} lean");
+        let other: Vec<_> = (0..2000).map(|i| Fireball::supply(i as f32 / 200.0, 3.7 + 7.17)).collect();
+        let alike = fuel.iter().zip(&other).filter(|(a, b)| (**a - **b).abs() < 0.1).count();
+        assert!(alike < 700, "two pipes burn alike in {alike} of 2000 moments");
+    }
 
     #[test]
     fn bounds_hold_a_side_plume_that_is_swept_back() {
@@ -68,6 +108,7 @@ mod tests {
             back: 0.0,
             core: 1.0,
             glow: 1.0,
+            erratic: 1.0,
         };
         let inverse = ball.bounds().inverse();
         for step in 0..=10 {

@@ -139,6 +139,7 @@ fn flame_volumes_clip_at_opaque_surfaces_and_change_with_time() {
         back: -1.0,
         core: 1.0,
         glow: 1.0,
+        erratic: 1.0,
     };
     let volume = &mut gas_and_ball.flames[0];
     volume.to_world = ball.bounds();

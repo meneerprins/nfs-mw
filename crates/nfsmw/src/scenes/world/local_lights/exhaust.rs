@@ -71,7 +71,7 @@ fn fireball(jet: &FlameVolume, ball: &Fireball) -> Option<LocalLight> {
     let root = glam::Vec4::from_array(a.root_color).truncate();
     let tail = glam::Vec4::from_array(a.tail_color).truncate();
     Some(LocalLight {
-        position: (ball.nozzle + ball.along(0.42) + Vec3::Z * 0.10).to_array(),
+        position: (ball.nozzle + ball.along(0.42) + Vec3::Z * 0.42).to_array(),
         direction: (Vec3::NEG_Z + 0.25 * ball.tip.normalize_or_zero()).normalize().to_array(),
         casts_shadow: false,
         shadow_exclude: None,
@@ -79,7 +79,7 @@ fn fireball(jet: &FlameVolume, ball: &Fireball) -> Option<LocalLight> {
         range: 2.6,
         outer_cos: 0.06,
         inner_cos: 0.80,
-        color: (root.lerp(tail, 0.62) * (1.0 * power).min(3.0)).to_array(),
+        color: (root.lerp(tail, 0.62) * (0.52 * power).min(1.6)).to_array(),
     })
 }
 
@@ -196,6 +196,7 @@ mod tests {
             back: -1.0,
             core: 1.0,
             glow: 1.0,
+            erratic: 1.0,
         };
         let mut jet = FlameVolume {
             texture: TextureHandle::from_raw(1),

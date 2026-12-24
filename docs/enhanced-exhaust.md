@@ -61,24 +61,30 @@ The rocket plume was not selected as the car flame's visual target.
 
 ## Street race flame
 
-The flame type Fireball replaces the thin jet with a rolling ball of fire. Its looks differ in colour only. Its shader, `fireball.wgsl`, is this
-project's own work and uses neither the THREE.Fire lookup nor the simplex port. The visual target is the nitrous of
-early 2000s street racing films: a small hot root, fat torn gas, and light on everything around it.
+The flame type Fireball replaces the steady jet with burning gas that shoots out of the pipe, flares and tears apart.
+Its looks differ in colour only. Its shader, `fireball.wgsl`, is this project's own work and uses neither the THREE.Fire
+lookup nor the simplex port. The visual target is the nitrous of early 2000s street racing films.
 
-- The gas follows a quadratic curve in world metres. It leaves along the pipe. Air across the pipe stops it sooner and
-  sweeps it back, air along the pipe draws it out. Rear and side pipes therefore need no separate shapes.
-- Large eddies displace the gas and smaller ones tear its edge. Both come from a 64-voxel tiling noise volume, baked
-  once at the first upload. Pulses of combustion travel down the flame.
-- Ignition starts at the pipe with a short, larger blast. After release the last gas leaves the pipe and burns out.
-  Both run on the picture's clock, so Speedbreaker slows them.
+- Gas leaves the pipe at about 18 m/s and is braked by the air. Its age at any point of the path follows from that drag,
+  so one frame shows about a tenth of a second of combustion and nothing in it repeats a few frames later.
+- Fuel, direction and the point where the stream breaks up are drawn at random as the gas leaves and travel with it.
+  Bursts, gaps, kinks and loose tongues run down the flame instead of a pulse of its size.
+- Detail comes from a 64-voxel tiling noise volume in coordinates that move with the gas: streaks near the pipe, folds
+  where it slows. It burns in thin sheets where it meets air. Old gas is thin, so the hot stream shows from behind.
+- The path is a quadratic curve in world metres. Air across the pipe stops the gas sooner and sweeps it back, air along
+  the pipe draws it out. Rear and side pipes therefore need no separate shapes.
+- Ignition is a short, larger blast. After release the last gas leaves the pipe and burns out. Both run on the
+  picture's clock, so Speedbreaker slows them.
+- `Fireball::supply` is the shader's fuel function on the CPU. The light on the road and the bodywork, the sparks and
+  the smoke follow it, so they flicker with the flame.
+- Sparks and puffs of gas come with ignition and the hardest bursts, a last puff with the release.
 - Pipes closer together than 24 cm share their gas: a quad exhaust burns as two broad flames.
-- Two lights take the place of the jet's small ones: one for the road and one for the panel around the pipe.
 - Wall and road contact, refraction and brightness adaptation work as for the jet.
 
-Its own sliders set the heat of the core, the light on the car and the road, the ignition blast and the pulsing.
-`kind = "fireball"` in `[exhaust_style]` stores the choice. It is left out for the jet, and its sliders at 100%, because versions without the
-fireball refuse a table with unknown fields. The sliders keep their meaning, relative to the look's own size. The kind is
-shared by all cars and colours are not, so a car with the jet's default colours burns in the fireball's own.
+Its own sliders set the heat of the core, the light, the sparks, the smoke, the ignition blast and how much it
+sputters. They are stored with `kind = "fireball"` in a table of their own, `[fireball_exhaust]`, because versions
+without the fireball refuse a whole `[exhaust_style]` with fields they do not know. The kind is shared by all cars and
+colours are not, so a car with the jet's default colours burns in the fireball's own.
 
 ## Heat, reflections and combustion
 

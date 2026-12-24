@@ -44,7 +44,7 @@ fn flame(ui: &mut egui::Ui, value: &mut ExhaustSelection) {
         FlameKind::Jet => "Jet".to_owned(),
         FlameKind::Fireball => "Fireball".to_owned(),
     };
-    let help = "A thin jet, or a fat ball of rolling fire. The same for every car.";
+    let help = "A thin, steady jet, or a wild burst of fire that flares and tears apart. The same for every car.";
     kit::pick_named(ui, "Flame type", &mut value.kind, &kinds, d.kind, kind, help);
     let ((mut root, mut tail), d) = match value.kind {
         FlameKind::Jet => ((value.root, value.tail), d),
@@ -67,6 +67,12 @@ fn flame(ui: &mut egui::Ui, value: &mut ExhaustSelection) {
         for (label, field, help) in [
             ("Core heat", &mut value.core, "How white-hot the inside burns. At 0% only your colours are left."),
             ("Light", &mut value.glow, "How much light the flame throws on the car and the road."),
+            (
+                "Sparks",
+                &mut value.sparks,
+                "Sparks that fly out as it lights and with the hardest bursts. Seen while driving.",
+            ),
+            ("Smoke puffs", &mut value.smoke, "Puffs of gas as it lights, bursts and goes out. Seen while driving."),
         ] {
             kit::slider(ui, label, field, 0..=200, 100, Fmt::PERCENT, help);
         }
@@ -85,7 +91,7 @@ fn flame(ui: &mut egui::Ui, value: &mut ExhaustSelection) {
         }
         for (label, field, help) in [
             ("Ignition blast", &mut value.blast, "How much the flame flares up as it lights. Seen while driving."),
-            ("Pulsing", &mut value.pulse, "How unevenly it burns."),
+            ("Sputter", &mut value.pulse, "How unevenly it burns: a steady torch at 0%, wild bursts and gaps at 200%."),
         ] {
             kit::slider(ui, label, field, 0..=200, 100, Fmt::PERCENT, help);
         }

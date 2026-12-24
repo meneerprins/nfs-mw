@@ -29,13 +29,23 @@ fn capture(renderer: &mut Renderer, frame: &FrameParams, instances: &[Instance],
     renderer.read_output().unwrap().unwrap()
 }
 
-/// `NFSMW_EXHAUST_LOOK=street` or `pink` captures a fireball instead of the default jet.
+/// `NFSMW_EXHAUST_LOOK` captures a fireball instead of the default jet. `NFSMW_EXHAUST_STYLE` sets sliders, in the form of
+/// the `[exhaust_style]` table.
 fn look() -> crate::garage::ExhaustSelection {
-    match std::env::var("NFSMW_EXHAUST_LOOK").as_deref() {
-        Ok("street") => crate::garage::ExhaustSelection::street(),
-        Ok("pink") => crate::garage::ExhaustSelection::hot_pink(),
+    use crate::garage::ExhaustSelection;
+    let mut look = match std::env::var("NFSMW_EXHAUST_LOOK").as_deref() {
+        Ok("street") => ExhaustSelection::street(),
+        Ok("pink") => ExhaustSelection::hot_pink(),
+        Ok("ice") => ExhaustSelection::ice(),
+        Ok("inferno") => ExhaustSelection::inferno(),
+        Ok("toxic") => ExhaustSelection::toxic(),
         _ => Default::default(),
+    };
+    if let Ok(style) = std::env::var("NFSMW_EXHAUST_STYLE") {
+        let kind = look.kind;
+        look.set_style(crate::settings::ExhaustStyle { kind, ..toml::from_str(&style).unwrap() });
     }
+    look
 }
 
 #[test]

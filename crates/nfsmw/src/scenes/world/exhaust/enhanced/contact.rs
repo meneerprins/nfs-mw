@@ -106,8 +106,11 @@ pub(super) fn apply(
         return;
     }
     let proximity = (1.0 - height / 1.1).max(0.0).sqrt();
-    let flicker =
-        0.88 + 0.08 * (volume.time * 2.2 + volume.seed).sin() + 0.04 * (volume.time * 4.1 + volume.seed * 3.0).sin();
+    let wave = |rate: f32, phase: f32| (volume.time * rate + volume.seed * phase).sin();
+    let flicker = match &volume.appearance.fireball {
+        Some(ball) => ball.glow.min(1.5),
+        None => 0.88 + 0.08 * wave(2.2, 1.0) + 0.04 * wave(4.1, 3.0),
+    };
     let mut colour = [255, 170, 80, 0];
     if volume.blue || volume.appearance.hot_core > 0.0 {
         let mix = ((height - 0.05) / 0.4).clamp(0.0, 1.0);
