@@ -103,7 +103,7 @@ fn vertex_bytes(run: &[GroupSource], layout: &SolidLayout) -> Vec<u8> {
 }
 
 /// Bytes of a tangent-effect vertex.
-const TANGENT_VERTEX_STRIDE: usize = 60;
+pub(super) const TANGENT_VERTEX_STRIDE: usize = 60;
 
 /// The second UV set (a copy of the first) and the tangent that follow the 36 common bytes.
 fn push_tangent_tail(out: &mut Vec<u8>, v: &Vertex, tangent: [f32; 4]) {

@@ -219,7 +219,7 @@ the tables above:
 - **Material names** (`00134C02`): one chunk per shading group, in order, NUL-terminated and padded to a multiple of 4
   (`BODY_CHROME`, `WINDOW_FRONT`, `DECAL1`, ...).
 
-Not written: the vertex layouts other than the 36-byte one, and `00134017` to `00134019` (normal smoothing, on 137 of
+Not written: the vertex layouts other than the 36-byte one and the 60-byte one of the tangent effects, and `00134017` to `00134019` (normal smoothing, on 137 of
 the 414 solids compared). Whether the game accepts a custom file that leaves them out is **[unconfirmed]**.
 
 ## Skinned vertices and bones

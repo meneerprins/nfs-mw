@@ -321,6 +321,18 @@ fn a_section_with_nothing_to_replace_is_left_alone() {
 }
 
 #[test]
+fn a_relief_mapped_model_keeps_its_tangents_when_it_is_fitted() {
+    let mut source = SolidSource::from_solid(&tree("WALL", "WALLTEX", 10.0, 3.0, 0)).unwrap();
+    source.groups.truncate(1);
+    source.groups[0].effect_id = 3;
+    source.groups[0].tangents = vec![[0.6, 0.0, 0.8, -1.0]; 4];
+    let fitted = fit(&write(source), &tree("STOCK", "STOCKTEX", 20.0, 3.0, 0), SwapFit::Height).unwrap();
+    assert_eq!((fitted.groups[0].effect_id, fitted.vertex_buffers[0].stride), (3, 60));
+    let [x, y, z, side] = fitted.tangent(0);
+    assert!((x * x + y * y + z * z - 1.0).abs() < 1e-4 && z > 0.5 && side == -1.0);
+}
+
+#[test]
 fn the_name_of_a_world_copy_gives_the_solid_it_was_made_of() {
     assert_eq!(world_copy_base("XT_CEDARM_1B_JG_00_DEINST12_T5"), Some("XT_CEDARM_1B_JG_00"));
     assert_eq!(world_copy_base("XT_CT_TREELINE1_1B_00_DEINST0_X0"), Some("XT_CT_TREELINE1_1B_00"));
