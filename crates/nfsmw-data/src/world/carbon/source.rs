@@ -30,7 +30,7 @@ pub struct CarbonSections {
     collision: HashMap<i16, CollisionPack>,
     stream: PathBuf,
     /// Made here, not read: the last of them.
-    bridge: Bridge,
+    made: Vec<Bridge>,
     /// The keys of the collections the placements of the breakers take (`breakers/`).
     breakers: HashSet<u32>,
 }
@@ -42,9 +42,9 @@ impl CarbonSections {
         canyon: HashSet<i16>,
         collision: HashMap<i16, CollisionPack>,
         stream: PathBuf,
-        bridge: Bridge,
+        made: Vec<Bridge>,
     ) -> Self {
-        Self { first, sections, canyon, collision, stream, bridge, breakers: HashSet::new() }
+        Self { first, sections, canyon, collision, stream, made, breakers: HashSet::new() }
     }
 
     /// The same, with the placements of the breakers taking `adopted`, the keys of Carbon's own collections.
@@ -74,22 +74,23 @@ impl CarbonSections {
         index.checked_sub(self.first).and_then(|i| self.sections.get(i)).context("no such section of Carbon's")
     }
 
-    fn is_bridge(&self, index: usize) -> bool {
-        index == self.first + self.sections.len()
+    /// The section made here with this index.
+    fn made(&self, index: usize) -> Option<&Bridge> {
+        self.made.get(index.checked_sub(self.first + self.sections.len())?)
     }
 
     /// The static collision of section `index`.
     pub fn collision(&self, index: usize) -> Result<Vec<CollisionPack>> {
-        if self.is_bridge(index) {
-            return Ok(vec![self.bridge.collision.clone()]);
+        if let Some(made) = self.made(index) {
+            return Ok(made.collision.clone().into_iter().collect());
         }
         Ok(self.collision.get(&self.section(index)?.number).cloned().into_iter().collect())
     }
 
     /// Reads and parses section `index`, moved into this world.
     pub fn load(&self, index: usize) -> Result<SectionData> {
-        if self.is_bridge(index) {
-            return Ok(self.bridge(index));
+        if let Some(made) = self.made(index) {
+            return Ok(whole(index, made));
         }
         let section = self.section(index)?;
         let mut bytes = vec![0; section.size as usize];
@@ -121,20 +122,20 @@ impl CarbonSections {
         data.collision = self.collision(index)?;
         Ok(data)
     }
+}
 
-    fn bridge(&self, index: usize) -> SectionData {
-        SectionData {
-            index,
-            solids: self.bridge.solids.clone(),
-            textures: Vec::new(),
-            decoded: Vec::new(),
-            anims: Vec::new(),
-            scrolls: Vec::new(),
-            scenery: vec![self.bridge.scenery.clone()],
-            spawners: Vec::new(),
-            emitters: Vec::new(),
-            collision: vec![self.bridge.collision.clone()],
-            prepared: None,
-        }
+fn whole(index: usize, made: &Bridge) -> SectionData {
+    SectionData {
+        index,
+        solids: made.solids.clone(),
+        textures: Vec::new(),
+        decoded: Vec::new(),
+        anims: Vec::new(),
+        scrolls: Vec::new(),
+        scenery: vec![made.scenery.clone()],
+        spawners: Vec::new(),
+        emitters: Vec::new(),
+        collision: made.collision.clone().into_iter().collect(),
+        prepared: None,
     }
 }

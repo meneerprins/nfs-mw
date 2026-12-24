@@ -20,9 +20,8 @@ const SHORE: [f32; 2] = [100.0, 82.0];
 const SEEN_FROM: f32 = 1500.0;
 /// The zones of Palmont this near to the end of the bridge add what they see to what the bridge's zone does.
 const SEEN_BEYOND: f32 = 450.0;
-/// The zones of Palmont this near to it show the canyon, whose nearest hill the section of the bridge closes: that would stand
-/// alone on the horizon.
-const SEEN_BACK: f32 = 3000.0;
+/// The zones of Palmont this near to it show the canyon. Farther off its hills show the sides Carbon left open.
+const SEEN_BACK: f32 = 1500.0;
 /// The zones of the canyon this near to the start of the bridge see what the bridge's does: Palmont is in view from there,
 /// and loads before the bridge is reached.
 const SEEN_BEFORE: f32 = 500.0;
@@ -32,6 +31,7 @@ const SEEN_BEFORE: f32 = 500.0;
 pub struct Numbers {
     /// Its far section is the one that holds all of them.
     pub bridge: i16,
+    /// Its far section holds the side of the canyon's last hill.
     pub tunnel: i16,
 }
 
@@ -51,6 +51,7 @@ impl Numbers {
 /// Adds the zones `numbers`.
 pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
     let section = visible.numbering().far_of(numbers.bridge);
+    let hill = visible.numbering().far_of(numbers.tunnel);
     let (bridge, exit) = (&bridge().line, exit());
     let near: Vec<i16> = visible
         .drivable
@@ -79,8 +80,10 @@ pub fn join(visible: &mut VisibleSections, numbers: Numbers) {
         seen
     };
     let ends = [zone_at(bridge, 0.0), zone_at(bridge, bridge.length)];
-    let canyon: Vec<i16> = view(ends[0].into_iter().collect()).into_iter().filter(|&s| s >= JOINED).collect();
-    let from_bridge = view(ends.into_iter().flatten().chain(beyond.map(|d| d.section)).collect());
+    let of_canyon = view(ends[0].into_iter().collect());
+    let canyon: Vec<i16> = of_canyon.into_iter().filter(|&s| s >= JOINED).chain([hill]).collect();
+    let mut from_bridge = view(ends.into_iter().flatten().chain(beyond.map(|d| d.section)).collect());
+    from_bridge.push(hill);
     let round = |along: f32, reach: f32| -> Vec<i16> {
         let [x, y, _] = bridge.at(along).position;
         let is_near = |s: i16| visible.boundary(s).is_some_and(|b| b.distance_outside([x, y]) < reach);

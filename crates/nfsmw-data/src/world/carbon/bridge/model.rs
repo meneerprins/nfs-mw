@@ -2,7 +2,7 @@
 //! road, barrier and tunnel textures, which the city's shared sets keep loaded.
 
 use blackbox_scenery::ScenerySection;
-use blackbox_scenery::build::section;
+use blackbox_scenery::build::{Placement, section};
 use blackbox_solid::Solid;
 
 use super::line::Station;
@@ -76,7 +76,7 @@ impl Face {
 /// The models and where they stand, as section `number`.
 pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let spans = roads().into_iter().flat_map(|road| road.spans().map(|(index, stations)| span(road, index, &stations)));
-    let shores = [shore::sea(), shore::bed(), shore::bank(), shore::flank(), feet::build()];
+    let shores = [shore::sea(), shore::bed(), shore::bank(), feet::build()];
     let portals = roads().into_iter().flat_map(tunnel::portals);
     let cuttings = roads().into_iter().filter_map(cutting::walls);
     let closed = routes::CLOSED.iter().enumerate().map(|(index, ends)| block(index, *ends));
@@ -85,11 +85,20 @@ pub fn build(number: u32) -> (Vec<Solid>, ScenerySection) {
     let (lamps, lamps_at) = lamps::build();
     solids.extend(lamps);
     placements.extend(lamps_at);
-    let scenery = section(number, &placements).unwrap_or_else(|e| {
-        log::error!("Carbon: the road between the cities is not drawn: {e:?}");
+    (solids, placed(number, &placements))
+}
+
+/// The side of the canyon's last hill, as section `number`.
+pub fn hill(number: u32) -> (Vec<Solid>, ScenerySection) {
+    let (solid, placement) = shore::flank().finish();
+    (vec![solid], placed(number, &[placement]))
+}
+
+fn placed(number: u32, placements: &[Placement]) -> ScenerySection {
+    section(number, placements).unwrap_or_else(|e| {
+        log::error!("Carbon: the land between the cities is not drawn: {e:?}");
         ScenerySection { section_number: number, infos: Vec::new(), instances: Vec::new(), override_hooks: Vec::new() }
-    });
-    (solids, scenery)
+    })
 }
 
 fn span(road: &Road, index: usize, stations: &[Station]) -> Mesh {

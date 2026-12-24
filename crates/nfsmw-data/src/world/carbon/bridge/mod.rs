@@ -31,12 +31,12 @@ pub use traffic::join as join_roads;
 pub use tunnel::track_zone;
 pub use zones::{Numbers, join as join_zones};
 
-/// Everything the section of the roads made here holds.
+/// Everything a section made here holds.
 pub struct Bridge {
     pub section: StreamingSection,
     pub solids: Vec<Solid>,
     pub scenery: ScenerySection,
-    pub collision: CollisionPack,
+    pub collision: Option<CollisionPack>,
 }
 
 impl Bridge {
@@ -45,19 +45,31 @@ impl Bridge {
         let (solids, scenery) = model::build(number as u32);
         let line = &bridge().line;
         let middle = line.at(line.length / 2.0).position;
-        let section = StreamingSection {
-            name: "+BRIDGE".into(),
-            number,
-            file_type: 0,
-            file_offset: 0,
-            size: 0,
-            compressed_size: 0,
-            perm_size: 0,
-            priority: 0,
-            center: [middle[0], middle[1]],
-            radius: line.length / 2.0,
-            checksum: 0,
-        };
-        Ok(Self { section, solids, scenery, collision: ground::build(number as u32)? })
+        let section = made("+BRIDGE", number, [middle[0], middle[1]], line.length / 2.0);
+        Ok(Self { section, solids, scenery, collision: Some(ground::build(number as u32)?) })
+    }
+
+    /// The side of the canyon's last hill as section `number`: it is drawn where that hill is and nowhere else.
+    pub fn hill(number: i16) -> Self {
+        let (solids, scenery) = model::hill(number as u32);
+        let section = made("+HILL", number, shore::HILL_MIDDLE, shore::HILL_RADIUS);
+        Self { section, solids, scenery, collision: None }
+    }
+}
+
+/// A section with no file behind it.
+fn made(name: &str, number: i16, center: [f32; 2], radius: f32) -> StreamingSection {
+    StreamingSection {
+        name: name.into(),
+        number,
+        file_type: 0,
+        file_offset: 0,
+        size: 0,
+        compressed_size: 0,
+        perm_size: 0,
+        priority: 0,
+        center,
+        radius,
+        checksum: 0,
     }
 }

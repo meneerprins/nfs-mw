@@ -207,19 +207,21 @@ impl WorldIndex {
         self.sections.extend(city.sections.iter().cloned());
         let numbers = bridge::Numbers::free(&self.visible, |n| self.sections.iter().any(|s| s.number == n))
             .context("no section numbers are left for the roads between the cities")?;
-        let bridge = Bridge::build(self.visible.numbering().far_of(numbers.bridge))?;
+        let numbering = self.visible.numbering();
+        let made =
+            vec![Bridge::build(numbering.far_of(numbers.bridge))?, Bridge::hill(numbering.far_of(numbers.tunnel))];
         if let Some(grid) = self.collision_grid.as_mut() {
-            let packs = HashMap::from([(bridge.section.number, bridge.collision.clone())]);
+            let pack = |made: &Bridge| Some((made.section.number, made.collision.clone()?));
+            let packs = made.iter().filter_map(pack).collect();
             grow_grid(grid, &packs)?;
         }
         bridge::join_zones(&mut self.visible, numbers);
         if let Some(net) = self.road_network.as_mut() {
             bridge::join_roads(net)?;
         }
-        self.sections.push(bridge.section.clone());
+        self.sections.extend(made.iter().map(|made| made.section.clone()));
         log::info!("Carbon: joined at ({:.0}, {:.0}), sections from {first}", OFFSET[0], OFFSET[1]);
-        Ok(CarbonSections::new(first, city.sections, city.canyon, collision, city.stream, bridge)
-            .with_breakers(adopted))
+        Ok(CarbonSections::new(first, city.sections, city.canyon, collision, city.stream, made).with_breakers(adopted))
     }
 }
 

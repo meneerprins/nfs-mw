@@ -101,6 +101,9 @@ const HILL: [[f32; 5]; 15] = [
     [-2036.0, 1406.0, 51.0, 0.2, -1.0],
     [-2012.8, 1404.1, 50.0, 0.0, -1.0],
 ];
+/// The middle of that edge and how far the hill reaches from it.
+pub const HILL_MIDDLE: [f32; 2] = [-2120.0, 1650.0];
+pub const HILL_RADIUS: f32 = 400.0;
 /// How the hill falls: the way out and the height, both as parts of the edge's height, and how much the way out differs
 /// from one stretch to the next.
 const SIDE: [[f32; 3]; 6] =
@@ -184,7 +187,7 @@ pub fn flank() -> Mesh {
         let out = (out + differs * (i as f32 * 2.4).sin()) * top;
         [x - west * out, y + north * out, top * height]
     };
-    let mut mesh = Mesh::new("CARBON_BRIDGE_FLANK".into(), [-2120.0, 1650.0, 150.0]);
+    let mut mesh = Mesh::new("CARBON_BRIDGE_FLANK".into(), [HILL_MIDDLE[0], HILL_MIDDLE[1], 150.0]);
     for (i, side) in (1..HILL.len()).flat_map(|i| SIDE.windows(2).map(move |side| (i, side))) {
         let corners = [place(i - 1, side[0]), place(i - 1, side[1]), place(i, side[0]), place(i, side[1])];
         let uv = |[x, y, z]: [f32; 3]| [(y + 0.3 * x) / ROCK_REPEAT, -z / ROCK_REPEAT];
