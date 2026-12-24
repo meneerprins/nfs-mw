@@ -8,6 +8,7 @@
 mod bridge;
 mod install;
 mod model;
+mod parked;
 mod place;
 mod props;
 mod source;

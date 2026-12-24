@@ -7,7 +7,7 @@ use blackbox_attrib::vlt_hash;
 use blackbox_scenery::ObjectSpawner;
 
 /// Carbon's collection and this game's that stands in for it.
-const KINDS: [(&str, &str); 32] = [
+const KINDS: [(&str, &str); 33] = [
     // Road signs, chevrons and median poles: Rockport's are medium metal posts.
     ("signpost", "mediummetalpost"),
     ("ironpole", "mediummetalpost"),
@@ -45,6 +45,8 @@ const KINDS: [(&str, &str); 32] = [
     ("petro_oilpipe", "largemetalobject"),
     ("petro_oilpipe_start", "largemetalobject"),
     ("petro_transformer", "largemetalobject"),
+    // The canyon road's guard rails.
+    ("togue_rail", "largemetalobject"),
     // A collapsing front, as Rockport's collapsing floors.
     ("buildingfacade", "heavyconcreteobject"),
 ];

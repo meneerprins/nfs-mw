@@ -10,7 +10,7 @@ use blackbox_collision::CollisionPack;
 use blackbox_streaming::StreamingSection;
 
 use super::bridge::{self, Bridge};
-use super::{model, place, props};
+use super::{model, parked, place, props};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
@@ -87,6 +87,8 @@ impl CarbonSections {
         data.solids.retain(|solid| !solid.name.starts_with(SKY));
         data.solids.iter_mut().for_each(model::adapt);
         data.scenery.iter_mut().for_each(place::scenery);
+        data.scenery.iter_mut().for_each(parked::scenery);
+        data.solids.iter_mut().for_each(parked::solid);
         data.spawners.iter_mut().for_each(place::spawner);
         data.spawners.iter_mut().for_each(props::react);
         bridge::clear(&mut data);
