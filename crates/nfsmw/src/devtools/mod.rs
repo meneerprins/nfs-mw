@@ -1,4 +1,4 @@
-//! Developer tools: the panels (F5, F6, F8, F11, F12 and the page L3+R3 opens), drawn with one set of widgets (`kit`), and the
+//! Developer tools: the panels (F5, F6, F7, F8, F11 and F12; L3+R3 for the first page), drawn with one set of widgets (`kit`), and the
 //! overlays over the game (`overlay.rs`). `docs/devtools.md` says how they fit together.
 
 pub(crate) mod car_list;

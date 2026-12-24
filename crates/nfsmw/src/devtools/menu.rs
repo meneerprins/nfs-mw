@@ -1,11 +1,14 @@
 //! The home page of the developer tools: what is wanted most often, one press away, and the way to every panel.
 
+use super::graphics_lab::{GraphicsLab, quick_weather};
 use super::kit::{self, Dock, Shell};
 use super::metrics::ShowMetrics;
 use super::panels::Panel;
+use super::world_panel::quick;
+use crate::extra_options::{Action, State};
+use crate::settings::Settings;
 
 /// What a row of the page asks for.
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum MenuAction {
     Open(Panel),
     Metrics(ShowMetrics),
@@ -16,23 +19,22 @@ pub(crate) enum MenuAction {
     Picture,
     /// A performance trace: start it, or stop the one that runs.
     ToggleTrace,
-    FreeCamera,
-    Pause(bool),
-    Repair,
-    Refill,
-    /// An hour of the day.
-    Hour(f32),
+    /// Something of the world.
+    Option(Action),
+    /// What went wrong, to say.
+    Failed(String),
 }
 
-/// What the page shows.
-pub(crate) struct MenuView {
+/// What the page shows and changes.
+pub(crate) struct MenuView<'a> {
+    /// The world's options; `None` while none is loaded.
+    pub state: Option<&'a mut State>,
+    pub lab: &'a mut GraphicsLab,
+    pub settings: &'a mut Settings,
     /// The scene has a garage to open.
     pub garage: bool,
-    pub metrics: ShowMetrics,
     pub shot: bool,
     pub recording: bool,
-    /// The free camera is on and the world is paused; `None` without a world to do that in.
-    pub world: Option<(bool, bool)>,
     /// The name of a `--hud-scenario` run.
     pub scenario: Option<&'static str>,
     pub status: String,
@@ -48,15 +50,14 @@ const PANELS: [(Panel, &str); 5] = [
     (Panel::Console, "every command"),
 ];
 
-const HOURS: [(&str, f32); 4] = [("Dawn", 6.0), ("Noon", 12.0), ("Dusk", 18.0), ("Night", 22.0)];
-
-pub(crate) fn show(ctx: &egui::Context, view: &MenuView) -> Vec<MenuAction> {
+pub(crate) fn show(ctx: &egui::Context, mut view: MenuView) -> Vec<MenuAction> {
     let mut actions = Vec::new();
+    let message = view.message.take();
     let shell = Shell {
         panel: Panel::Menu,
         sections: &["Home"],
         status: view.status.clone(),
-        message: view.message.as_deref(),
+        message: message.as_deref(),
         dock: Dock::Left,
     };
     shell.show(
@@ -64,8 +65,8 @@ pub(crate) fn show(ctx: &egui::Context, view: &MenuView) -> Vec<MenuAction> {
         &mut 0,
         |_| {},
         |ui, _| {
-            overlays(ui, view, &mut actions);
-            world(ui, view, &mut actions);
+            world(ui, &mut view, &mut actions);
+            overlays(ui, &view, &mut actions);
             kit::heading(ui, "Panels");
             for (panel, what) in PANELS {
                 let open = panel != Panel::Garage || view.garage;
@@ -86,7 +87,7 @@ pub(crate) fn show(ctx: &egui::Context, view: &MenuView) -> Vec<MenuAction> {
 
 fn overlays(ui: &mut egui::Ui, view: &MenuView, actions: &mut Vec<MenuAction>) {
     kit::heading(ui, "On screen");
-    let mut level = view.metrics;
+    let mut level = view.settings.show_metrics;
     if metrics_row(ui, &mut level) {
         actions.push(MenuAction::Metrics(level));
     }
@@ -123,31 +124,28 @@ pub(super) fn metrics_row(ui: &mut egui::Ui, level: &mut ShowMetrics) -> bool {
     kit::pick_named(ui, "Performance", level, &all, None, name, "Frame rate; Detailed adds the graph, CPU and GPU.")
 }
 
-fn world(ui: &mut egui::Ui, view: &MenuView, actions: &mut Vec<MenuAction>) {
-    kit::heading(ui, "World");
-    kit::needs(ui, view.world.is_some(), "Start driving first.", |ui| {
-        let (mut free, mut paused) = view.world.unwrap_or_default();
-        let help = "WASD to fly, Shift faster, mouse to look, wheel for speed.";
-        if kit::toggle(ui, "Free camera", &mut free, None, help) {
-            actions.push(MenuAction::FreeCamera);
-        }
-        if kit::toggle(ui, "Pause the world", &mut paused, None, "The camera still moves.") {
-            actions.push(MenuAction::Pause(paused));
-        }
-        if let Some(at) = kit::buttons(ui, "Time of day", &HOURS.map(|(name, _)| name), "") {
-            actions.push(MenuAction::Hour(HOURS[at].1));
-        }
-        match kit::buttons(ui, "Car", &["Repair", "Refill"], "Refill fills nitrous and Speedbreaker.") {
-            Some(0) => actions.push(MenuAction::Repair),
-            Some(_) => actions.push(MenuAction::Refill),
-            None => {}
-        }
+/// The time, the weather and what is switched most often while driving.
+fn world(ui: &mut egui::Ui, view: &mut MenuView, actions: &mut Vec<MenuAction>) {
+    let mut none = State::default();
+    let (state, missing) = match view.state.as_deref_mut() {
+        None => (&mut none, "Start driving first."),
+        Some(state) if !state.local_allowed => (state, "Only when playing alone."),
+        Some(state) => (state, ""),
+    };
+    let mut asked = Vec::new();
+    kit::heading(ui, "Time and weather");
+    kit::needs(ui, missing.is_empty(), missing, |ui| {
+        asked.extend(quick_weather(ui, view.lab, view.settings).map(Action::Environment));
     });
+    actions.extend(quick::view(ui, view.settings).map(MenuAction::Failed));
+    kit::needs(ui, missing.is_empty(), missing, |ui| quick::driving(ui, state, &mut asked));
+    actions.extend(asked.into_iter().map(MenuAction::Option));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devtools::kit::driver;
 
     #[test]
     fn every_panel_has_a_word_and_a_key_and_the_word_finds_it_again() {
@@ -163,5 +161,86 @@ mod tests {
         for panel in Panel::ALL.into_iter().filter(|panel| *panel != Panel::Menu) {
             assert!(PANELS.iter().any(|(listed, _)| *listed == panel), "{panel:?}");
         }
+    }
+
+    struct Home {
+        ctx: egui::Context,
+        state: State,
+        lab: GraphicsLab,
+        settings: Settings,
+        asked: Vec<MenuAction>,
+    }
+
+    impl Home {
+        fn new() -> Self {
+            Self {
+                ctx: egui::Context::default(),
+                state: State { local_allowed: true, ..Default::default() },
+                lab: GraphicsLab::seeing(crate::viewer::Environment::default()),
+                settings: Settings::from(crate::settings::Partial::default()),
+                asked: Vec::new(),
+            }
+        }
+
+        fn pass(&mut self, events: Vec<egui::Event>) -> Vec<egui::epaint::ClippedShape> {
+            driver::pass(&self.ctx, events, |ctx| {
+                let view = MenuView {
+                    state: Some(&mut self.state),
+                    lab: &mut self.lab,
+                    settings: &mut self.settings,
+                    garage: true,
+                    shot: false,
+                    recording: false,
+                    scenario: None,
+                    status: String::new(),
+                    message: None,
+                };
+                self.asked.extend(show(ctx, view));
+            })
+        }
+
+        fn choose(&mut self, label: &str, choice: &str) -> Option<crate::viewer::Environment> {
+            self.asked.clear();
+            driver::choose(&mut |events| self.pass(events), label, choice);
+            self.asked.iter().find_map(|action| match action {
+                MenuAction::Option(Action::Environment(value)) => Some(*value),
+                _ => None,
+            })
+        }
+
+        fn click(&mut self, label: &str) {
+            driver::click(&mut |events| self.pass(events), label);
+        }
+    }
+
+    #[test]
+    fn one_press_sets_the_hour_the_clouds_and_the_rain() {
+        let mut home = Home::new();
+        home.settings.appearance.lighting.full_day_night = false;
+        let storm = home.choose("By day", "Storm").expect("the world is told");
+        assert_eq!((storm.hour, storm.cloud_override), (15.0, Some(1.0)));
+        assert_eq!((home.settings.always_rain, home.settings.rain_amount.0), (true, 100));
+        assert!(!home.settings.appearance.lighting.full_day_night, "the day needs no nights");
+        let night = home.choose("By night", "Clear").expect("the world is told");
+        assert_eq!((night.hour, night.cloud_override), (22.0, Some(0.0)));
+        assert_eq!(home.settings.rain_amount.0, 0);
+        assert!(home.settings.appearance.lighting.full_day_night, "or it would stay dusk");
+    }
+
+    #[test]
+    fn the_clouds_the_rain_and_the_switches_are_set_apart() {
+        let mut home = Home::new();
+        let grey = home.choose("Clouds", "Overcast").expect("the world is told");
+        assert_eq!(grey.cloud_override, Some(1.0));
+        assert!(!home.settings.always_rain);
+        assert!(home.choose("Rain", "Light").is_none(), "the rain is a setting");
+        assert_eq!((home.settings.always_rain, home.settings.rain_amount.0), (true, 50));
+        home.click("Police");
+        home.click("Endless nitrous");
+        assert!(home.state.testing.police_off && home.state.testing.unlimited_nos);
+        assert!(!home.state.testing.traffic_off);
+        home.state.local_allowed = false;
+        home.click("Police");
+        assert!(home.state.testing.police_off, "nothing changes when others play too");
     }
 }

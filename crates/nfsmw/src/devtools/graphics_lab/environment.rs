@@ -33,7 +33,8 @@ pub(in crate::devtools) fn now(ui: &mut egui::Ui, lab: &mut GraphicsLab, setting
     }
 }
 
-fn time(ui: &mut egui::Ui, lab: &mut GraphicsLab, value: &mut Environment) {
+/// The hour of the day: the usual ones, and any other.
+pub(super) fn hour(ui: &mut egui::Ui, value: &mut Environment) {
     let names = HOURS.map(|(name, _)| name);
     let help = "Without Day and night, hours after dusk keep the light of dusk: the original has no night.";
     if let Some(at) = kit::buttons(ui, "Time of day", &names, help) {
@@ -45,6 +46,10 @@ fn time(ui: &mut egui::Ui, lab: &mut GraphicsLab, value: &mut Environment) {
     kit::needs(ui, own, "Set Sun to Clock.", |ui| {
         kit::slider(ui, "Clock", &mut value.hour, 0.0..=23.99, None, clock, "Clouds move along with it.");
     });
+}
+
+fn time(ui: &mut egui::Ui, lab: &mut GraphicsLab, value: &mut Environment) {
+    hour(ui, value);
     kit::group(ui, "Clock details", |ui| {
         let modes = [SunMode::CustomClock, SunMode::OriginalCycle, SunMode::FixedPhase];
         let name = |mode: &SunMode| match mode {
@@ -74,8 +79,7 @@ pub(in crate::devtools) fn clock_text(hour: f32) -> String {
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
-fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) {
-    kit::heading(ui, "Weather");
+pub(super) fn clouds(ui: &mut egui::Ui, value: &mut Environment) {
     let covers = [None, Some(0.0), Some(0.5), Some(1.0)];
     let name = |cover: &Option<f32>| match cover {
         None => "By place".to_owned(),
@@ -88,9 +92,37 @@ fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) 
     if kit::pick_named(ui, "Clouds", &mut value.cloud_override, &covers, Some(None), name, help) {
         value.settle_clouds = true;
     }
+}
+
+fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) {
+    kit::heading(ui, "Weather");
+    clouds(ui, value);
     if let Some(cover) = value.cloud_override.as_mut() {
         kit::slider(ui, "Cloud cover", cover, 0.0..=1.0, None, Fmt::NUMBER, "");
     }
+    rain(ui, settings);
+    let wets = [None, Some(0.0), Some(0.5), Some(1.0)];
+    let name = |wet: &Option<f32>| match wet {
+        None => "By rain".to_owned(),
+        Some(wet) if *wet <= 0.0 => "Dry".to_owned(),
+        Some(wet) if *wet >= 1.0 => "Wet".to_owned(),
+        Some(wet) if *wet == 0.5 => "Damp".to_owned(),
+        Some(wet) => format!("{:.0}%", wet * 100.0),
+    };
+    let help = "By rain gets wet in the rain and dries after it.";
+    kit::pick_named(ui, "Road", &mut value.road_wetness_override, &wets, Some(None), name, help);
+    if let Some(wet) = value.road_wetness_override.as_mut() {
+        kit::slider(ui, "Wetness", wet, 0.0..=1.0, None, Fmt::NUMBER, "");
+    }
+    let [clouds, target, rain] = [value.cloud_intensity, value.cloud_target, value.rain_intensity];
+    let wet = value.road_wetness;
+    kit::note(ui, &format!("Now: clouds {clouds:.2} (going to {target:.2}), rain {rain:.2}, wet {wet:.2}"));
+    if !value.authored_clouds {
+        kit::warn(ui, "The city's weather map is not loaded: By place stays clear.");
+    }
+}
+
+pub(super) fn rain(ui: &mut egui::Ui, settings: &mut Settings) {
     let mut rain = settings.always_rain.then_some(settings.rain_amount.0);
     let amounts = [None, Some(0), Some(50), Some(100)];
     let name = |rain: &Option<u8>| match rain {
@@ -111,25 +143,6 @@ fn weather(ui: &mut egui::Ui, value: &mut Environment, settings: &mut Settings) 
     ) {
         settings.always_rain = rain.is_some();
         settings.rain_amount.0 = rain.unwrap_or(100);
-    }
-    let wets = [None, Some(0.0), Some(0.5), Some(1.0)];
-    let name = |wet: &Option<f32>| match wet {
-        None => "By rain".to_owned(),
-        Some(wet) if *wet <= 0.0 => "Dry".to_owned(),
-        Some(wet) if *wet >= 1.0 => "Wet".to_owned(),
-        Some(wet) if *wet == 0.5 => "Damp".to_owned(),
-        Some(wet) => format!("{:.0}%", wet * 100.0),
-    };
-    let help = "By rain gets wet in the rain and dries after it.";
-    kit::pick_named(ui, "Road", &mut value.road_wetness_override, &wets, Some(None), name, help);
-    if let Some(wet) = value.road_wetness_override.as_mut() {
-        kit::slider(ui, "Wetness", wet, 0.0..=1.0, None, Fmt::NUMBER, "");
-    }
-    let [clouds, target, rain] = [value.cloud_intensity, value.cloud_target, value.rain_intensity];
-    let wet = value.road_wetness;
-    kit::note(ui, &format!("Now: clouds {clouds:.2} (going to {target:.2}), rain {rain:.2}, wet {wet:.2}"));
-    if !value.authored_clouds {
-        kit::warn(ui, "The city's weather map is not loaded: By place stays clear.");
     }
 }
 

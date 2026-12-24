@@ -1,6 +1,8 @@
+use crate::devtools::GraphicsLab;
 use crate::devtools::kit::driver;
 use crate::devtools::menu::{MenuAction, MenuView, show};
-use crate::devtools::metrics::ShowMetrics;
+use crate::extra_options::{Action, State};
+use crate::settings::{Partial, Settings};
 
 use super::state::{Button, Direction, Nav, PadInput, PadNav, press};
 
@@ -131,32 +133,45 @@ fn the_test_hook_presses_mean_what_the_buttons_do() {
 }
 
 /// The home page, walked with the events the controller makes.
-struct Home(egui::Context);
+struct Home {
+    ctx: egui::Context,
+    state: State,
+    lab: GraphicsLab,
+    settings: Settings,
+}
 
 impl Home {
     fn new() -> Self {
-        let home = Self(egui::Context::default());
+        let mut home = Self {
+            ctx: egui::Context::default(),
+            state: State { local_allowed: true, ..Default::default() },
+            lab: GraphicsLab::seeing(Default::default()),
+            settings: Settings::from(Partial::default()),
+        };
         home.pass(Vec::new());
         home
     }
 
-    fn pass(&self, events: Vec<egui::Event>) -> Vec<MenuAction> {
-        let view = MenuView {
-            garage: true,
-            metrics: ShowMetrics::Off,
-            shot: false,
-            recording: false,
-            world: Some((false, false)),
-            scenario: None,
-            status: String::new(),
-            message: None,
-        };
+    fn pass(&mut self, events: Vec<egui::Event>) -> Vec<MenuAction> {
         let mut actions = Vec::new();
-        driver::pass(&self.0, events, |ctx| actions = show(ctx, &view));
+        driver::pass(&self.ctx, events, |ctx| {
+            let view = MenuView {
+                state: Some(&mut self.state),
+                lab: &mut self.lab,
+                settings: &mut self.settings,
+                garage: true,
+                shot: false,
+                recording: false,
+                scenario: None,
+                status: String::new(),
+                message: None,
+            };
+            actions = show(ctx, view);
+        });
         actions
     }
 
-    fn press(&self, nav: Nav) -> Vec<MenuAction> {
+    fn press(&mut self, nav: Nav) -> Vec<MenuAction> {
         let mut events = Vec::new();
         super::system::translate(nav, self.focus().is_some(), false, &mut events);
         let actions = self.pass(events);
@@ -166,13 +181,13 @@ impl Home {
     }
 
     fn focus(&self) -> Option<egui::Id> {
-        self.0.memory(|memory| memory.focused())
+        self.ctx.memory(|memory| memory.focused())
     }
 }
 
 #[test]
 fn the_pad_walks_the_rows_through_egui_focus() {
-    let home = Home::new();
+    let mut home = Home::new();
     assert!(home.focus().is_none(), "nothing has the focus before the pad is used");
     home.press(Nav::Arrow(Direction::Down));
     let first = home.focus().expect("the first row has the focus");
@@ -185,10 +200,16 @@ fn the_pad_walks_the_rows_through_egui_focus() {
 
 #[test]
 fn the_pad_changes_the_row_it_is_on() {
-    let home = Home::new();
+    let mut home = Home::new();
     home.press(Nav::Arrow(Direction::Down));
-    let changed = home.press(Nav::Arrow(Direction::Right));
-    assert_eq!(changed, [MenuAction::Metrics(ShowMetrics::Basic)], "right steps the performance row");
-    home.press(Nav::Arrow(Direction::Down));
-    assert_eq!(home.press(Nav::Activate), [MenuAction::Shot(true)], "A flips a switch");
+    home.press(Nav::Arrow(Direction::Right));
+    let asked = home.press(Nav::Activate);
+    let [MenuAction::Option(Action::Environment(sunset))] = &asked[..] else { panic!("the sky does not change") };
+    assert_eq!(sunset.hour, 18.0, "right goes to the second look, A takes it");
+    for _ in 0..4 {
+        home.press(Nav::Arrow(Direction::Down));
+    }
+    home.press(Nav::Arrow(Direction::Right));
+    let clouds = home.lab.now().and_then(|now| now.cloud_override);
+    assert_eq!(clouds, Some(0.5), "right steps the clouds from clear to cloudy");
 }

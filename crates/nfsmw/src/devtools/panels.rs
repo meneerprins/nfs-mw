@@ -1,4 +1,4 @@
-//! Which developer panel is up, and the ways in and out of them that need no keyboard: the devtools menu, the vehicle panel (F11),
+//! Which developer panel is up, and the ways in and out of them that need no keyboard: the devtools menu (F7), the vehicle panel (F11),
 //! a controller's back button, and the `devtools` console command (`docs/devtools-vehicle.md`).
 //!
 //! The console, the graphics lab, the extra options and the garage overlay keep their own state and their own keys (F12, F8, F5,
@@ -53,7 +53,7 @@ impl Panel {
     /// The key that opens it.
     pub(crate) fn key(self) -> &'static str {
         match self {
-            Self::Menu => "L3+R3",
+            Self::Menu => "F7",
             Self::Console => "F12",
             Self::GraphicsLab => "F8",
             Self::ExtraOptions => "F5",
@@ -337,13 +337,16 @@ impl Panels<'_> {
     }
 }
 
-/// F11 opens and closes the vehicle panel; the requests of the controller and the console are served.
+/// F7 opens and closes the home page and F11 the vehicle panel; the requests of the controller and the console are served.
 fn apply(mut panels: Panels, mut keys: ResMut<ButtonInput<KeyCode>>) {
-    if keys.just_pressed(KeyCode::F11) {
-        keys.reset(KeyCode::F11);
-        let request = match panels.state.vehicle {
+    for (key, panel) in [(KeyCode::F7, Panel::Menu), (KeyCode::F11, Panel::Vehicle)] {
+        if !keys.just_pressed(key) {
+            continue;
+        }
+        keys.reset(key);
+        let request = match panels.which() == Some(panel) {
             true => Request::CloseAll,
-            false => Request::Open { panel: Panel::Vehicle, from_menu: false },
+            false => Request::Open { panel, from_menu: false },
         };
         panels.state.request(request);
     }

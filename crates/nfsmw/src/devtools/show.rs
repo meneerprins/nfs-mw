@@ -7,10 +7,8 @@ use super::panels::{DevPanels, Panel, Request, VehiclePage};
 use super::shot::Shot;
 use super::{hud_scenarios, picture, vehicle, world_panel};
 use crate::app::{Host, Picture};
-use crate::extra_options::Action;
 use crate::garage::hosted;
 use crate::settings::Settings;
-use crate::viewer::SunMode;
 
 /// What every panel may read or change.
 pub(super) struct Panels<'a> {
@@ -42,18 +40,19 @@ impl Panels<'_> {
     }
 
     pub(super) fn home(&mut self) {
-        let world = self.host.scene.extra_options().filter(|state| state.local_allowed);
+        graphics_lab::read_environment(self.lab, self.host.scene.as_ref());
         let view = MenuView {
-            world: world.map(|state| (state.freecam, state.testing.paused)),
             garage: self.host.scene.garage().is_some(),
-            metrics: self.settings.show_metrics,
+            state: self.host.scene.extra_options(),
             shot: self.dev.prefs.shot,
             recording: self.lab.recorder.recording(),
+            lab: self.lab,
+            settings: self.settings,
             scenario: self.scenario.map(|active| active.0.name()),
             status: self.metrics.short_line(),
             message: self.dev.message.clone(),
         };
-        for action in menu::show(self.ctx, &view) {
+        for action in menu::show(self.ctx, view) {
             self.home_action(action);
         }
     }
@@ -89,20 +88,8 @@ impl Panels<'_> {
                 self.lab.recorder.toggle();
                 None
             }
-            MenuAction::Pause(paused) => {
-                if let Some(state) = self.host.scene.extra_options() {
-                    state.testing.paused = paused;
-                }
-                None
-            }
-            MenuAction::FreeCamera => Some(world_panel::option(self.host, Action::Freecam)),
-            MenuAction::Repair => Some(world_panel::option(self.host, Action::Repair)),
-            MenuAction::Refill => Some(world_panel::option(self.host, Action::Refill)),
-            MenuAction::Hour(hour) => self.host.scene.environment().map(|mut now| {
-                now.sun_mode = SunMode::CustomClock;
-                now.hour = hour;
-                world_panel::option(self.host, Action::Environment(now))
-            }),
+            MenuAction::Option(action) => Some(world_panel::option(self.host, action)),
+            MenuAction::Failed(error) => Some(error),
         };
         if let Some(said) = said {
             self.dev.message = Some(said);

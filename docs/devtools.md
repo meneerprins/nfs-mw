@@ -5,7 +5,7 @@ tabs, each panel's pages are listed at its left, and every row has its name at t
 
 | Panel | Key | What is in it |
 |---|---|---|
-| **Home** | L3 + R3 | what is wanted most: overlays, free camera, pause, time of day, repair; and the way to every panel |
+| **Home** | F7, L3 + R3 | what is changed most: the time and the weather, the view, police, traffic, endless nitrous, repair, free camera, overlays; and the way to every panel |
 | **World** | F5 | weather, camera, places, traffic, police, cars to put on the road, testing, overlays ([extra-options.md](extra-options.md)) |
 | **Cars** | F6 | the car to drive, the exhaust flames every car shares ([garage-overlay.md](garage-overlay.md)) |
 | **Graphics** | F8 | everything about the picture ([graphics-lab.md](graphics-lab.md)) |
@@ -39,6 +39,12 @@ stays until the page is left, so it can be changed again.
 **The game does not read the controller while a panel is up**, and the mouse is free. L3 + R3 is read from the controller directly, so it
 works whatever is rebound, and it closes whatever is open. A shop's own transaction owns its input and is never touched by these tools.
 The controller cannot type: names and console lines need a keyboard.
+
+## Quick settings
+
+Home has the rows that are changed most often, the same ones as in World. *By day* and *By night* set the hour, the clouds and the rain in one
+press; the rows under them change one of these. *By night* turns on Day and night (Graphics, Sky) when it is off, or it would stay dusk.
+Weather that is picked in a panel shows at once, wet roads included, also while the panel holds the world still.
 
 ## Overlays
 
@@ -114,7 +120,7 @@ what is done often:
 |---|---|
 | The widgets every panel is made of | `kit/` (`shell.rs` the frame, `row.rs` a row, `controls.rs`, `pick.rs`, `buttons.rs`, `list.rs`, `colour.rs`, `changed.rs`) |
 | Which panel is up, and the keys | `panels.rs`, `show.rs`, `ui_gate.rs` |
-| Home, World | `menu.rs`, `world_panel/` |
+| Home, World | `menu.rs`, `world_panel/` (`quick.rs`: its rows on Home), `graphics_lab/quick_weather.rs` |
 | Graphics, Vehicle, Console | `graphics_lab/`, `vehicle/`, `console/`; the Cars panel is `../garage/view.rs` |
 | The overlays, the shot line, the preferences | `overlay.rs`, `shot.rs`, `picture.rs`, `prefs.rs` |
 | The controller | `pad_nav/` (`state.rs` is the logic as plain data, `system.rs` reads the pads) |

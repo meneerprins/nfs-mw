@@ -124,18 +124,26 @@ fn a_key_that_opens_another_panel_takes_the_menu_away() {
     assert_eq!(which(&mut app), (false, false, true));
 }
 
+fn press(app: &mut App, key: KeyCode) {
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.clear();
+    keys.release(key);
+    keys.clear();
+    keys.press(key);
+    app.update();
+}
+
 #[test]
-fn f11_opens_and_closes_the_vehicle_panel() {
+fn f7_and_f11_open_their_panel_take_over_from_the_other_and_close_it() {
     let mut app = app();
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::F11);
-    app.update();
+    press(&mut app, KeyCode::F11);
     assert_eq!(which(&mut app), (false, true, false));
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(KeyCode::F11);
-    app.update();
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::F11);
-    app.update();
+    press(&mut app, KeyCode::F7);
+    assert_eq!(which(&mut app), (true, false, false));
+    press(&mut app, KeyCode::F7);
+    assert_eq!(which(&mut app), (false, false, false));
+    press(&mut app, KeyCode::F11);
+    press(&mut app, KeyCode::F11);
     assert_eq!(which(&mut app), (false, false, false));
 }
 

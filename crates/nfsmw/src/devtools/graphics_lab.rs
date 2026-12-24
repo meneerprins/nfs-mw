@@ -11,6 +11,7 @@ mod materials;
 mod presets;
 mod profiles;
 mod quality;
+mod quick_weather;
 mod reflections;
 mod roads;
 mod saved;
@@ -30,6 +31,7 @@ use bevy_app::{App, PreUpdate, Update};
 use bevy_ecs::prelude::*;
 use bevy_input::{ButtonInput, InputSystems, keyboard::KeyCode};
 use blackbox_gfx::{AoQuality, ExperimentStats, LightingDebug, ReflectionQuality, RenderExperiments};
+pub(super) use quick_weather::quick_weather;
 
 #[derive(Resource)]
 pub struct GraphicsLab {
@@ -207,6 +209,17 @@ impl GraphicsLab {
     #[cfg(test)]
     pub(super) fn saving_to(path: std::path::PathBuf) -> Self {
         Self { profile_path: Some(path), ..Default::default() }
+    }
+
+    /// One that was told the time and the weather of a world, for the same tests.
+    #[cfg(test)]
+    pub(super) fn seeing(environment: crate::viewer::Environment) -> Self {
+        Self { environment: Some(environment), ..Default::default() }
+    }
+
+    #[cfg(test)]
+    pub(super) fn now(&self) -> Option<crate::viewer::Environment> {
+        self.environment
     }
 
     /// Show the page called `name`; `None` when there is none.

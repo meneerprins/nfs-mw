@@ -6,6 +6,7 @@ mod camera;
 mod overlays;
 mod places;
 mod police;
+pub(super) mod quick;
 mod spawn;
 mod testing;
 #[cfg(test)]

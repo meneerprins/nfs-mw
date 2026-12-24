@@ -4,12 +4,9 @@ use super::kit::{self, Fmt};
 use crate::extra_options::{Action, State, reference};
 
 pub(super) fn show(ui: &mut egui::Ui, state: &mut State, actions: &mut Vec<Action>, asks: &mut Vec<Ask>) {
-    let mut police = !state.testing.police_off;
     kit::heading(ui, "Pursuit");
-    if kit::toggle(ui, "Police", &mut police, true, "Off removes every police car and prevents pursuits.") {
-        state.testing.police_off = !police;
-    }
-    kit::needs(ui, police, "The police are off.", |ui| {
+    on_or_off(ui, state);
+    kit::needs(ui, !state.testing.police_off, "The police are off.", |ui| {
         let help = "Page Up and Page Down change it while driving.";
         kit::slider(ui, "Heat", &mut state.testing.heat, 1..=10, 1, Fmt::NUMBER, help);
         if let Some(note) = reference::heat_note(state.testing.heat) {
@@ -40,6 +37,13 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut State, actions: &mut Vec<Actio
         spots(ui, state, actions);
         trace(ui, state, actions);
     });
+}
+
+pub(super) fn on_or_off(ui: &mut egui::Ui, state: &mut State) {
+    let mut police = !state.testing.police_off;
+    if kit::toggle(ui, "Police", &mut police, true, "Off removes every police car and prevents pursuits.") {
+        state.testing.police_off = !police;
+    }
 }
 
 fn spots(ui: &mut egui::Ui, state: &mut State, actions: &mut Vec<Action>) {

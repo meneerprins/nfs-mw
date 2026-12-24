@@ -1,17 +1,17 @@
 //! The driving camera, the free camera, and hiding the interface for a picture.
 use super::kit::{self, Fmt};
+use super::testing;
 use crate::extra_options::{Action, CameraPreferences, State};
 use crate::settings::{CameraMode, Partial, Settings};
 
 pub(super) fn show(ui: &mut egui::Ui, state: &mut State, settings: &mut Settings, actions: &mut Vec<Action>) {
     let before = state.camera.clone();
-    let mode = settings.camera_mode;
     kit::heading(ui, "Free camera");
     free(ui, state, actions);
     kit::heading(ui, "Driving camera");
-    let modes: Vec<CameraMode> = crate::modding::camera_views::choices().into_iter().collect();
-    let name = |mode: &CameraMode| camera_name(*mode);
-    kit::pick_named(ui, "View", &mut settings.camera_mode, &modes, CameraMode::Chase, name, "");
+    if let Some(error) = view(ui, settings) {
+        state.message = Some(error);
+    }
     chase(ui, &mut state.camera, actions);
     kit::heading(ui, "Pictures");
     let help = "Hides the HUD and every overlay. The shot line can stay: see Overlays.";
@@ -25,25 +25,36 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut State, settings: &mut Settings
         let saved = crate::extra_options::storage::save(state);
         state.message = saved.err().map(|error| format!("Not saved: {error:#}"));
     }
-    if mode != settings.camera_mode {
-        let changes = Partial { camera_mode: Some(settings.camera_mode), ..Default::default() };
-        state.message = Settings::save(&changes).err().map(|error| error.to_string());
-    }
 }
 
-fn free(ui: &mut egui::Ui, state: &mut State, actions: &mut Vec<Action>) {
+/// The camera to drive with, kept for the next start. Why it could not be kept, if so.
+pub(super) fn view(ui: &mut egui::Ui, settings: &mut Settings) -> Option<String> {
+    let modes: Vec<CameraMode> = crate::modding::camera_views::choices().into_iter().collect();
+    let name = |mode: &CameraMode| camera_name(*mode);
+    if !kit::pick_named(ui, "View", &mut settings.camera_mode, &modes, CameraMode::Chase, name, "") {
+        return None;
+    }
+    let changes = Partial { camera_mode: Some(settings.camera_mode), ..Default::default() };
+    Settings::save(&changes).err().map(|error| error.to_string())
+}
+
+pub(super) fn free_row(ui: &mut egui::Ui, state: &State, actions: &mut Vec<Action>) {
     let mut free = state.freecam;
     let help = "WASD to fly, Space and C up and down, Shift faster, mouse or right stick to look, wheel for speed.";
     if kit::toggle(ui, "Free camera", &mut free, None, help) {
         actions.push(Action::Freecam);
     }
+}
+
+fn free(ui: &mut egui::Ui, state: &mut State, actions: &mut Vec<Action>) {
+    free_row(ui, state, actions);
     kit::needs(ui, state.freecam, "Turn on the free camera.", |ui| {
         let mut fov = state.free_fov.unwrap_or(70.0);
         if kit::slider(ui, "Zoom", &mut fov, 10.0..=120.0, 70.0, Fmt::unit("°"), "Field of view: lower is closer.") {
             state.free_fov = Some(fov);
         }
     });
-    kit::toggle(ui, "Pause the world", &mut state.testing.paused, false, "The camera still moves.");
+    testing::pause(ui, state);
 }
 
 fn chase(ui: &mut egui::Ui, camera: &mut CameraPreferences, actions: &mut Vec<Action>) {

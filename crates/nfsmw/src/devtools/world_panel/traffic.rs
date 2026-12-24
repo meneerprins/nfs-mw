@@ -9,6 +9,10 @@ use crate::settings::{self, Partial, PopulationPreset, PursuitOptions, Settings,
 /// The traffic of the world that is loaded, on or off.
 pub(super) fn on_the_road(ui: &mut egui::Ui, state: &mut State) {
     kit::heading(ui, "Now");
+    on_or_off(ui, state);
+}
+
+pub(super) fn on_or_off(ui: &mut egui::Ui, state: &mut State) {
     let mut traffic = !state.testing.traffic_off;
     if kit::toggle(ui, "Traffic", &mut traffic, true, "Off empties the roads at once, until you leave.") {
         state.testing.traffic_off = !traffic;

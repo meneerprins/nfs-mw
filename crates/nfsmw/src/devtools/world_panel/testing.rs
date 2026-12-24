@@ -12,22 +12,14 @@ pub(super) fn show(
     asks: &mut Vec<Ask>,
 ) {
     kit::heading(ui, "Car");
-    let help = "The car needs a nitrous kit.";
-    kit::toggle(ui, "Endless nitrous", &mut state.testing.unlimited_nos, false, help);
-    kit::toggle(ui, "Endless Speedbreaker", &mut state.testing.unlimited_breaker, false, "");
-    let help = "Refill fills nitrous and Speedbreaker. To road puts the car on the nearest road.";
-    match kit::buttons(ui, "Car", &["Repair", "Refill", "To road"], help) {
-        Some(0) => actions.push(Action::Repair),
-        Some(1) => actions.push(Action::Refill),
-        Some(_) => actions.push(Action::Recover),
-        None => {}
-    }
+    endless(ui, state);
+    car(ui, actions);
     if let Some(at) = kit::buttons(ui, "Damage", &["Light", "Heavy"], "Hits every side of the car. Repair undoes it.") {
         let severity = [2, 5][at];
         asks.extend((0..10).map(|zone| Ask::Command(format!("damage {zone} {severity} glass"))));
     }
     kit::heading(ui, "World");
-    kit::toggle(ui, "Pause the world", &mut state.testing.paused, false, "The camera still moves.");
+    pause(ui, state);
     let before = settings.physics_rate_hz;
     let help = "Steps of the simulation a second. 60 is right; 144 is to compare with.";
     kit::pick_named(
@@ -63,6 +55,26 @@ pub(super) fn show(
     });
     profiles(ui, state);
     config(ui, state, actions);
+}
+
+pub(super) fn endless(ui: &mut egui::Ui, state: &mut State) {
+    let help = "The car needs a nitrous kit.";
+    kit::toggle(ui, "Endless nitrous", &mut state.testing.unlimited_nos, false, help);
+    kit::toggle(ui, "Endless Speedbreaker", &mut state.testing.unlimited_breaker, false, "");
+}
+
+pub(super) fn car(ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+    let help = "Refill fills nitrous and Speedbreaker. To road puts the car on the nearest road.";
+    match kit::buttons(ui, "Car", &["Repair", "Refill", "To road"], help) {
+        Some(0) => actions.push(Action::Repair),
+        Some(1) => actions.push(Action::Refill),
+        Some(_) => actions.push(Action::Recover),
+        None => {}
+    }
+}
+
+pub(super) fn pause(ui: &mut egui::Ui, state: &mut State) {
+    kit::toggle(ui, "Pause the world", &mut state.testing.paused, false, "The camera still moves.");
 }
 
 fn profiles(ui: &mut egui::Ui, state: &mut State) {

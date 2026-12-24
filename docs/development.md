@@ -75,7 +75,7 @@ written from the manifest and have not been run.
 
 ## Developer tools
 
-L3 + R3, **F5**, **F6**, **F8**, **F11** and **F12** open the developer panels: home, world, cars, graphics, vehicle and console. They share one
+**F7** (or L3 + R3), **F5**, **F6**, **F8**, **F11** and **F12** open the developer panels: home, world, cars, graphics, vehicle and console. They share one
 frame, one set of keys and the controller; [devtools.md](devtools.md) describes them, the overlays, and the shot line that lets a picture be
 taken again from a screenshot. Panels can be opened in a screenshot run with `--exec "devtools vehicle parts"`.
 
