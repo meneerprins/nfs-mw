@@ -8,6 +8,7 @@
 
 mod backdrop;
 mod backs;
+mod breakers;
 mod bridge;
 mod install;
 mod model;

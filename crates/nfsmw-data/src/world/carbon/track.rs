@@ -9,6 +9,7 @@ use blackbox_streaming::{StreamingSection, VisibleSections};
 use game_install::GameDir;
 use glam::Vec3;
 
+use super::breakers::Breakers;
 use super::bridge::{self, Bridge};
 use super::part::{self, Part};
 use super::source::CarbonSections;
@@ -38,6 +39,8 @@ pub struct CarbonCity {
     pub stream: std::path::PathBuf,
     /// The track path zones the police and the cameras read (`zones.rs`).
     pub zones: Vec<blackbox_roads::TrackZone>,
+    /// The pursuit breakers' collections, engines and markers (`breakers/`).
+    pub breakers: Breakers,
 }
 
 impl CarbonCity {
@@ -104,7 +107,12 @@ impl CarbonCity {
         });
         let stream = dir.resolve(&stream_file).with_context(|| format!("{stream_file} is missing"))?.to_path_buf();
         let zones = super::zones::read(&meta);
-        let city = Self { sections, visible, canyon, roads, prop_bounds, hierarchies, collision, stream, zones };
+        let breakers = Breakers::load(dir, &meta).unwrap_or_else(|e| {
+            log::warn!("Carbon: its pursuit breakers stay as its other props: {e:#}");
+            Breakers::default()
+        });
+        let city =
+            Self { sections, visible, canyon, roads, prop_bounds, hierarchies, collision, stream, zones, breakers };
         log::info!(
             "Carbon: {} sections, {} zones, {} collision packs, {} roads' segments, {} MB of shared sets",
             city.sections.len(),
@@ -174,6 +182,8 @@ impl WorldIndex {
             }
             _ => log::warn!("Carbon: its roads are not joined"),
         }
+        let adopted = city.breakers.adopted();
+        super::breakers::join(self, city.breakers);
         let mut zones = city.zones;
         zones.push(bridge::track_zone());
         super::zones::join(&mut self.track_zones, zones);
@@ -205,7 +215,8 @@ impl WorldIndex {
         }
         self.sections.push(bridge.section.clone());
         log::info!("Carbon: joined at ({:.0}, {:.0}), sections from {first}", OFFSET[0], OFFSET[1]);
-        Ok(CarbonSections::new(first, city.sections, city.canyon, collision, city.stream, bridge))
+        Ok(CarbonSections::new(first, city.sections, city.canyon, collision, city.stream, bridge)
+            .with_breakers(adopted))
     }
 }
 

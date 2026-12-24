@@ -11,7 +11,7 @@ use blackbox_streaming::StreamingSection;
 
 use super::bridge::{self, Bridge};
 use super::part::Part;
-use super::{backdrop, backs, model, parked, place, props};
+use super::{backdrop, backs, breakers, model, parked, place, props};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
@@ -29,6 +29,8 @@ pub struct CarbonSections {
     stream: PathBuf,
     /// Made here, not read: the last of them.
     bridge: Bridge,
+    /// The keys of the collections the placements of the breakers take (`breakers/`).
+    breakers: HashSet<u32>,
 }
 
 impl CarbonSections {
@@ -40,7 +42,12 @@ impl CarbonSections {
         stream: PathBuf,
         bridge: Bridge,
     ) -> Self {
-        Self { first, sections, canyon, collision, stream, bridge }
+        Self { first, sections, canyon, collision, stream, bridge, breakers: HashSet::new() }
+    }
+
+    /// The same, with the placements of the breakers taking `adopted`, the keys of Carbon's own collections.
+    pub(super) fn with_breakers(self, adopted: HashSet<u32>) -> Self {
+        Self { breakers: adopted, ..self }
     }
 
     /// Whether section `index` of the world is Carbon's.
@@ -101,7 +108,11 @@ impl CarbonSections {
         data.scenery.iter_mut().for_each(parked::scenery);
         data.solids.iter_mut().for_each(parked::solid);
         data.spawners.iter_mut().for_each(|s| place::spawner(s, part));
-        data.spawners.iter_mut().for_each(props::react);
+        for spawner in &mut data.spawners {
+            if !breakers::adopt(&self.breakers, spawner) {
+                props::react(spawner);
+            }
+        }
         data.solids.iter_mut().for_each(|s| backdrop::cut(s, part));
         data.solids.iter_mut().for_each(backs::close);
         bridge::clear(&mut data);
