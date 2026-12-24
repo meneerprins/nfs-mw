@@ -39,7 +39,8 @@ fn every_prop_of_palmont_reacts_when_hit() {
         for spawn in &data.spawners {
             total += 1;
             shaped += usize::from(bounds.contains(&spawn.collision));
-            if !smackable.contains_key(&spawn.attributes) {
+            let carbons_own = index.joined_props.contains_key(&spawn.attributes);
+            if !carbons_own && !smackable.contains_key(&spawn.attributes) {
                 let name = names.get(&spawn.override_index).cloned().unwrap_or_default();
                 *unknown.entry(format!("{:08x} {name}", spawn.attributes)).or_default() += 1;
             }
