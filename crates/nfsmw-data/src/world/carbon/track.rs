@@ -179,7 +179,8 @@ impl WorldIndex {
         match (self.road_network.as_mut(), city.roads) {
             (Some(net), Some(parts)) => {
                 for mut roads in parts {
-                    super::zones::unnamed(&mut roads);
+                    super::roads::unnamed(&mut roads);
+                    super::roads::close(&mut roads);
                     net.append(roads).map_err(|e| anyhow::anyhow!("joining the roads: {e}"))?;
                 }
             }
@@ -221,7 +222,9 @@ impl WorldIndex {
         }
         self.sections.extend(made.iter().map(|made| made.section.clone()));
         log::info!("Carbon: joined at ({:.0}, {:.0}), sections from {first}", OFFSET[0], OFFSET[1]);
-        Ok(CarbonSections::new(first, city.sections, city.canyon, collision, city.stream, made).with_breakers(adopted))
+        let sections = CarbonSections::new(first, city.sections, city.canyon, collision, city.stream, made);
+        self.joined_heights = Some(sections.heights());
+        Ok(sections.with_breakers(adopted))
     }
 }
 

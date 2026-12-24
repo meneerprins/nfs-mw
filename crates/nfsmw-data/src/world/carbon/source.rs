@@ -4,14 +4,16 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result};
 use blackbox_collision::CollisionPack;
+use blackbox_roads::HeightField;
 use blackbox_streaming::StreamingSection;
 
 use super::bridge::{self, Bridge};
 use super::part::Part;
-use super::{backdrop, backs, breakers, model, parked, place, props};
+use super::{backdrop, backs, breakers, heights, model, parked, place, props};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
@@ -33,6 +35,10 @@ pub struct CarbonSections {
     made: Vec<Bridge>,
     /// The keys of the collections the placements of the breakers take (`breakers/`).
     breakers: HashSet<u32>,
+    /// What stands in the sections read so far.
+    heights: Arc<HeightField>,
+    /// The sections in it.
+    noted: Mutex<HashSet<usize>>,
 }
 
 impl CarbonSections {
@@ -44,12 +50,18 @@ impl CarbonSections {
         stream: PathBuf,
         made: Vec<Bridge>,
     ) -> Self {
-        Self { first, sections, canyon, collision, stream, made, breakers: HashSet::new() }
+        let (heights, noted) = Default::default();
+        Self { first, sections, canyon, collision, stream, made, breakers: HashSet::new(), heights, noted }
     }
 
     /// The same, with the placements of the breakers taking `adopted`, the keys of Carbon's own collections.
     pub(super) fn with_breakers(self, adopted: HashSet<u32>) -> Self {
         Self { breakers: adopted, ..self }
+    }
+
+    /// The floor of the police helicopter, which grows as sections are read.
+    pub(super) fn heights(&self) -> Arc<HeightField> {
+        self.heights.clone()
     }
 
     /// Whether section `index` of the world is Carbon's.
@@ -90,7 +102,9 @@ impl CarbonSections {
     /// Reads and parses section `index`, moved into this world.
     pub fn load(&self, index: usize) -> Result<SectionData> {
         if let Some(made) = self.made(index) {
-            return Ok(whole(index, made));
+            let data = whole(index, made);
+            self.note(&data);
+            return Ok(data);
         }
         let section = self.section(index)?;
         let mut bytes = vec![0; section.size as usize];
@@ -120,7 +134,17 @@ impl CarbonSections {
         data.solids.iter_mut().for_each(backs::close);
         bridge::clear(&mut data);
         data.collision = self.collision(index)?;
+        if section.is_spatial() {
+            self.note(&data);
+        }
         Ok(data)
+    }
+
+    /// Adds what stands in a section to the helicopter's floor, the first time it is read.
+    fn note(&self, data: &SectionData) {
+        if self.noted.lock().unwrap_or_else(PoisonError::into_inner).insert(data.index) {
+            self.heights.add(heights::of(data));
+        }
     }
 }
 

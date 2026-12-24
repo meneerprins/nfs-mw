@@ -40,6 +40,8 @@ pub struct WorldIndex {
     pub joined_props: HashMap<u32, std::sync::Arc<super::PropDynamics>>,
     /// Track position markers another game's city adds, in this world's places, by name hash (`super::moment`).
     pub joined_markers: std::collections::BTreeMap<u32, Vec<super::moment::Marker>>,
+    /// The helicopter's floor over another game's city, which fills in as its sections load.
+    pub joined_heights: Option<std::sync::Arc<blackbox_roads::HeightField>>,
 }
 
 impl WorldIndex {
@@ -96,6 +98,7 @@ impl WorldIndex {
             stream_file: format!("TRACKS/STREAM{track}.BUN"),
             joined_props: HashMap::new(),
             joined_markers: Default::default(),
+            joined_heights: None,
         })
     }
 

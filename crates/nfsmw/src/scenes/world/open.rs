@@ -179,9 +179,7 @@ impl WorldScene {
                 world.request_nis_cop();
                 world.set_roadblock_physics(&props);
                 world.set_track_barriers(std::mem::take(&mut index.track_barriers));
-                if let Some(sheet) = heli_sheet {
-                    world.set_heli_sheet(sheet);
-                }
+                world.set_heli_sheet(heli_sheet, index.joined_heights.take());
             }
             // The Custom map's roads: simplified once per network, then shared with the HUD every frame.
             let map_roads = traffic.as_ref().map(|world| {

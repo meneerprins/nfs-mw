@@ -1,12 +1,12 @@
-//! What the police and the cameras read of Carbon's track besides its roads: its track path zones, and the names of its
-//! roads (`docs/specs/carbon-police.md`).
+//! What the police and the cameras read of Carbon's track besides its roads: its track path zones
+//! (`docs/specs/carbon-police.md`).
 //!
 //! Carbon's zone records have this game's layout, and the types both games share mean the same: tunnels, overpasses,
 //! garages, hiding spots and dynamic enclosures. Those of the joined parts are moved with them and added to the zones of
 //! the track. The rest stays out: the streaming predictions name Carbon's own section numbers, the traffic patterns name
 //! patterns this game does not have, and the types above 14 are Carbon's own.
 
-use blackbox_roads::{RoadNetwork, TrackZone, TrackZones};
+use blackbox_roads::{TrackZone, TrackZones};
 use glam::Vec2;
 
 use super::part::{self, Part};
@@ -59,12 +59,6 @@ pub fn join(track: &mut Option<TrackZones>, zones: Vec<TrackZone>) {
         return;
     }
     track.get_or_insert_with(TrackZones::default).zones.extend(zones);
-}
-
-/// Takes the street names off Carbon's roads. Their speech ids are Carbon's, and the same numbers here name Rockport's
-/// streets in the radio; unnamed, the cops call out no street there.
-pub fn unnamed(net: &mut RoadNetwork) {
-    net.roads.iter_mut().for_each(|road| road.speech_id = 0);
 }
 
 #[cfg(test)]
