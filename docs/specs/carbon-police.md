@@ -58,4 +58,5 @@ any unnamed road.
 - No height sheet for the helicopter over Palmont; it can cut through tall buildings when it turns with the player.
 - No street or district names on the radio in Palmont.
 - No safe houses in Palmont: an arrest there returns the car to Rockport.
-- Carbon's pursuit breakers are scenery groups of its own and are not read.
+- Some of Palmont's pursuit breakers open their zone without falling pieces or without the cut: see
+  [its breakers](carbon-breakers.md#what-differs).
