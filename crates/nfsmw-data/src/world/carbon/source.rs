@@ -10,7 +10,7 @@ use blackbox_collision::CollisionPack;
 use blackbox_streaming::StreamingSection;
 
 use super::bridge::{self, Bridge};
-use super::{model, place};
+use super::{model, place, props};
 use crate::world::SectionData;
 use crate::world::section::{Format, parse_with};
 
@@ -88,6 +88,7 @@ impl CarbonSections {
         data.solids.iter_mut().for_each(model::adapt);
         data.scenery.iter_mut().for_each(place::scenery);
         data.spawners.iter_mut().for_each(place::spawner);
+        data.spawners.iter_mut().for_each(props::react);
         bridge::clear(&mut data);
         data.collision = self.collision(index)?;
         Ok(data)

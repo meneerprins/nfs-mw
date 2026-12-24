@@ -9,6 +9,7 @@ mod bridge;
 mod install;
 mod model;
 mod place;
+mod props;
 mod source;
 mod track;
 
