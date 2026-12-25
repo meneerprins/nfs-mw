@@ -7,6 +7,7 @@ use eframe::egui::{Align2, Area, Color32, Frame, Id, Margin, Order, Stroke, Ui, 
 use super::theme::{self, SIGNAL};
 use super::widgets::{self, Mark, Tone};
 use crate::app::App;
+use crate::exchange::Incoming;
 use crate::import::FOLDER;
 use crate::mod_files::{Found, installed};
 use crate::paths::shown;
@@ -19,6 +20,8 @@ pub enum Dialog {
     Add(Vec<Found>),
     /// Take away the mod with this name, in this folder; `Some` when it is a link that leads there.
     Remove { name: String, dir: PathBuf, linked_to: Option<PathBuf> },
+    /// Take these settings over.
+    Import(Incoming),
 }
 
 /// What the player answered.
@@ -26,6 +29,7 @@ enum Reply {
     Copy(PathBuf),
     Add(Found),
     Remove(PathBuf),
+    Import(Incoming),
     Close,
 }
 
@@ -49,6 +53,7 @@ impl App {
                     Dialog::Copy(into) => copy(ui, into, self.discs.len()),
                     Dialog::Add(found) => add(ui, found, &self.paths.mods(self.own.mods_dir.as_deref())),
                     Dialog::Remove { name, dir, linked_to } => remove(ui, name, dir, linked_to.as_ref()),
+                    Dialog::Import(incoming) => import(ui, incoming),
                 }
             })
         });
@@ -58,6 +63,7 @@ impl App {
             Reply::Copy(into) => self.copy_discs(&ctx, into),
             Reply::Add(found) => self.add_mod(&ctx, found),
             Reply::Remove(dir) => self.remove_mod(&ctx, dir),
+            Reply::Import(incoming) => self.import_settings(&ctx, &incoming),
             Reply::Close => {}
         }
     }
@@ -109,6 +115,26 @@ fn add(ui: &mut Ui, found: &[Found], mods: &std::path::Path) -> Option<Reply> {
         widgets::quiet(ui, format!("And {} more. Add them one folder at a time.", found.len() - 6));
     }
     reply.or(widgets::button(ui, Tone::Plain, "Cancel").clicked().then_some(Reply::Close))
+}
+
+fn import(ui: &mut Ui, incoming: &Incoming) -> Option<Reply> {
+    widgets::title(ui, "Import settings");
+    widgets::text(ui, &incoming.name);
+    let line = match incoming.changes {
+        0 => "The file is fine, and the same as what you have.".to_owned(),
+        1 => "The file is fine. One setting changes.".to_owned(),
+        count => format!("The file is fine. {count} settings change."),
+    };
+    widgets::text(ui, line);
+    widgets::quiet(
+        ui,
+        "Your game folders and mods stay as they are. A copy of your settings is kept, and you can undo this.",
+    );
+    if incoming.changes == 0 {
+        ui.add_space(10.0);
+        return widgets::button(ui, Tone::Plain, "Close").clicked().then_some(Reply::Close);
+    }
+    answer(ui, Tone::Main, "Import").map(|yes| if yes { Reply::Import(incoming.clone()) } else { Reply::Close })
 }
 
 fn remove(ui: &mut Ui, name: &str, dir: &std::path::Path, linked_to: Option<&PathBuf>) -> Option<Reply> {

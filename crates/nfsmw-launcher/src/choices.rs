@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use nfsmw_config::settings::basics::{Choice, Setting};
+use nfsmw_config::settings::setting::{Choice, Setting};
 use toml::{Table, Value};
 
 use crate::config;

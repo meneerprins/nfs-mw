@@ -8,7 +8,9 @@ mod actions;
 mod app;
 mod choices;
 mod config;
+mod exchange;
 mod game_files;
+mod icon;
 mod import;
 mod job;
 mod library;
@@ -22,10 +24,15 @@ mod shot;
 mod ui;
 mod updates;
 
+use std::process::Command;
+
 use eframe::egui::{ViewportBuilder, vec2};
 
 fn main() -> anyhow::Result<()> {
     let shot = shot::Shot::from_arguments(std::env::args().skip(1))?;
+    if let Some(profile) = profile() {
+        return restart(&profile, shot.is_some());
+    }
     let Some(paths) = paths::Paths::find() else { anyhow::bail!("this system has no folder for settings") };
     let window = ViewportBuilder::default()
         .with_title("Most Wanted Launcher")
@@ -44,4 +51,26 @@ fn main() -> anyhow::Result<()> {
         Box::new(move |created| Ok(Box::new(app::App::new(&created.egui_ctx, paths, shot)))),
     );
     run.map_err(|error| anyhow::anyhow!("the window did not open: {error}"))
+}
+
+/// Moves the player's files to another folder, for the launcher and the game alike.
+const PROFILE: &str = "BLACKBOX_PROFILE_DIR";
+
+/// The profile folder this build comes with, while nothing else says where it is.
+fn profile() -> Option<std::path::PathBuf> {
+    if std::env::var_os(PROFILE).is_some() {
+        return None;
+    }
+    updates::Build::read(std::env::current_exe().ok()?.parent()?).profile_dir
+}
+
+/// Start again with `profile` in the surroundings, where every part of the launcher and the game looks for it.
+fn restart(profile: &std::path::Path, wait: bool) -> anyhow::Result<()> {
+    let mut again = Command::new(std::env::current_exe()?);
+    again.args(std::env::args_os().skip(1)).env(PROFILE, profile);
+    let mut child = play::without_terminal(&mut again).spawn()?;
+    if wait {
+        anyhow::ensure!(child.wait()?.success(), "the picture was not taken");
+    }
+    Ok(())
 }

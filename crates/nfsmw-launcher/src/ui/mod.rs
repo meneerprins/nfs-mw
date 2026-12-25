@@ -1,5 +1,6 @@
 //! What the window shows.
 
+pub mod advanced;
 pub mod art;
 pub mod dialog;
 pub mod files;

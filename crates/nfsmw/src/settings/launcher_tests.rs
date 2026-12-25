@@ -1,14 +1,19 @@
 //! The launcher writes the same config file (`nfsmw-config`): what it writes reads back here, and what it keeps there survives a save.
 
 use nfsmw_config::settings::PRESET_KEYS;
-use nfsmw_config::settings::basics::SETTINGS;
+use nfsmw_config::settings::setting::Setting;
+use nfsmw_config::settings::{advanced, basics};
 use toml::Table;
 
-use super::{GraphicsPreset, Partial, Percent, file, mods, write};
+use super::{GraphicsPreset, Partial, Percent, Settings, file, mods, write};
+
+fn all() -> impl Iterator<Item = &'static Setting> {
+    basics::SETTINGS.iter().chain(advanced::settings())
+}
 
 #[test]
 fn the_game_reads_every_value_the_launcher_offers() {
-    for setting in &SETTINGS {
+    for setting in all() {
         for choice in setting.choices {
             let mut table = Table::new();
             setting.put(&mut table, choice);
@@ -18,6 +23,19 @@ fn the_game_reads_every_value_the_launcher_offers() {
             assert_eq!(setting.chosen(&saved), setting.chosen(&table), "{} = {}", setting.key, choice.value);
         }
     }
+}
+
+/// The launcher shows the usual choice as the one that is on while the file says nothing.
+#[test]
+fn the_usual_choice_is_what_the_game_does_by_itself() {
+    let silent = Settings::from(Partial::default());
+    let differs = |setting: &&Setting| {
+        let mut table = Table::new();
+        setting.put(&mut table, &setting.choices[setting.usual]);
+        Settings::from(file::parse(&toml::to_string(&table).unwrap(), "test")) != silent
+    };
+    let wrong: Vec<_> = all().filter(differs).map(|setting| setting.key).collect();
+    assert!(wrong.is_empty(), "another choice is usual for {wrong:?}");
 }
 
 #[test]

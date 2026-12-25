@@ -30,6 +30,8 @@ pub struct Build {
     pub mods_dir: Option<PathBuf>,
     /// Allow ray tracing until the player says otherwise.
     pub ray_tracing: bool,
+    /// The profile folder that comes with the build, for a set of builds that share one.
+    pub profile_dir: Option<PathBuf>,
 }
 
 impl Build {
@@ -43,6 +45,9 @@ impl Build {
             follow: text(&json["update"]["follow"]),
             mods_dir: text(&json["launcher"]["mods_dir"]).map(|dir| folder.join(dir)),
             ray_tracing: json["launcher"]["ray_tracing"].as_bool().unwrap_or(false),
+            profile_dir: text(&json["launcher"]["profile_dir"])
+                .and_then(|dir| std::path::absolute(folder.join(dir)).ok())
+                .filter(|dir| dir.is_dir()),
         }
     }
 

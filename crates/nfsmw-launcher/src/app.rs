@@ -11,6 +11,7 @@ use nfsmw_data::game::SPEC;
 use toml::Table;
 
 use crate::choices::Own;
+use crate::exchange::Undo;
 use crate::game_files::{self, Install};
 use crate::job::{Job, take};
 use crate::library::Library;
@@ -69,6 +70,10 @@ pub enum Pick {
     ModsFolder,
     ModFolder,
     ModArchive,
+    /// The file to write the settings to.
+    Export,
+    /// The file to take settings from.
+    Import,
 }
 
 /// What a job did with the mods folder.
@@ -103,6 +108,10 @@ pub struct App {
     pub config: Table,
     pub config_error: Option<String>,
     pub page: Page,
+    /// The Settings page shows its second part.
+    pub advanced: bool,
+    /// The way back from the last import.
+    pub undo: Option<Undo>,
     /// The step of the first start, while that is going on.
     pub setup: Option<usize>,
     pub game: Option<Install>,
@@ -150,6 +159,8 @@ impl App {
             config: Table::new(),
             config_error: None,
             page: Page::Play,
+            advanced: false,
+            undo: None,
             setup: None,
             game: None,
             game_fixed_by: None,
@@ -197,6 +208,11 @@ impl App {
     /// This run only takes a picture.
     pub fn is_shot(&self) -> bool {
         self.shot.is_some()
+    }
+
+    /// The path such a run gives instead of asking for one.
+    pub fn shot_pick(&self) -> Option<PathBuf> {
+        self.shot.as_ref()?.pick.clone()
     }
 
     pub fn is_ready(&self) -> bool {
@@ -298,7 +314,9 @@ impl App {
             self.page = self.page.beside(-1);
         }
         if pressed(Key::Escape) {
-            self.page = Page::Play;
+            let inside = self.page == Page::Settings && self.advanced;
+            self.advanced = false;
+            self.page = if inside { Page::Settings } else { Page::Play };
         }
     }
 
@@ -308,6 +326,7 @@ impl App {
             || self.checking.is_some()
             || self.art.is_none()
             || self.adding.is_some()
+            || self.picking.is_some()
             || self.running.is_some()
             || self.looking.is_some()
             || self.loading_picture.is_some()
@@ -361,6 +380,7 @@ impl eframe::App for App {
             ui.scope_builder(UiBuilder::new().max_rect(page), |ui| match self.page {
                 Page::Play => self.show_home(ui),
                 Page::Files => self.show_files(ui),
+                Page::Settings if self.advanced => self.show_advanced(ui),
                 Page::Settings => self.show_settings(ui),
                 Page::Mods => self.show_mods(ui),
                 Page::Updates => self.show_updates(ui),

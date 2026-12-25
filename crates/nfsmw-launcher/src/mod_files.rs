@@ -232,18 +232,14 @@ fn unlink(dir: &Path) -> std::io::Result<()> {
 /// Windows' own recycle bin, through the .NET class PowerShell has. The path goes as a variable, so its characters mean nothing.
 #[cfg(windows)]
 fn recycle(dir: &Path) -> Result<()> {
-    use std::os::windows::process::CommandExt;
-    const NO_WINDOW: u32 = 0x0800_0000;
     const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName Microsoft.VisualBasic; \
         [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($env:NFSMW_REMOVE, 'OnlyErrorDialogs', 'SendToRecycleBin')";
     // The class does not take the long form of a path (`\\?\C:\...`).
     let plain = dir.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
-    let done = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
-        .env("NFSMW_REMOVE", plain)
-        .creation_flags(NO_WINDOW)
-        .output()
-        .context("starting PowerShell for the recycle bin")?;
+    let mut command = std::process::Command::new("powershell.exe");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT]).env("NFSMW_REMOVE", plain);
+    let done =
+        crate::play::without_terminal(&mut command).output().context("starting PowerShell for the recycle bin")?;
     ensure!(
         !dir.exists(),
         "the folder could not go to the recycle bin: {}",

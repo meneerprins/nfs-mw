@@ -13,7 +13,8 @@ choices of the Settings page) is in `crates/nfsmw-config`. Disc images are read 
 - **Game files**: the copies of Most Wanted found on this PC and what each one lacks, a folder picker, and a copy from
   the player's own PC disc images. Below it the other games, which are optional; Carbon adds its city.
 - **Settings**: window, resolution, graphics preset, frame rate limit, vsync and where the game starts. The rest stays
-  in the game. A value set in the game that is not one of the choices is shown and kept.
+  in the game. A value set in the game that is not one of the choices is shown and kept. "Advanced graphics" opens a
+  second page, and Export and Import keep or share the settings (both below).
 - **Mods**: see [mod-manager.md](specs/mod-manager.md).
 - **Updates**: see below.
 
@@ -21,6 +22,24 @@ The first start goes through three steps: the game, the screen, the extras. Each
 
 Everything works with the mouse, the keyboard (arrows, Tab, Enter, Escape; Page Up and Page Down change page) and a
 controller (d-pad or stick, A, B, shoulder buttons).
+
+## Advanced graphics
+
+The page shows the settings that cost the most speed or depend on the screen and the graphics card. It draws whatever
+is in the list in `crates/nfsmw-config/src/settings/advanced.rs`. An entry names the key in the config file (with a dot
+for a key inside a table), the choices, the choice the game makes by itself, and another setting it needs, if any. The
+test `settings::launcher_tests` of the game checks that it reads every choice, and that the usual choice is right.
+
+## Export and import
+
+Export writes one TOML file with the game's settings and the ray tracing choice. What is about the PC or its owner stays
+out: game folders, everything about mods and online play, the monitor, the language, names, and any value that looks like
+a path (`settings::shared` in `nfsmw-config`).
+
+An import checks the whole file first: its size, that it is ours, its version, and that known settings have values of
+the right kind. It says how many settings change and asks. The same filter runs again, so a file from someone else can
+never switch on a mod or point the game at a folder. The config file is first copied to `config.before-import-1.toml`
+(or the next free number) beside it, and "Undo the import" puts that copy back until the launcher closes.
 
 ## Files
 
@@ -54,12 +73,13 @@ The revision comes from `BUILD.json` beside the launcher. That file can also set
 {
   "revision": "0123abcd...",
   "update": { "repository": "owner/name", "follow": "main" },
-  "launcher": { "mods_dir": "mods", "ray_tracing": true }
+  "launcher": { "mods_dir": "mods", "ray_tracing": true, "profile_dir": "../profile" }
 }
 ```
 
 `launcher` is optional too: a mods folder that comes with the build, and whether ray tracing starts out allowed. The player's own choices
-win, and are the only ones saved.
+win, and are the only ones saved. `profile_dir` is for a set of builds that share one profile: when that folder exists and
+`BLACKBOX_PROFILE_DIR` is not set, the launcher starts itself again with it, so the program can be opened directly.
 
 `follow` is a branch, or `releases` for the newest published release. The player can change both.
 
@@ -69,5 +89,11 @@ win, and are the only ones saved.
 nfsmw-launcher --shot out.png --page mods --size 1920x1080
 ```
 
-draws one page, saves it and exits. `--click 520,430` presses a place in the window first, and can be repeated. The window stays off the
+draws one page, saves it and exits. `--click 520,430` presses a place in the window first, and can be repeated. `--pick path` answers
+the file dialogs. The window stays off the
 screen; a game started this way does too, and makes no sound.
+
+## Icon
+
+`src/icon.rs` draws the icon. The window uses it directly, and `build.rs` writes it into the program for Windows, so the
+repository holds no picture of it.

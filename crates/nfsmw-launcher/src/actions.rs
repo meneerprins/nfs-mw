@@ -5,16 +5,18 @@ use std::process::Command;
 
 use eframe::egui::{Context, ViewportCommand};
 use nfsmw_config::modding::other_games::{self, KNOWN};
-use nfsmw_config::settings::basics::{Choice, Setting};
+use nfsmw_config::settings::setting::{Choice, Setting};
 
 use crate::app::{App, Done, Pick};
 use crate::choices;
+use crate::exchange::Incoming;
 use crate::game_files;
 use crate::job::{Job, take};
+use crate::paths::shown;
 use crate::ui::dialog::Dialog;
 use crate::ui::widgets::Mark;
 use crate::updates::{self, Source};
-use crate::{import, library, mod_files, play};
+use crate::{exchange, import, library, mod_files, play};
 
 impl App {
     /// Tell the player how something went.
@@ -36,6 +38,10 @@ impl App {
         if self.picking.is_some() {
             return;
         }
+        if let Some(path) = self.shot_pick() {
+            self.picking = Some((pick, Job::start(ctx, move |_| vec![path])));
+            return;
+        }
         let start = match pick {
             Pick::Game | Pick::Other(_) => self.game_dir().and_then(Path::parent).map(Path::to_path_buf),
             Pick::ModsFolder => Some(self.paths.mods(self.own.mods_dir.as_deref())),
@@ -50,6 +56,8 @@ impl App {
                 Pick::ModsFolder => "The folder with your mods",
                 Pick::ModFolder => "The folder of the mod",
                 Pick::ModArchive => "The mod's zip archive",
+                Pick::Export => "Save the settings as",
+                Pick::Import => "The file with settings",
             };
             let mut dialog = rfd::FileDialog::new().set_title(title);
             if let Some(start) = start.filter(|start| start.is_dir()) {
@@ -59,6 +67,8 @@ impl App {
             match pick {
                 Pick::Discs => dialog.add_filter("Disc images", &["iso"]).pick_files().unwrap_or_default(),
                 Pick::ModArchive => one(dialog.add_filter("Zip archives", &["zip"]).pick_file()),
+                Pick::Export => one(dialog.add_filter("Settings", &["toml"]).set_file_name(exchange::NAME).save_file()),
+                Pick::Import => one(dialog.add_filter("Settings", &["toml"]).pick_file()),
                 _ => one(dialog.pick_folder()),
             }
         });
@@ -123,6 +133,15 @@ impl App {
                 self.save_own(ctx);
             }
             Pick::ModFolder | Pick::ModArchive => self.look_at_mod(ctx, path),
+            Pick::Export => {
+                let saved = exchange::export(&self.paths.config, self.own.ray_tracing, &path);
+                self.say(saved, &format!("The settings are in {}.", shown(&path)));
+            }
+            Pick::Import => {
+                let looked = exchange::look(&self.paths.config, self.own.ray_tracing, &path)
+                    .map_err(|error| format!("Nothing is imported: {error:#}."));
+                self.dialog = self.say(looked, "").map(Dialog::Import);
+            }
         }
     }
 
@@ -163,6 +182,39 @@ impl App {
     pub fn set(&mut self, ctx: &Context, setting: &Setting, choice: &Choice) {
         let saved = choices::save(&self.paths.config, setting, choice);
         self.say(saved, "");
+        self.reload(ctx);
+    }
+
+    /// Take the settings of a file over.
+    pub fn import_settings(&mut self, ctx: &Context, incoming: &Incoming) {
+        if self.running.is_some() {
+            self.message = Some((Mark::Bad, "Stop the game first: it saves its settings while it runs.".to_owned()));
+            return;
+        }
+        let done = exchange::import(&self.paths.config, self.own.ray_tracing, incoming);
+        let Some(undo) = self.say(done, "") else { return };
+        let kept = undo.before.as_ref().and_then(|path| path.file_name()).map(|name| name.to_string_lossy());
+        let kept = kept.map(|name| format!(" The ones you had are in {name}, beside the config file."));
+        self.undo = Some(undo);
+        self.own.ray_tracing = incoming.ray_tracing.unwrap_or(self.own.ray_tracing);
+        self.save_own(ctx);
+        if self.message.is_none() {
+            self.message = Some((Mark::Good, format!("The settings are imported.{}", kept.unwrap_or_default())));
+        }
+        self.reload(ctx);
+    }
+
+    /// Put the settings from before the last import back.
+    pub fn undo_import(&mut self, ctx: &Context) {
+        if self.running.is_some() {
+            self.message = Some((Mark::Bad, "Stop the game first: it saves its settings while it runs.".to_owned()));
+            return;
+        }
+        let Some(undo) = self.undo.take() else { return };
+        self.own.ray_tracing = undo.ray_tracing;
+        self.save_own(ctx);
+        let done = exchange::undo(&self.paths.config, &undo);
+        self.say(done, "Your own settings are back.");
         self.reload(ctx);
     }
 

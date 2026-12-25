@@ -16,6 +16,16 @@ const SHOWN_LINES: usize = 60;
 /// What the game writes to its output. Not a `.log`: the game clears those it does not know from this folder when it starts.
 const OUTPUT: &str = "launcher-game.txt";
 
+/// Without this, Windows opens a terminal window for a program that writes text, since the launcher has none to share.
+pub fn without_terminal(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// The game while it runs.
 pub struct Running {
     child: Child,
@@ -64,7 +74,7 @@ pub fn start(paths: &Paths, own: &Own, hidden: bool) -> Result<Running> {
         command.args(["--offscreen", "--bench-seconds", "20", "--muted", "--no-discord"]);
     }
     command.stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
-    let child = command.spawn().with_context(|| format!("starting {}", name(&paths.game)))?;
+    let child = without_terminal(&mut command).spawn().with_context(|| format!("starting {}", name(&paths.game)))?;
     Ok(Running { child, since: Instant::now(), output, log: paths.logs.join("nfsmw.log") })
 }
 

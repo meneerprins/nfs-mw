@@ -1,6 +1,6 @@
 //! A picture of one page, for the documentation and for checking the look: `--shot out.png --page mods [--size 3840x2160] [--scale 2]`.
 //! `--click 520,430` presses a place in the window first, in points; it can be given more than once.
-//! The window stays outside the screen and never takes the focus.
+//! `--pick path` answers the file dialogs. The window stays outside the screen and never takes the focus.
 
 use std::path::PathBuf;
 
@@ -22,6 +22,8 @@ pub struct Shot {
     pub step: Option<usize>,
     /// The mod to open.
     pub chosen: Option<String>,
+    /// What every file dialog answers, instead of opening.
+    pub pick: Option<PathBuf>,
     /// Places to press before the picture, the last one first, and the one that is held down now.
     clicks: Vec<Pos2>,
     held: Option<Pos2>,
@@ -37,6 +39,7 @@ impl Shot {
             page: None,
             step: None,
             chosen: None,
+            pick: None,
             clicks: Vec::new(),
             held: None,
             size: (3840.0, 2160.0),
@@ -53,6 +56,7 @@ impl Shot {
                 "--shot" => shot.out = value.into(),
                 "--page" => shot.page = Some(Page::named(&value).with_context(|| format!("no page {value}"))?),
                 "--step" => shot.step = Some(value.parse()?),
+                "--pick" => shot.pick = Some(value.into()),
                 "--mod" => shot.chosen = Some(value),
                 "--click" => {
                     let (x, y) = value.split_once(',').context("a place is written 520,430")?;
